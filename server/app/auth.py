@@ -22,7 +22,7 @@ SCHOOL_ADAPTER = "demo_db"
 
 
 class RegisterIn(BaseModel):
-    full_name: str = Field(min_length=1, max_length=100)
+    full_name: str = Field(default="", max_length=100)
     username: str = Field(min_length=3, max_length=50)
     password: str = Field(min_length=8, max_length=128)
     role: str
@@ -62,6 +62,8 @@ async def register(body: RegisterIn, response: Response):
     full_name = body.full_name.strip()
     if role not in ROLES:
         raise HTTPException(400, "Pick student, professor or admin.")
+    if role == "student" and not full_name:
+        raise HTTPException(400, "Enter your full name.")
     code = (body.code or "").strip()
     if role != "student" and not code:
         raise HTTPException(400, "Staff accounts need an access code.")

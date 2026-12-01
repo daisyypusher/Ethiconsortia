@@ -43,3 +43,14 @@ input.pw{padding-right:76px}
 .theme:active{transform:scale(.95)}
 @media (max-width:640px){h1{font-size:28px}}
 @media (prefers-reduced-motion:reduce){.btn,.theme{transition:none}}
+
+.cards{display:grid;gap:12px;margin-top:24px}
+.type{display:block;width:100%;padding:16px 20px;border:1px solid var(--hairline);
+  border-radius:18px;background:var(--card);color:var(--ink);text-align:left;
+  font:600 17px var(--text);letter-spacing:-.374px;cursor:pointer;transition:transform .15s}
+.type small{display:block;margin-top:2px;color:var(--muted);font:400 14px var(--text);letter-spacing:-.224px}
+.type:active{transform:scale(.95)}
+.back{margin:0 0 8px;padding:0;border:0;background:none;color:var(--link);
+  font:400 14px var(--text);letter-spacing:-.224px;cursor:pointer}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.type{transition:none}}

@@ -231,3 +231,9 @@ dialog.wide{width:min(92vw,640px)}
 @media (prefers-reduced-motion:reduce){
   .subs{transition:none}.people{animation:none}.head-btn{transition:none}
 }
+
+.person.clickable{cursor:pointer}
+.person.clickable:hover{background:var(--chip)}
+.info-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;
+  border-bottom:1px solid var(--hairline);font-size:15px}
+.info-row span:first-child{color:var(--muted)}

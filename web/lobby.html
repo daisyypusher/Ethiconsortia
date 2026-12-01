@@ -153,6 +153,22 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
+<dialog id="mdlg">
+  <h2 id="mname"></h2>
+  <div id="minfo"></div>
+  <div class="status" id="mst" role="status" aria-live="polite"></div>
+  <button class="btn" id="mhost" type="button" hidden>Assign as host</button>
+  <button class="link" id="mclose" type="button">Close</button>
+</dialog>
+
+<dialog id="hostdlg">
+  <h2>Choose a new host</h2>
+  <p class="note">This room has no host. An administrator must pick one before continuing.</p>
+  <div id="hlist2"></div>
+  <div class="status" id="hst" role="status" aria-live="polite"></div>
+  <button class="link" id="hclose2" type="button" hidden>Close</button>
+</dialog>
+
 <script>
 var $=function(i){return document.getElementById(i)};
 var rooms=[],current=null;
@@ -160,7 +176,7 @@ var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=n
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
 var lastDm=null,alertN=null;
 var adms=[];
-var peopleOpen=false,peopleSig="";
+var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null;
 var GROUPS=[["host","Host"],["admin","Administrators"],["professor","Professors"],["student","Students"]];
 var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
@@ -546,7 +562,7 @@ function setPeople(open){
   $("people").hidden=!open;
   $("app").classList.toggle("members-open",open);
   syncScrim();
-  if(open){peopleSig="";loadPeople()}
+    if(open){peopleSig="";hostSkip=null;loadPeople()}
 }
 $("ppl").onclick=function(){setPeople(!peopleOpen)};
 $("pclose").onclick=function(){setPeople(false)};
@@ -556,11 +572,12 @@ $("scrim").onclick=function(){$("app").classList.remove("subs-open");setPeople(f
 async function loadPeople(){
   var r=current;if(!r||!peopleOpen)return;
   try{
-    var l=await api("/api/rooms/"+r.room_id+"/people");
+    var d=await api("/api/rooms/"+r.room_id+"/people");
     if(current!==r||!peopleOpen)return;
-    var sig=JSON.stringify(l);
-    if(sig===peopleSig)return;                  // nothing changed: no redraw
-    peopleSig=sig;drawPeople(l);
+    peopleMeta.canAssign=d.can_assign;
+    var sig=JSON.stringify(d);
+    if(sig!==peopleSig){peopleSig=sig;drawPeople(d.people)}
+    if(d.no_host&&d.can_assign&&hostSkip!==r.room_id)openHostPrompt(d.people);
   }catch(e){$("plist").textContent=e.message}
 }
 function groupOf(p){return p.room_role==="host"?"host":p.role}
@@ -577,7 +594,12 @@ function drawPeople(l){
     if(!items.length)return;
     box.appendChild(el("div","sec",g[1]+" · "+items.length));
     items.forEach(function(p){
-      var row=el("div","person"+(p.banned?" banned":""));
+      var row=el("div","person"+(p.banned?" banned":"")+(peopleMeta.canAssign?" clickable":""));
+      if(peopleMeta.canAssign){
+        row.tabIndex=0;row.setAttribute("role","button");
+        row.onclick=function(){openMember(p)};
+        row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
+      }
       var av=el("div","avatar sm",(Array.from(p.name.trim())[0]||"?").toUpperCase());
       av.style.background="hsl("+(p.user_id*47%360)+" 55% 42%)";
       row.appendChild(av);
@@ -588,18 +610,79 @@ function drawPeople(l){
       var base="/api/rooms/"+current.room_id+"/members/"+p.user_id;
       if(p.can_unban){
         var u=el("button",null,"Unban");u.type="button";
-        u.onclick=function(){personAct("POST",base+"/unban",null)};
+        u.onclick=function(e){e.stopPropagation();personAct("POST",base+"/unban",null)};
         row.appendChild(u);
       }
       if(p.can_kick){
         var k=el("button","danger","Kick");k.type="button";
-        k.onclick=function(){personAct("DELETE",base,"Remove "+p.name+" from this room?")};
+        var ask=p.room_role==="host"
+          ?"Remove "+p.name+" (the host)? You must choose a new host right after."
+          :"Remove "+p.name+" from this room?";
+        k.onclick=function(e){e.stopPropagation();personAct("DELETE",base,ask)};
         row.appendChild(k);
       }
       box.appendChild(row);
     });
   });
 }
+
+function openMember(p){
+  MEMBER=p;
+  $("mname").textContent=p.name;
+  var box=$("minfo");box.textContent="";
+  var rows=[["Role",p.role==="professor"?"Professor":p.role==="admin"?"Administrator":"Student"],
+            ["In this room",p.room_role==="host"?"Host":"Member"]];
+  if(p.info){
+    rows.push(["Username","@"+p.info.username]);
+    if(p.info.department)rows.push(["Department",p.info.department]);
+    rows.push(["Joined",fmt(p.info.joined_at)]);
+    rows.push(["Warnings",p.info.warnings+" / 3"]);
+  }
+  rows.push(["Status",p.banned?"Banned":"Active"]);
+  rows.forEach(function(r){
+    var d=el("div","info-row");
+    d.appendChild(el("span",null,r[0]));d.appendChild(el("span",null,r[1]));
+    box.appendChild(d);
+  });
+  var can=p.room_role!=="host"&&p.role!=="admin"&&!p.banned;
+  $("mhost").hidden=!can;
+  $("mst").dataset.state="";
+  $("mst").textContent=can?"":(p.banned?"Unban first to make this person host.":
+    (p.room_role==="host"?"Already the host.":"Admins can't be hosts."));
+  $("mdlg").showModal();
+}
+$("mclose").onclick=function(){$("mdlg").close()};
+$("mhost").onclick=function(){if(MEMBER)assignHost(MEMBER.user_id,$("mst"),$("mdlg"))};
+
+async function assignHost(uid,st,dlg){
+  st.dataset.state="";st.textContent="Assigning…";
+  try{
+    await api("/api/rooms/"+current.room_id+"/host",{method:"POST",headers:JH,
+      body:JSON.stringify({user_id:uid})});
+    dlg.close();st.textContent="";
+    peopleSig="";loadPeople();
+    toast("✓ New host assigned");
+  }catch(err){st.dataset.state="error";st.textContent=err.message}
+}
+
+// after the host is kicked: the admin cannot close this until a host is chosen
+function openHostPrompt(list){
+  var dlg=$("hostdlg");if(dlg.open)return;
+  var box=$("hlist2");box.textContent="";$("hst").textContent="";
+  var ok=list.filter(function(p){return p.role!=="admin"&&!p.banned});
+  $("hclose2").hidden=!!ok.length;     // only closable if nobody is eligible
+  if(!ok.length)box.textContent="No eligible members right now. Close this, add or unban someone, then try again.";
+  ok.forEach(function(p){
+    var b=el("button","pick-row");b.type="button";
+    b.appendChild(el("span",null,p.name));
+    b.appendChild(el("span","msg-time",p.role==="professor"?"Professor":"Student"));
+    b.onclick=function(){assignHost(p.user_id,$("hst"),dlg)};
+    box.appendChild(b);
+  });
+  dlg.showModal();
+}
+$("hostdlg").addEventListener("cancel",function(e){if($("hclose2").hidden)e.preventDefault()});
+$("hclose2").onclick=function(){hostSkip=current?current.room_id:null;$("hostdlg").close()};
 
 /* ---------- notifications ---------- */
 function ping(n){n.classList.remove("pulse");void n.offsetWidth;n.classList.add("pulse")}

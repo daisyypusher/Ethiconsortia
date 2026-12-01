@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Create account · Ethiconsortia</title>
+<script>
+(function(){var t;try{t=localStorage.getItem("theme")}catch(e){}
+document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<button class="theme" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
+<main class="card">
+
+  <section id="s1">
+    <h1>Create account</h1>
+    <p class="sub">Who are you?</p>
+    <div class="cards">
+      <button class="type" type="button" data-role="student">Student<small>Join rooms and message</small></button>
+      <button class="type" type="button" data-role="professor">Professor<small>Needs a school access code</small></button>
+      <button class="type" type="button" data-role="admin">Administrator<small>Needs a school access code</small></button>
+    </div>
+    <p class="foot">Have an account? <a href="index.html">Sign in</a></p>
+  </section>
+
+  <section id="s2" hidden>
+    <button class="back" id="back" type="button">← Back</button>
+    <h1 id="title">Student</h1>
+    <form id="f" novalidate>
+      <div id="codebox" hidden>
+        <label for="c">Access code</label>
+        <input id="c" autocomplete="off" autocapitalize="characters">
+      </div>
+      <div id="namebox">
+        <label for="n">Full name</label>
+        <input id="n" maxlength="100" autocomplete="name">
+      </div>
+      <label for="u">Username</label>
+      <input id="u" maxlength="50" autocomplete="username" autocapitalize="none">
+      <label for="p">Password</label>
+      <div class="field">
+        <input id="p" class="pw" type="password" maxlength="128" autocomplete="new-password">
+        <button class="show" id="show" type="button" aria-label="Show password">Show</button>
+      </div>
+      <label for="p2">Confirm password</label>
+      <input id="p2" type="password" maxlength="128" autocomplete="new-password">
+      <button class="btn" id="go" type="submit">Create account</button>
+      <div class="status" id="st" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+var role=null;
+var NAMES={student:"Student",professor:"Professor",admin:"Administrator"};
+
+$("theme").onclick=function(){
+  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=n;
+  try{localStorage.setItem("theme",n)}catch(e){}
+};
+$("show").onclick=function(){
+  var p=$("p"),h=p.type==="password";
+  p.type=h?"text":"password";$("p2").type=p.type;
+  this.textContent=h?"Hide":"Show";
+  this.setAttribute("aria-label",h?"Hide password":"Show password");
+};
+
+function reset(){
+  ["c","n","u","p","p2"].forEach(function(i){$(i).value=""});
+  $("p").type="password";$("p2").type="password";
+  $("show").textContent="Show";
+  $("st").dataset.state="";$("st").textContent="";$("go").disabled=false;
+}
+document.querySelectorAll(".type").forEach(function(b){
+  b.onclick=function(){
+    role=b.dataset.role;reset();
+    var staff=role!=="student";
+    $("title").textContent=NAMES[role];
+    $("codebox").hidden=!staff;      // staff: code, no name
+    $("namebox").hidden=staff;       // the school supplies the name
+    $("s1").hidden=true;$("s2").hidden=false;
+    (staff?$("c"):$("n")).focus();
+  };
+});
+$("back").onclick=function(){
+  reset();role=null;$("s2").hidden=true;$("s1").hidden=false;
+};
+
+$("f").onsubmit=async function(e){
+  e.preventDefault();
+  var st=$("st"),go=$("go"),staff=role!=="student";
+  function bad(m){st.dataset.state="error";st.textContent=m}
+  var u=$("u").value.trim(),p=$("p").value;
+  if(staff&&!$("c").value.trim())return bad("Enter your access code.");
+  if(!staff&&!$("n").value.trim())return bad("Enter your full name.");
+  if(u.length<3)return bad("Username needs at least 3 characters.");
+  if(p.length<8)return bad("Password needs at least 8 characters.");
+  if(p!==$("p2").value)return bad("Passwords don't match.");
+  go.disabled=true;st.dataset.state="";st.textContent="Creating account…";
+  try{
+    var r=await fetch("/api/auth/register",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({role:role,username:u,password:p,
+        full_name:staff?"":$("n").value.trim(),
+        code:staff?$("c").value.trim():null})});
+    if(!r.ok){
+      var d={};try{d=await r.json()}catch(x){}
+      throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");
+    }
+    location.href="lobby.html";      // register already started the session
+  }catch(err){bad(err.message||"Can't reach the server.");go.disabled=false}
+};
+
+fetch("/api/auth/me").then(function(r){if(r.ok)location.replace("lobby.html")}).catch(function(){});
+</script>
+</body>
+</html>
