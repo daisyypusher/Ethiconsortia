@@ -1,16 +1,18 @@
 import asyncio
 import hashlib
+import re
 import secrets
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from psycopg.errors import UniqueViolation
 from psycopg.rows import tuple_row
 from pydantic import BaseModel, Field
 
 from .config import settings
 from .db import pool
+from .mailer import send_mail
 from .schools import CodeRejected, get_verifier
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -21,12 +23,25 @@ ROLES = {"student", "professor", "admin"}
 SCHOOL_ADAPTER = "demo_db"
 
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 class RegisterIn(BaseModel):
     full_name: str = Field(default="", max_length=100)
     username: str = Field(min_length=3, max_length=50)
+    email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=8, max_length=128)
     role: str
     code: str | None = None
+
+
+class ForgotIn(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class LoginIn(BaseModel):
@@ -60,6 +75,9 @@ async def register(body: RegisterIn, response: Response):
     role = body.role.strip().lower()
     username = body.username.strip()
     full_name = body.full_name.strip()
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Enter a valid email.")
     if role not in ROLES:
         raise HTTPException(400, "Pick student, professor or admin.")
     if role == "student" and not full_name:
@@ -85,12 +103,14 @@ async def register(body: RegisterIn, response: Response):
                 if await _one(conn, "select 1 from users where lower(username) = lower(%s)",
                               (username,)):
                     raise HTTPException(409, "That username is taken.")
+                if await _one(conn, "select 1 from users where lower(email) = %s", (email,)):
+                    raise HTTPException(409, "That email is already used.")
                 row = await _one(
                     conn,
-                    "insert into users (full_name, username, password_hash, role, "
+                    "insert into users (full_name, username, email, password_hash, role, "
                     "school_staff_ref, school_department_id, school_department_name) "
-                    "values (%s, %s, %s, %s, %s, %s, %s) returning user_id",
-                    (full_name, username, pw_hash, role,
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s) returning user_id",
+                    (full_name, username, email, pw_hash, role,
                      staff.ref if staff else None,
                      staff.department_id if staff else None,
                      staff.department_name if staff else None))
@@ -156,3 +176,47 @@ async def logout(request: Request, response: Response):
         async with pool.connection() as conn:
             await conn.execute("delete from sessions where token_hash = %s", (_h(token),))
     response.delete_cookie(COOKIE, path="/")
+
+@router.post("/forgot")
+async def forgot(body: ForgotIn, tasks: BackgroundTasks):
+    email = body.email.strip().lower()
+    token = None
+    async with pool.connection() as conn:
+        u = await _one(conn, "select user_id from users where lower(email) = %s", (email,))
+        if u:       # at most one link per minute per account
+            recent = await _one(
+                conn, "select 1 from password_resets where user_id = %s "
+                "and created_at > now() - interval '1 minute'", (u[0],))
+            if not recent:
+                token = secrets.token_urlsafe(32)
+                await conn.execute(
+                    "insert into password_resets (user_id, token_hash, expires_at) "
+                    "values (%s, %s, now() + make_interval(mins => %s))",
+                    (u[0], _h(token), settings.reset_minutes))
+    if token:
+        link = f"{settings.app_url}/reset.html#t={token}"
+        tasks.add_task(
+            send_mail, email, "Reset your Ethiconsortia password",
+            f"<p>Choose a new password. This link works for {settings.reset_minutes} minutes.</p>"
+            f'<p><a href="{link}">Reset password</a></p>'
+            "<p>Didn't ask for this? Ignore this email.</p>")
+    return {"ok": True}      # same answer whether the email exists or not
+
+
+@router.post("/reset", status_code=204)
+async def reset(body: ResetIn):
+    pw_hash = await asyncio.to_thread(ph.hash, body.password)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn, "select reset_id, user_id from password_resets "
+                "where token_hash = %s and used_at is null and expires_at > now() "
+                "for update", (_h(body.token),))
+            if not row:
+                raise HTTPException(400, "This link is invalid or expired. Ask for a new one.")
+            await conn.execute(      # burns this link and any other open ones
+                "update password_resets set used_at = now() "
+                "where user_id = %s and used_at is null", (row[1],))
+            await conn.execute(
+                "update users set password_hash = %s where user_id = %s", (pw_hash, row[1]))
+            await conn.execute("delete from sessions where user_id = %s", (row[1],))

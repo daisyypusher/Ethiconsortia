@@ -38,6 +38,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         <label for="n">Full name</label>
         <input id="n" maxlength="100" autocomplete="name">
       </div>
+      <label for="e">Email</label>
+      <input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
       <label for="u">Username</label>
       <input id="u" maxlength="50" autocomplete="username" autocapitalize="none">
       <label for="p">Password</label>
@@ -71,7 +73,7 @@ $("show").onclick=function(){
 };
 
 function reset(){
-  ["c","n","u","p","p2"].forEach(function(i){$(i).value=""});
+  ["c","n","e","u","p","p2"].forEach(function(i){$(i).value=""});
   $("p").type="password";$("p2").type="password";
   $("show").textContent="Show";
   $("st").dataset.state="";$("st").textContent="";$("go").disabled=false;
@@ -95,17 +97,18 @@ $("f").onsubmit=async function(e){
   e.preventDefault();
   var st=$("st"),go=$("go"),staff=role!=="student";
   function bad(m){st.dataset.state="error";st.textContent=m}
-  var u=$("u").value.trim(),p=$("p").value;
+  var u=$("u").value.trim(),p=$("p").value,em=$("e").value.trim();
   if(staff&&!$("c").value.trim())return bad("Enter your access code.");
   if(!staff&&!$("n").value.trim())return bad("Enter your full name.");
   if(u.length<3)return bad("Username needs at least 3 characters.");
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return bad("Enter a valid email.");
   if(p.length<8)return bad("Password needs at least 8 characters.");
   if(p!==$("p2").value)return bad("Passwords don't match.");
   go.disabled=true;st.dataset.state="";st.textContent="Creating account…";
   try{
     var r=await fetch("/api/auth/register",{method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({role:role,username:u,password:p,
+            body:JSON.stringify({role:role,username:u,email:em,password:p,
         full_name:staff?"":$("n").value.trim(),
         code:staff?$("c").value.trim():null})});
     if(!r.ok){

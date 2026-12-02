@@ -14,5 +14,10 @@ class Settings(BaseSettings):
     session_days: int = 30                         # sliding, like a Discord login
     demo_school_database_url: str = ""
 
+    brevo_api_key: str = ""
+    mail_from: str = ""
+    mail_from_name: str = "Ethiconsortia"
+    app_url: str = "http://localhost:8000"
+    reset_minutes: int = 30
 
 settings = Settings()

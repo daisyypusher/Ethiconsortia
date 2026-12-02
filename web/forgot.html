@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Forgot password · Ethiconsortia</title>
+<script>
+(function(){var t;try{t=localStorage.getItem("theme")}catch(e){}
+document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<button class="theme" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
+<main class="card">
+  <h1>Forgot password</h1>
+  <p class="sub">We'll email you a reset link.</p>
+  <form id="f" novalidate>
+    <label for="e">Email</label>
+    <input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none" required>
+    <button class="btn" id="go" type="submit">Send link</button>
+    <div class="status" id="st" role="status" aria-live="polite"></div>
+  </form>
+  <p class="foot"><a href="index.html">Back to sign in</a></p>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+$("theme").onclick=function(){
+  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=n;
+  try{localStorage.setItem("theme",n)}catch(e){}
+};
+$("f").onsubmit=async function(e){
+  e.preventDefault();
+  var st=$("st"),go=$("go"),em=$("e").value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){
+    st.dataset.state="error";st.textContent="Enter a valid email.";return;
+  }
+  go.disabled=true;st.dataset.state="";st.textContent="Sending…";
+  try{
+    var r=await fetch("/api/auth/forgot",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({email:em})});
+    if(!r.ok)throw new Error("Something went wrong. Try again.");
+    st.textContent="If that email has an account, a link is on its way. Check spam too.";
+  }catch(err){
+    st.dataset.state="error";st.textContent=err.message||"Can't reach the server.";
+  }
+  setTimeout(function(){go.disabled=false},5000);
+};
+</script>
+</body>
+</html>

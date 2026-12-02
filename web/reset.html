@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>New password · Ethiconsortia</title>
+<script>
+(function(){var t;try{t=localStorage.getItem("theme")}catch(e){}
+document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
+</script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<button class="theme" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
+<main class="card">
+  <h1>New password</h1>
+  <form id="f" novalidate>
+    <label for="p">New password</label>
+    <div class="field">
+      <input id="p" class="pw" type="password" maxlength="128" autocomplete="new-password">
+      <button class="show" id="show" type="button" aria-label="Show password">Show</button>
+    </div>
+    <label for="p2">Confirm password</label>
+    <input id="p2" type="password" maxlength="128" autocomplete="new-password">
+    <button class="btn" id="go" type="submit">Change password</button>
+    <div class="status" id="st" role="status" aria-live="polite"></div>
+  </form>
+  <p class="foot"><a href="forgot.html">Need a new link?</a></p>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+var m=location.hash.match(/t=([^&]+)/),token=m?decodeURIComponent(m[1]):"";
+history.replaceState(null,"",location.pathname);   // hide the token from the address bar
+$("theme").onclick=function(){
+  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=n;
+  try{localStorage.setItem("theme",n)}catch(e){}
+};
+$("show").onclick=function(){
+  var p=$("p"),h=p.type==="password";
+  p.type=h?"text":"password";$("p2").type=p.type;
+  this.textContent=h?"Hide":"Show";
+  this.setAttribute("aria-label",h?"Hide password":"Show password");
+};
+if(!token){$("st").dataset.state="error";$("st").textContent="This link is missing its code. Ask for a new one.";$("go").disabled=true}
+$("f").onsubmit=async function(e){
+  e.preventDefault();
+  var st=$("st"),go=$("go"),p=$("p").value;
+  function bad(t){st.dataset.state="error";st.textContent=t}
+  if(p.length<8)return bad("Password needs at least 8 characters.");
+  if(p!==$("p2").value)return bad("Passwords don't match.");
+  go.disabled=true;st.dataset.state="";st.textContent="Saving…";
+  try{
+    var r=await fetch("/api/auth/reset",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({token:token,password:p})});
+    if(!r.ok){
+      var d={};try{d=await r.json()}catch(x){}
+      throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");
+    }
+    st.textContent="Password changed. Taking you to sign in…";
+    setTimeout(function(){location.href="index.html"},1500);
+  }catch(err){bad(err.message||"Can't reach the server.");go.disabled=false}
+};
+</script>
+</body>
+</html>
