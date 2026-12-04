@@ -53,15 +53,31 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       </header>
       <div class="dm-note" id="dm-note" hidden></div>
       <div class="feed" id="feed" aria-live="polite"></div>
-      <form class="composer" id="composer" novalidate>
-        <div class="composer-row">
-          <select id="tag" aria-label="Message tag"></select>
-          <input id="label" maxlength="20" placeholder="Label" aria-label="Tag label" hidden>
-          <input id="msg" maxlength="4000" placeholder="Message" autocomplete="off" aria-label="Message">
-          <button class="send" type="submit" aria-label="Send">↑</button>
-        </div>
-        <div class="status" id="cst" role="status" aria-live="polite"></div>
-      </form>
+<form class="composer" id="composer" novalidate>
+  <div class="composer-tools">
+    <button class="composer-tool" id="attach" type="button"
+            aria-label="Attach images or videos" title="Attach files">＋</button>
+    <button class="composer-tool" id="emoji-toggle" type="button"
+            aria-label="Choose emoji" title="Choose emoji">☺</button>
+    <input id="file-input" type="file" multiple hidden
+           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
+    <span class="upload-hint">Up to 5 files · Images 10 MB · Videos 50 MB</span>
+  </div>
+
+  <div class="attachment-preview" id="attachment-preview" hidden></div>
+  <div class="emoji-picker" id="emoji-picker" hidden aria-label="Choose an emoji"></div>
+
+  <div class="composer-row">
+    <select id="tag" aria-label="Message tag"></select>
+    <input id="label" maxlength="20" placeholder="Label"
+           aria-label="Tag label" hidden>
+    <input id="msg" maxlength="4000" placeholder="Message"
+           autocomplete="off" aria-label="Message">
+    <button class="send" id="send" type="submit" aria-label="Send">↑</button>
+  </div>
+
+  <div class="status" id="cst" role="status" aria-live="polite"></div>
+</form>
     </section>
   </main>
 
@@ -173,6 +189,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 var $=function(i){return document.getElementById(i)};
 var rooms=[],current=null;
 var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=null;
+var selectedFiles=[],sending=false;
+var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
 var lastDm=null,alertN=null;
 var adms=[];
@@ -327,17 +345,27 @@ function closeChat(){
   $("chat").hidden=true;$("stage").hidden=false;
 }
 function setComposer(ok){
-  $("msg").disabled=!ok;$("tag").disabled=!ok;$("label").disabled=!ok;
+  $("msg").disabled=!ok;
+  $("tag").disabled=!ok;
+  $("label").disabled=!ok;
+  $("file-input").disabled=!ok;
+  $("attach").disabled=!ok;
+  $("emoji-toggle").disabled=!ok;
+  $("send").disabled=!ok||sending;
+
   $("msg").placeholder=ok?"Message":
     (sub&&sub.admin_view?"Read-only: admin view.":
     (sub&&sub.thread_id?"You can't send private messages here.":
      (sub&&sub.kind==="announcement"?"Only the host can post here.":"You can't post here.")));
+
+  if(!ok)$("emoji-picker").hidden=true;
 }
 function nearBottom(){var f=$("feed");return f.scrollHeight-f.scrollTop-f.clientHeight<80}
 function scrollDown(){var f=$("feed");f.scrollTop=f.scrollHeight}
 
 async function openChat(c){
   stopPoll();sub=c;lastId=0;since=null;seen={};busy=false;
+  clearSelectedFiles();
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
@@ -374,54 +402,388 @@ function upsert(m){
   var node=build(m),old=seen[m.message_id];
   if(old)old.replaceWith(node);else $("feed").appendChild(node);
   seen[m.message_id]=node;
+  loadMessageExtras(m,node,sub);
+}
+
+function extrasUrl(m,c){
+  return c.thread_id
+    ?"/api/dm-messages/"+m.message_id+"/extras"
+    :"/api/messages/"+m.message_id+"/extras";
+}
+
+function attachmentUrl(id){
+  return "/api/attachments/"+id+"/url";
+}
+
+function uploadUrl(c,messageId){
+  return c.thread_id
+    ?"/api/dms/"+c.thread_id+"/messages/"+messageId+"/attachments"
+    :"/api/sub-rooms/"+c.sub_room_id+"/messages/"+messageId+"/attachments";
+}
+
+function reactionUrl(m,c){
+  return c.thread_id
+    ?"/api/dm-messages/"+m.message_id+"/reactions"
+    :"/api/messages/"+m.message_id+"/reactions";
+}
+
+function fillEmojiPicker(box,onPick){
+  box.textContent="";
+  CHAT_EMOJIS.forEach(function(emoji){
+    var b=el("button","emoji-option",emoji);
+    b.type="button";
+    b.setAttribute("aria-label",emoji);
+    b.onclick=function(){onPick(emoji)};
+    box.appendChild(b);
+  });
+}
+
+function insertEmoji(emoji){
+  var input=$("msg");
+  var start=input.selectionStart===null?input.value.length:input.selectionStart;
+  var end=input.selectionEnd===null?input.value.length:input.selectionEnd;
+
+  input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
+  input.focus();
+  var pos=start+emoji.length;
+  input.setSelectionRange(pos,pos);
+}
+
+$("emoji-toggle").onclick=function(){
+  var box=$("emoji-picker");
+  box.hidden=!box.hidden;
+  if(!box.hidden)fillEmojiPicker(box,insertEmoji);
+};
+
+$("attach").onclick=function(){$("file-input").click()};
+
+function renderSelectedFiles(){
+  var box=$("attachment-preview");
+  box.textContent="";
+  box.hidden=!selectedFiles.length;
+
+  selectedFiles.forEach(function(item,index){
+    var card=el("div","attachment-preview-item");
+
+    if(item.file.type.indexOf("image/")===0){
+      var img=document.createElement("img");
+      img.src=item.url;
+      img.alt=item.file.name;
+      card.appendChild(img);
+    }else{
+      var video=document.createElement("video");
+      video.src=item.url;
+      video.muted=true;
+      video.playsInline=true;
+      video.preload="metadata";
+      card.appendChild(video);
+    }
+
+    card.appendChild(el("span","attachment-name",item.file.name));
+
+    var remove=el("button","attachment-remove","×");
+    remove.type="button";
+    remove.setAttribute("aria-label","Remove "+item.file.name);
+    remove.onclick=function(){
+      URL.revokeObjectURL(item.url);
+      selectedFiles.splice(index,1);
+      renderSelectedFiles();
+    };
+    card.appendChild(remove);
+    box.appendChild(card);
+  });
+}
+
+function clearSelectedFiles(){
+  selectedFiles.forEach(function(item){URL.revokeObjectURL(item.url)});
+  selectedFiles=[];
+  if($("file-input"))$("file-input").value="";
+  if($("attachment-preview"))renderSelectedFiles();
+}
+
+function addSelectedFiles(files){
+  var st=$("cst");
+  st.dataset.state="";
+  st.textContent="";
+
+  Array.from(files).forEach(function(file){
+    if(selectedFiles.length>=5){
+      st.dataset.state="error";
+      st.textContent="A message can have at most 5 files.";
+      return;
+    }
+
+    var image=file.type.indexOf("image/")===0;
+    var video=file.type.indexOf("video/")===0;
+    var max=image?10*1024*1024:video?50*1024*1024:0;
+
+    if(!max){
+      st.dataset.state="error";
+      st.textContent="Only JPG, PNG, WEBP, GIF, MP4, and WebM files are supported.";
+      return;
+    }
+
+    if(file.size>max){
+      st.dataset.state="error";
+      st.textContent=file.name+" exceeds the "+(max/1024/1024)+" MB limit.";
+      return;
+    }
+
+    selectedFiles.push({
+      file:file,
+      url:URL.createObjectURL(file)
+    });
+  });
+
+  renderSelectedFiles();
+}
+
+$("file-input").onchange=function(){
+  addSelectedFiles(this.files);
+  this.value="";
+};
+
+async function loadMessageExtras(m,node,chat){
+  try{
+    var extras=await api(extrasUrl(m,chat));
+    if(sub!==chat||seen[m.message_id]!==node)return;
+
+    var filesBox=node.querySelector(".attachment-list");
+    filesBox.textContent="";
+
+    for(var i=0;i<extras.attachments.length;i++){
+      var a=extras.attachments[i];
+      var item=el("div","attachment-item");
+
+      try{
+        var signed=await api(attachmentUrl(a.attachment_id));
+        if(sub!==chat||seen[m.message_id]!==node)return;
+
+        if(a.mime_type.indexOf("image/")===0){
+          var link=el("a","attachment-link");
+          link.href=signed.url;
+          link.target="_blank";
+          link.rel="noopener noreferrer";
+
+          var img=document.createElement("img");
+          img.src=signed.url;
+          img.alt=a.original_name;
+          img.loading="lazy";
+          link.appendChild(img);
+          item.appendChild(link);
+        }else{
+          var video=document.createElement("video");
+          video.src=signed.url;
+          video.controls=true;
+          video.preload="metadata";
+          video.playsInline=true;
+          item.appendChild(video);
+        }
+      }catch(err){
+        item.appendChild(el("span","attachment-error","File could not be loaded."));
+      }
+
+      item.appendChild(el("div","attachment-name",a.original_name));
+      filesBox.appendChild(item);
+    }
+
+    filesBox.hidden=!extras.attachments.length;
+
+    var reactionList=node.querySelector(".reaction-list");
+    reactionList.textContent="";
+
+    extras.reactions.forEach(function(r){
+      var b=el("button","reaction-chip"+(r.mine?" mine-reaction":""),r.emoji+" "+r.count);
+      b.type="button";
+      b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total");
+      b.setAttribute("aria-pressed",r.mine?"true":"false");
+      b.onclick=function(){toggleReaction(m,r.emoji,chat)};
+      reactionList.appendChild(b);
+    });
+
+  }catch(err){
+    // The next message update or poll can retry loading extras.
+  }
+}
+
+async function toggleReaction(m,emoji,chat){
+  try{
+    await api(reactionUrl(m,chat),{
+      method:"POST",
+      headers:JH,
+      body:JSON.stringify({emoji:emoji})
+    });
+
+    var node=seen[m.message_id];
+    if(node&&sub===chat)await loadMessageExtras(m,node,chat);
+  }catch(err){
+    toast("Couldn't update reaction: "+err.message);
+  }
 }
 
 // yours: right, blue, no name or avatar. Others: left, gray, avatar and name.
 function build(m){
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
+
   if(!m.mine){
     var av=el("div","avatar",(Array.from(m.name.trim())[0]||"?").toUpperCase());
     av.style.background="hsl("+(m.sender_id*47%360)+" 55% 42%)";
     row.appendChild(av);
+
     var head=el("div","msg-head");
     head.appendChild(el("span","msg-name",m.name));
     if(m.role!=="student")head.appendChild(el("span","badge",m.role==="admin"?"Admin":"Professor"));
     col.appendChild(head);
   }
+
   if(m.tag!=="none"){
     var tg=el("span","tag",m.tag==="other"?m.tag_label:TAGS[m.tag]);
-    tg.dataset.tag=m.tag;col.appendChild(tg);
+    tg.dataset.tag=m.tag;
+    col.appendChild(tg);
   }
-  col.appendChild(el("div","bubble",m.content));
+
+  if(m.content)col.appendChild(el("div","bubble",m.content));
+
+  var filesBox=el("div","attachment-list");
+  filesBox.hidden=true;
+  col.appendChild(filesBox);
+
+  var reactions=el("div","reaction-row");
+  var reactionList=el("div","reaction-list");
+  reactions.appendChild(reactionList);
+
+  var picker=el("div","reaction-picker");
+  picker.hidden=true;
+  fillEmojiPicker(picker,function(emoji){
+    picker.hidden=true;
+    toggleReaction(m,emoji,sub);
+  });
+
+  var addReaction=el("button","reaction-add","+");
+  addReaction.type="button";
+  addReaction.title="Add reaction";
+  addReaction.setAttribute("aria-label","Add reaction");
+  addReaction.onclick=function(){picker.hidden=!picker.hidden};
+
+  reactions.appendChild(addReaction);
+  reactions.appendChild(picker);
+  col.appendChild(reactions);
+
   var meta=el("div","msg-meta");
-  var t=el("time","msg-time",fmt(m.created_at));t.dateTime=m.created_at;meta.appendChild(t);
+  var t=el("time","msg-time",fmt(m.created_at));
+  t.dateTime=m.created_at;
+  meta.appendChild(t);
+
   if(m.is_edited){
-    var h=el("button",null,"edited");h.type="button";
-    h.onclick=function(){showHistory(m)};meta.appendChild(h);
+    var h=el("button",null,"edited");
+    h.type="button";
+    h.onclick=function(){showHistory(m)};
+    meta.appendChild(h);
   }
+
   if(m.mine&&sub&&(sub.thread_id||sub.can_send)){
-    var e=el("button",null,"Edit");e.type="button";
-    e.onclick=function(){openEdit(m)};meta.appendChild(e);
+    var e=el("button",null,"Edit");
+    e.type="button";
+    e.onclick=function(){openEdit(m)};
+    meta.appendChild(e);
   }
-  col.appendChild(meta);row.appendChild(col);
+
+  col.appendChild(meta);
+  row.appendChild(col);
   return row;
 }
 
 $("composer").onsubmit=async function(e){
   e.preventDefault();
-  var text=$("msg").value.trim(),tag=$("tag").value,st=$("cst");
-  if(!text||!sub)return;
-  st.dataset.state="";st.textContent="";
+
+  var text=$("msg").value.trim();
+  var tag=$("tag").value;
+  var st=$("cst");
+  var files=selectedFiles.slice();
+
+  if(!sub||sending||(!text&&!files.length))return;
+
+  st.dataset.state="";
+  st.textContent="";
+
   var label=$("label").value.trim();
-  if(tag==="other"&&!label){st.dataset.state="error";st.textContent='Add a label for the "Other" tag.';return}
+  if(tag==="other"&&!label){
+    st.dataset.state="error";
+    st.textContent='Add a label for the "Other" tag.';
+    return;
+  }
+
   var mine=sub;
+  sending=true;
+  $("send").disabled=true;
+
   try{
-    var m=await api(msgsUrl(mine),{method:"POST",headers:JH,
-      body:JSON.stringify({content:text,tag:tag,tag_label:tag==="other"?label:null})});
-    if(sub!==mine)return;
-    $("msg").value="";$("tag").value="none";$("label").value="";$("label").hidden=true;
-    upsert(m);scrollDown();
-  }catch(err){st.dataset.state="error";st.textContent=err.message}
+    var m=await api(msgsUrl(mine),{
+      method:"POST",
+      headers:JH,
+      body:JSON.stringify({
+        content:text,
+        tag:tag,
+        tag_label:tag==="other"?label:null,
+        attachment_only:!text&&files.length>0
+      })
+    });
+
+    var failed=[];
+    var uploadError="";
+
+    for(var i=0;i<files.length;i++){
+      var form=new FormData();
+      form.append("file",files[i].file,files[i].file.name);
+
+      try{
+        await api(uploadUrl(mine,m.message_id),{
+          method:"POST",
+          body:form
+        });
+      }catch(err){
+        failed=files.slice(i);
+        uploadError=err.message;
+        break;
+      }
+    }
+
+    if(sub===mine){
+      $("msg").value="";
+      $("tag").value="none";
+      $("label").value="";
+      $("label").hidden=true;
+
+      selectedFiles.forEach(function(item){
+        if(failed.indexOf(item)===-1)URL.revokeObjectURL(item.url);
+      });
+      selectedFiles=failed;
+      $("file-input").value="";
+      renderSelectedFiles();
+
+      upsert(m);
+      scrollDown();
+
+      if(uploadError){
+        st.dataset.state="error";
+        st.textContent="Message sent, but an upload failed: "+uploadError+
+          " Remaining files are still selected.";
+      }else{
+        st.textContent="";
+      }
+    }else if(uploadError){
+      toast("A file upload failed: "+uploadError);
+    }
+
+  }catch(err){
+    if(sub===mine){
+      st.dataset.state="error";
+      st.textContent=err.message;
+    }
+  }finally{
+    sending=false;
+    $("send").disabled=$("msg").disabled;
+  }
 };
 
 function openEdit(m){
