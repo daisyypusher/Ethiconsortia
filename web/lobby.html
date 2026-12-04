@@ -776,7 +776,7 @@ function build(m){
 
   if(!m.mine){
     var av=el("div","avatar",(Array.from(m.name.trim())[0]||"?").toUpperCase());
-    av.style.background="hsl("+(m.sender_id*47%360)+" 55% 42%)";
+    // Keep avatar surfaces neutral and consistent with the shared palette.
     row.appendChild(av);
 
     var head=el("div","msg-head");
@@ -1138,7 +1138,7 @@ function drawPeople(l){
         row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
       }
       var av=el("div","avatar sm",(Array.from(p.name.trim())[0]||"?").toUpperCase());
-      av.style.background="hsl("+(p.user_id*47%360)+" 55% 42%)";
+      // Keep avatar surfaces neutral and consistent with the shared palette.
       row.appendChild(av);
       var info=el("div","person-info");
       info.appendChild(el("div","person-name",p.name+(p.me?" (you)":"")));
