@@ -1,6 +1,10 @@
+import html
 import re
 
 from fastapi import HTTPException
+
+from .config import settings
+from .mailer import send_mail
 
 MAX_WARNINGS = 3
 
@@ -16,6 +20,83 @@ SUSPICIOUS = [
     "overdose", "leak the exam", "exam answers",
 ]
 
+
+
+async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None):
+    """Email admins who monitor the room/department under the legacy TK scope."""
+    if not settings.mail_script_url or not settings.mail_script_token:
+        print("ban notification email skipped: mail service is not configured")
+        return
+
+    cur = await conn.execute(
+        "select coalesce(nullif(full_name, ''), username) as display_name, username "
+        "from users where user_id = %s", (target_id,))
+    member = await cur.fetchone()
+    if not member:
+        return
+
+    if room_id is not None:
+        cur = await conn.execute(
+            "select room_name from rooms where room_id = %s", (room_id,))
+        room = await cur.fetchone()
+        if not room:
+            return
+        scope_name = room["room_name"]
+        reason = f"Reached {MAX_WARNINGS} moderation warnings in this room."
+        scope_label = "Room"
+        cur = await conn.execute(
+            "select distinct u.email from users u join rooms r on r.room_id = %s "
+            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and ("
+            "r.host_id = u.user_id "
+            "or r.department_id in (select department_id from admin_departments "
+            "where user_id = u.user_id) "
+            "or r.department_id in (select r2.department_id from rooms r2 "
+            "join room_members rm2 on rm2.room_id = r2.room_id "
+            "where rm2.user_id = u.user_id and r2.department_id is not null))",
+            (room_id,))
+        recipients = [row["email"] for row in await cur.fetchall()]
+        subject = f"Room ban issued: {member['username']} in {scope_name}"
+    elif department_id is not None:
+        cur = await conn.execute(
+            "select distinct u.email from users u "
+            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and ("
+            "exists (select 1 from admin_departments ad where ad.user_id = u.user_id "
+            "and ad.department_id = %s) "
+            "or exists (select 1 from rooms r join room_members rm on rm.room_id = r.room_id "
+            "where r.department_id = %s and rm.user_id = u.user_id) "
+            "or exists (select 1 from rooms r where r.department_id = %s "
+            "and r.host_id = u.user_id))",
+            (department_id, department_id, department_id))
+        recipients = [row["email"] for row in await cur.fetchall()]
+        cur = await conn.execute(
+            "select max(department_name) as department_name from rooms where department_id = %s",
+            (department_id,))
+        dept = await cur.fetchone()
+        scope_name = (dept["department_name"] if dept else None) or department_id
+        reason = "A department administrator issued a department ban."
+        scope_label = "Department"
+        subject = f"Department ban issued: {member['username']} in {scope_name}"
+    else:
+        return
+
+    if not recipients:
+        print(f"ban notification email skipped: no scoped admins for {scope_name}")
+        return
+
+    display_name = html.escape(member["display_name"])
+    username = html.escape(member["username"])
+    safe_scope = html.escape(scope_name)
+    safe_reason = html.escape(reason)
+    body = (
+        "<html><body><h2>Member banned</h2>"
+        f"<p><strong>Member:</strong> {display_name} (@{username})</p>"
+        f"<p><strong>{scope_label}:</strong> {safe_scope}</p>"
+        f"<p><strong>Reason:</strong> {safe_reason}</p>"
+        "<p>This is an automated Ethiconsortia moderation notice.</p>"
+        "</body></html>"
+    )
+    for recipient in dict.fromkeys(recipients):
+        await send_mail(recipient, subject, body)
 
 def _censor(text, words):
     out, hit = text, False
@@ -58,6 +139,11 @@ async def screen(conn, user_id, texts, *, sub_room_id=None, thread_id=None):
     if first is None:
         return
 
+    if not sub_room_id:
+        # The TK moderation-alert pipeline is room/sub-room based. Web DMs use
+        # the same content filter, but do not create room warnings or room bans.
+        raise HTTPException(400, "Message not sent: inappropriate content.")
+
     label, text, censored = first
     pre = f"[{label}] " if label else ""
     await conn.execute(
@@ -84,9 +170,11 @@ async def screen(conn, user_id, texts, *, sub_room_id=None, thread_id=None):
         (room_id, user_id))
     n = (await cur.fetchone())["warn_count"]
     if n >= MAX_WARNINGS:
-        await conn.execute(
-            "insert into room_bans (room_id, user_id) values (%s, %s) on conflict do nothing",
-            (room_id, user_id))
+        cur = await conn.execute(
+            "insert into room_bans (room_id, user_id) values (%s, %s) "
+            "on conflict do nothing returning room_id", (room_id, user_id))
+        if await cur.fetchone():
+            await notify_ban_admins(conn, user_id, room_id=room_id)
         raise HTTPException(
             403, "You are banned from this room after 3 warnings. Contact an administrator.")
     raise HTTPException(
