@@ -188,7 +188,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="action-close" id="action-close" type="button" aria-label="Close dialog">×</button>
   </div>
   <p id="action-message"></p>
-  <input id="action-input" type="text" autocomplete="off" hidden>
+  <input id="action-input" type="text" autocomplete="off" aria-label="Your response" placeholder="Enter a value" hidden>
   <div class="action-dialog-actions">
     <button class="action-secondary" id="action-cancel" type="button">Cancel</button>
     <button class="btn" id="action-ok" type="button">Continue</button>
@@ -293,6 +293,7 @@ function showActionDialog(kind,message,initialValue){
     }
     function onClose(){if(!settled){settled=true;resolve(fallback)}}
     dlg.addEventListener("close",onClose,{once:true});
+    dlg.setAttribute("role",kind==="prompt"?"dialog":"alertdialog");
     title.textContent=kind==="alert"?"Notice":kind==="confirm"?"Please confirm":"Enter details";
     copy.textContent=String(message==null?"":message);
     input.hidden=kind!=="prompt";
@@ -303,6 +304,9 @@ function showActionDialog(kind,message,initialValue){
     cancel.onclick=function(){finish(fallback)};
     close.onclick=function(){finish(fallback)};
     ok.onclick=function(){finish(kind==="prompt"?input.value:kind==="confirm"?true:undefined)};
+    input.onkeydown=function(event){
+      if(event.key==="Enter"){event.preventDefault();finish(input.value)}
+    };
     dlg.showModal();
     if(kind==="prompt")input.focus();else ok.focus();
   })};
