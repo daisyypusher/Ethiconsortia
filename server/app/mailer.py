@@ -7,13 +7,12 @@ from .config import settings
 
 def _send(to: str, subject: str, html: str):
     body = json.dumps({
-        "sender": {"name": settings.mail_from_name, "email": settings.mail_from},
-        "to": [{"email": to}], "subject": subject, "htmlContent": html}).encode()
+        "token": settings.mail_script_token, "to": to, "subject": subject,
+        "html": html, "name": settings.mail_from_name}).encode()
     req = urllib.request.Request(
-        "https://api.brevo.com/v3/smtp/email", data=body, method="POST",
-        headers={"api-key": settings.brevo_api_key, "content-type": "application/json",
-                 "accept": "application/json", "user-agent": "ethiconsortia"})
-    with urllib.request.urlopen(req, timeout=10) as r:
+        settings.mail_script_url, data=body, method="POST",
+        headers={"content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
         r.read()
 
 
