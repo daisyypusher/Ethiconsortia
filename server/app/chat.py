@@ -235,17 +235,31 @@ async def _own_message(conn, message_id: int, user_id: int):
     return m
 
 
+async def _assert_message_edit_access(conn, message_id: int, user_id: int):
+    """Authorize an edit before moderation can create warnings or alerts."""
+    cur = await conn.execute(
+        "select sub_room_id, sender_id from messages where message_id = %s",
+        (message_id,))
+    message = await cur.fetchone()
+    if not message:
+        raise HTTPException(404, "No such message.")
+    if message["sender_id"] != user_id:
+        raise HTTPException(403, "You can only change your own messages.")
+    access = await _access(conn, message["sub_room_id"], user_id)
+    if not access["can_send"]:
+        raise HTTPException(403, "You can't change messages here.")
+    return message
+
+
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: int, body: EditIn, user=Depends(current_user)):
     new = body.content.strip()
     if not new:
         raise HTTPException(400, "Message can't be empty.")
     async with pool.connection() as conn:
-        cur = await conn.execute(
-            "select sub_room_id from messages where message_id = %s", (message_id,))
-        row = await cur.fetchone()
-        if row:
-            await screen(conn, user["user_id"], [("", new)], sub_room_id=row["sub_room_id"])
+        message = await _assert_message_edit_access(conn, message_id, user["user_id"])
+        await screen(conn, user["user_id"], [("", new)],
+                     sub_room_id=message["sub_room_id"])
         async with conn.transaction():
             m = await _own_message(conn, message_id, user["user_id"])
             if new != m["content"]:
@@ -263,12 +277,10 @@ async def edit_message(message_id: int, body: EditIn, user=Depends(current_user)
 async def retag_message(message_id: int, body: TagIn, user=Depends(current_user)):
     tag, label = _tag(body.tag, body.tag_label)
     async with pool.connection() as conn:
-        cur = await conn.execute(
-            "select sub_room_id from messages where message_id = %s", (message_id,))
-        row = await cur.fetchone()
-        if row and label:
+        message = await _assert_message_edit_access(conn, message_id, user["user_id"])
+        if label:
             await screen(conn, user["user_id"], [("tag label", label)],
-                         sub_room_id=row["sub_room_id"])
+                         sub_room_id=message["sub_room_id"])
         async with conn.transaction():
             m = await _own_message(conn, message_id, user["user_id"])
             if (tag, label) != (m["tag"], m["tag_label"]):

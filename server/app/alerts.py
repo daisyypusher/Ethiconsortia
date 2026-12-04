@@ -7,8 +7,8 @@ from .db import pool
 
 router = APIRouter(prefix="/api", tags=["alerts"])
 
-# who sees a flagged message: the host of that room, or an admin whose
-# school department matches the room's department
+# who sees a flagged message: the room host, a professor in the room, or an
+# administrator whose school/assigned department matches the room.
 _FROM = """
 from flagged_messages fm
 join users u on u.user_id = fm.user_id
@@ -17,11 +17,14 @@ left join dm_threads t on t.thread_id = fm.thread_id
 join rooms r on r.room_id = coalesce(s.room_id, t.room_id)
 left join flagged_reads fr on fr.flag_id = fm.id and fr.admin_id = %(me)s
 where (r.host_id = %(me)s
+   or (%(professor)s and exists (select 1 from room_members rm
+                                 where rm.room_id = r.room_id and rm.user_id = %(me)s))
    or (%(admin)s and r.department_id is not null and (r.department_id = %(dept)s
        or exists (select 1 from admin_departments ad where ad.user_id = %(me)s
-                 and ad.department_id = r.department_id))
-       and not exists (select 1 from department_bans b where b.department_id = r.department_id
-                       and b.user_id = %(me)s)))
+                 and ad.department_id = r.department_id)))
+  and not (r.department_id is not null and exists (
+       select 1 from department_bans b where b.department_id = r.department_id
+       and b.user_id = %(me)s))
 """
 
 
@@ -39,7 +42,8 @@ async def _who(conn, user):
         "select school_department_id from users where user_id = %s", (user["user_id"],))
     dept = (await cur.fetchone())["school_department_id"]
     return {"me": user["user_id"], "dept": dept,
-            "admin": user["role"] == "admin"}
+            "admin": user["role"] == "admin",
+            "professor": user["role"] == "professor"}
 
 
 @router.get("/alerts/count")
