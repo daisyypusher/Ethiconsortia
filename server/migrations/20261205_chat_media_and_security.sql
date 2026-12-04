@@ -1,8 +1,11 @@
 -- Complete the web chat schema used by chat_media.py and dm.py.
 -- Safe to run repeatedly; the server migration runner applies each file once.
 
+-- Attachment IDs share one sequence because the API resolves IDs across both tables.
+CREATE SEQUENCE IF NOT EXISTS chat_attachment_id_seq;
+
 CREATE TABLE IF NOT EXISTS message_attachments (
-  attachment_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  attachment_id bigint PRIMARY KEY DEFAULT nextval('chat_attachment_id_seq'),
   message_id bigint NOT NULL REFERENCES messages(message_id) ON DELETE CASCADE,
   uploader_id bigint REFERENCES users(user_id) ON DELETE SET NULL,
   original_name text NOT NULL CHECK (char_length(original_name) BETWEEN 1 AND 180),
@@ -21,7 +24,7 @@ CREATE INDEX IF NOT EXISTS message_attachments_message
   ON message_attachments (message_id, attachment_id);
 
 CREATE TABLE IF NOT EXISTS dm_message_attachments (
-  attachment_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  attachment_id bigint PRIMARY KEY DEFAULT nextval('chat_attachment_id_seq'),
   message_id bigint NOT NULL REFERENCES dm_messages(message_id) ON DELETE CASCADE,
   uploader_id bigint REFERENCES users(user_id) ON DELETE SET NULL,
   original_name text NOT NULL CHECK (char_length(original_name) BETWEEN 1 AND 180),
