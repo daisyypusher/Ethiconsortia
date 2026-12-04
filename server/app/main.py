@@ -6,7 +6,7 @@ from .chat import router as chat_router
 from .dm import router as dm_router
 from .alerts import router as alerts_router
 from .people import router as people_router
-
+from .chat_media import router as chat_media_router
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -47,4 +47,5 @@ app.include_router(chat_router)
 app.include_router(dm_router)
 app.include_router(alerts_router)
 app.include_router(people_router)
+app.include_router(chat_media_router)
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

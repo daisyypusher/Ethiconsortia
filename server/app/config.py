@@ -21,4 +21,7 @@ class Settings(BaseSettings):
     reset_minutes: int = 30
     cookie_secure: bool = False      # set COOKIE_SECURE=true on Render
 
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    chat_storage_bucket: str = "chat-attachments"
 settings = Settings()

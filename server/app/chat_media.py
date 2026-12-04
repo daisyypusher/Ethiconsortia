@@ -1,0 +1,410 @@
+
+import uuid
+from urllib.parse import quote
+
+import httpx
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from .auth import current_user
+from .chat import _access
+from .config import settings
+from .db import pool
+from .dm import _thread
+
+router = APIRouter(prefix="/api", tags=["chat media"])
+
+IMAGE_LIMIT = 10 * 1024 * 1024
+VIDEO_LIMIT = 50 * 1024 * 1024
+MESSAGE_FILE_LIMIT = 5
+SIGNED_URL_SECONDS = 60 * 60
+
+ALLOWED_TYPES = {
+    "image/jpeg": IMAGE_LIMIT,
+    "image/png": IMAGE_LIMIT,
+    "image/webp": IMAGE_LIMIT,
+    "image/gif": IMAGE_LIMIT,
+    "video/mp4": VIDEO_LIMIT,
+    "video/webm": VIDEO_LIMIT,
+}
+
+
+class ReactionIn(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+def _storage_config():
+    if not settings.supabase_url or not settings.supabase_service_role_key:
+        raise HTTPException(503, "Chat file storage is not configured.")
+    return (
+        settings.supabase_url.rstrip("/"),
+        settings.supabase_service_role_key,
+        settings.chat_storage_bucket,
+    )
+
+
+def _check_file(data: bytes, content_type: str):
+    if content_type not in ALLOWED_TYPES:
+        raise HTTPException(415, "That file type is not supported.")
+    if not data:
+        raise HTTPException(400, "The selected file is empty.")
+    if len(data) > ALLOWED_TYPES[content_type]:
+        limit = ALLOWED_TYPES[content_type] // (1024 * 1024)
+        raise HTTPException(413, f"This file exceeds the {limit} MB limit.")
+
+    # Check file signatures rather than trusting the browser's MIME header.
+    valid = False
+    if content_type == "image/jpeg":
+        valid = data.startswith(b"\xff\xd8\xff")
+    elif content_type == "image/png":
+        valid = data.startswith(b"\x89PNG\r\n\x1a\n")
+    elif content_type == "image/gif":
+        valid = data.startswith((b"GIF87a", b"GIF89a"))
+    elif content_type == "image/webp":
+        valid = len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    elif content_type == "video/mp4":
+        valid = len(data) >= 12 and data[4:8] == b"ftyp"
+    elif content_type == "video/webm":
+        valid = data.startswith(b"\x1a\x45\xdf\xa3")
+
+    if not valid:
+        raise HTTPException(415, "The file contents do not match the selected file type.")
+
+
+def _safe_filename(name: str) -> str:
+    # Keep only the final filename component and remove control/path characters.
+    name = (name or "upload").replace("\\", "/").split("/")[-1]
+    cleaned = "".join(
+        c for c in name
+        if c.isalnum() or c in " ._-()"
+    ).strip(" .")
+    return (cleaned or "upload")[:180]
+
+
+async def _storage_upload(path: str, data: bytes, content_type: str):
+    base, key, bucket = _storage_config()
+    url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "apikey": key,
+        "Content-Type": content_type,
+        "x-upsert": "false",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(url, content=data, headers=headers)
+        if response.status_code not in (200, 201):
+            raise HTTPException(502, "Storage could not save this file.")
+    except httpx.HTTPError:
+        raise HTTPException(502, "Storage is temporarily unavailable.")
+
+
+async def _storage_delete(path: str):
+    base, key, bucket = _storage_config()
+    url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
+    headers = {"Authorization": f"Bearer {key}", "apikey": key}
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            await client.delete(url, headers=headers)
+    except httpx.HTTPError:
+        pass
+
+
+async def _signed_url(path: str) -> str:
+    base, key, bucket = _storage_config()
+    url = (
+        f"{base}/storage/v1/object/sign/"
+        f"{quote(bucket)}/{quote(path, safe='/')}"
+    )
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "apikey": key,
+        "Content-Type": "application/json",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            response = await client.post(
+                url,
+                headers=headers,
+                json={"expiresIn": SIGNED_URL_SECONDS},
+            )
+        if response.status_code not in (200, 201):
+            raise HTTPException(502, "Could not create a private file link.")
+        result = response.json()
+        signed = result.get("signedURL") or result.get("signedUrl")
+        if not signed:
+            raise HTTPException(502, "Storage returned an invalid file link.")
+        if signed.startswith("/"):
+            return f"{base}/storage/v1{signed}"
+        return signed
+    except httpx.HTTPError:
+        raise HTTPException(502, "Storage is temporarily unavailable.")
+
+
+async def _upload_for_message(
+    *,
+    message_id: int,
+    user_id: int,
+    file: UploadFile,
+    table: str,
+    attachment_table: str,
+    parent_column: str,
+    parent_id: int,
+):
+    content_type = (file.content_type or "").lower().split(";")[0].strip()
+    if content_type not in ALLOWED_TYPES:
+        raise HTTPException(415, "Only JPG, PNG, WEBP, GIF, MP4, and WebM files are allowed.")
+
+    data = await file.read(VIDEO_LIMIT + 1)
+    _check_file(data, content_type)
+
+    async with pool.connection() as conn:
+        # Confirm the message belongs to the requested room/thread and uploader.
+        cur = await conn.execute(
+            f"select {parent_column}, sender_id from {table} where message_id = %s",
+            (message_id,),
+        )
+        message = await cur.fetchone()
+        if not message or message[parent_column] != parent_id:
+            raise HTTPException(404, "No such message.")
+
+        if message["sender_id"] != user_id:
+            raise HTTPException(403, "You can only attach files to your own messages.")
+
+        if table == "messages":
+            access = await _access(conn, parent_id, user_id)
+        else:
+            access = await _thread(conn, parent_id, user_id)
+
+        if not access["can_send"]:
+            raise HTTPException(403, "You can't attach files in this conversation.")
+
+        cur = await conn.execute(
+            f"select count(*) as n from {attachment_table} where message_id = %s",
+            (message_id,),
+        )
+        if (await cur.fetchone())["n"] >= MESSAGE_FILE_LIMIT:
+            raise HTTPException(400, "A message can have at most 5 attachments.")
+
+        safe_name = _safe_filename(file.filename or "upload")
+        path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
+
+        await _storage_upload(path, data, content_type)
+
+        try:
+            cur = await conn.execute(
+                f"insert into {attachment_table} "
+                f"(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+                f"values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at",
+                (message_id, user_id, safe_name, path, content_type, len(data)),
+            )
+            row = await cur.fetchone()
+        except Exception:
+            await _storage_delete(path)
+            raise
+
+    return {
+        "attachment_id": row["attachment_id"],
+        "message_id": message_id,
+        "original_name": safe_name,
+        "mime_type": content_type,
+        "file_size": len(data),
+        "created_at": row["created_at"],
+    }
+
+
+@router.post("/sub-rooms/{sub_room_id}/messages/{message_id}/attachments", status_code=201)
+async def upload_room_attachment(
+    sub_room_id: int,
+    message_id: int,
+    file: UploadFile = File(...),
+    user=Depends(current_user),
+):
+    return await _upload_for_message(
+        message_id=message_id,
+        user_id=user["user_id"],
+        file=file,
+        table="messages",
+        attachment_table="message_attachments",
+        parent_column="sub_room_id",
+        parent_id=sub_room_id,
+    )
+
+
+@router.post("/dms/{thread_id}/messages/{message_id}/attachments", status_code=201)
+async def upload_dm_attachment(
+    thread_id: int,
+    message_id: int,
+    file: UploadFile = File(...),
+    user=Depends(current_user),
+):
+    return await _upload_for_message(
+        message_id=message_id,
+        user_id=user["user_id"],
+        file=file,
+        table="dm_messages",
+        attachment_table="dm_message_attachments",
+        parent_column="thread_id",
+        parent_id=thread_id,
+    )
+
+
+@router.get("/attachments/{attachment_id}/url")
+async def attachment_url(attachment_id: int, user=Depends(current_user)):
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "select a.storage_path, a.message_id, m.sub_room_id, "
+            "'room' as kind from message_attachments a "
+            "join messages m on m.message_id = a.message_id "
+            "where a.attachment_id = %s "
+            "union all "
+            "select a.storage_path, a.message_id, m.thread_id, "
+            "'dm' as kind from dm_message_attachments a "
+            "join dm_messages m on m.message_id = a.message_id "
+            "where a.attachment_id = %s",
+            (attachment_id, attachment_id),
+        )
+        row = await cur.fetchone()
+        if not row:
+            raise HTTPException(404, "No such attachment.")
+
+        if row["kind"] == "room":
+            access = await _access(conn, row["sub_room_id"], user["user_id"])
+            if not access["can_read"]:
+                raise HTTPException(403, "You can't view this attachment.")
+        else:
+            await _thread(conn, row["sub_room_id"], user["user_id"])
+
+    return {"url": await _signed_url(row["storage_path"]),
+            "expires_in": SIGNED_URL_SECONDS}
+
+
+async def _reaction_access(conn, message_id: int, user_id: int, is_dm: bool):
+    if is_dm:
+        cur = await conn.execute(
+            "select thread_id from dm_messages where message_id = %s", (message_id,)
+        )
+        row = await cur.fetchone()
+        if not row:
+            raise HTTPException(404, "No such message.")
+        await _thread(conn, row["thread_id"], user_id)
+        return "dm_message_reactions"
+
+    cur = await conn.execute(
+        "select sub_room_id from messages where message_id = %s", (message_id,)
+    )
+    row = await cur.fetchone()
+    if not row:
+        raise HTTPException(404, "No such message.")
+    access = await _access(conn, row["sub_room_id"], user_id)
+    if not access["can_read"]:
+        raise HTTPException(403, "You can't view this message.")
+    return "message_reactions"
+
+
+async def _set_reaction(message_id: int, body: ReactionIn, user, is_dm: bool):
+    async with pool.connection() as conn:
+        table = await _reaction_access(conn, message_id, user["user_id"], is_dm)
+        async with conn.transaction():
+            cur = await conn.execute(
+                f"select 1 from {table} where message_id = %s and user_id = %s and emoji = %s",
+                (message_id, user["user_id"], body.emoji),
+            )
+            exists = await cur.fetchone()
+            if exists:
+                await conn.execute(
+                    f"delete from {table} where message_id = %s and user_id = %s and emoji = %s",
+                    (message_id, user["user_id"], body.emoji),
+                )
+                added = False
+            else:
+                await conn.execute(
+                    f"insert into {table} (message_id, user_id, emoji) values (%s, %s, %s)",
+                    (message_id, user["user_id"], body.emoji),
+                )
+                added = True
+    return {"message_id": message_id, "emoji": body.emoji, "added": added}
+
+
+@router.post("/messages/{message_id}/reactions")
+async def react_room(message_id: int, body: ReactionIn, user=Depends(current_user)):
+    return await _set_reaction(message_id, body, user, False)
+
+
+@router.post("/dm-messages/{message_id}/reactions")
+async def react_dm(message_id: int, body: ReactionIn, user=Depends(current_user)):
+    return await _set_reaction(message_id, body, user, True)
+
+async def _message_extras(message_id: int, user_id: int, is_dm: bool):
+    async with pool.connection() as conn:
+        if is_dm:
+            cur = await conn.execute(
+                "select thread_id from dm_messages where message_id = %s",
+                (message_id,),
+            )
+            parent = await cur.fetchone()
+            if not parent:
+                raise HTTPException(404, "No such message.")
+            await _thread(conn, parent["thread_id"], user_id)
+            attachment_table = "dm_message_attachments"
+            reaction_table = "dm_message_reactions"
+        else:
+            cur = await conn.execute(
+                "select sub_room_id from messages where message_id = %s",
+                (message_id,),
+            )
+            parent = await cur.fetchone()
+            if not parent:
+                raise HTTPException(404, "No such message.")
+            access = await _access(conn, parent["sub_room_id"], user_id)
+            if not access["can_read"]:
+                raise HTTPException(403, "You can't view this message.")
+            attachment_table = "message_attachments"
+            reaction_table = "message_reactions"
+
+        cur = await conn.execute(
+            f"select attachment_id, original_name, mime_type, file_size, created_at "
+            f"from {attachment_table} where message_id = %s order by attachment_id",
+            (message_id,),
+        )
+        attachments = await cur.fetchall()
+
+        cur = await conn.execute(
+            f"select emoji, count(*) as count, "
+            f"bool_or(user_id = %s) as mine "
+            f"from {reaction_table} where message_id = %s "
+            f"group by emoji order by emoji",
+            (user_id, message_id),
+        )
+        reactions = await cur.fetchall()
+
+    return {
+        "attachments": [
+            {
+                "attachment_id": a["attachment_id"],
+                "original_name": a["original_name"],
+                "mime_type": a["mime_type"],
+                "file_size": a["file_size"],
+                "created_at": a["created_at"],
+            }
+            for a in attachments
+        ],
+        "reactions": [
+            {
+                "emoji": r["emoji"],
+                "count": r["count"],
+                "mine": r["mine"],
+            }
+            for r in reactions
+        ],
+    }
+
+
+@router.get("/messages/{message_id}/extras")
+async def room_message_extras(message_id: int, user=Depends(current_user)):
+    return await _message_extras(message_id, user["user_id"], False)
+
+
+@router.get("/dm-messages/{message_id}/extras")
+async def dm_message_extras(message_id: int, user=Depends(current_user)):
+    return await _message_extras(message_id, user["user_id"], True)
