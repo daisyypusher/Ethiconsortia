@@ -75,7 +75,7 @@ SELECT setval(
   false
 );
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
@@ -100,7 +100,7 @@ BEGIN
       );
   END IF;
 END
-$;
+$$;
 
 CREATE TABLE IF NOT EXISTS message_reactions (
   reaction_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
