@@ -15,12 +15,12 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <div class="app" id="app">
   <nav class="rail" aria-label="Rooms">
     <div id="rooms"></div>
-    <button class="rail-btn add" id="add" type="button" aria-label="Create or join a room">+</button>
+    <button class="rail-btn add" id="add" type="button" aria-label="Create or join a room" title="Create or join a room">+</button>
     <div class="rail-foot">
-      <button class="rail-btn" id="bell" type="button" aria-label="Flagged messages" hidden>⚠<span class="badge-n" id="bell-n" hidden></span></button>
-      <button class="rail-btn" id="inbox" type="button" aria-label="Private messages" hidden>✉<span class="badge-n" id="inbox-n" hidden></span></button>
-      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
-      <button class="rail-btn" id="out" type="button" aria-label="Sign out">⎋</button>
+      <button class="rail-btn" id="bell" type="button" aria-label="Flagged messages" title="Flagged messages" hidden>⚠<span class="badge-n" id="bell-n" hidden></span></button>
+      <button class="rail-btn" id="inbox" type="button" aria-label="Private messages" title="Private messages" hidden>✉<span class="badge-n" id="inbox-n" hidden></span></button>
+      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode" title="Switch appearance">◐</button>
+      <button class="rail-btn" id="out" type="button" aria-label="Sign out" title="Sign out">⎋</button>
     </div>
   </nav>
 
@@ -44,14 +44,14 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="stage" id="stage">
       <h1 id="hello">Welcome</h1>
       <p id="sub">Pick a room on the left, or tap + to make or join one.</p>
-      <button class="stage-nav" id="stage-nav" type="button">Browse rooms and sub-rooms</button>
+      <button class="stage-nav" id="stage-nav" type="button" aria-controls="subs" aria-expanded="false">Browse rooms and sub-rooms</button>
       <div class="invite" id="invite" hidden></div>
     </div>
     <section class="chat" id="chat" hidden>
       <header class="chat-head">
-        <button class="head-btn" id="nav" type="button" aria-label="Rooms and sub-rooms">☰</button>
+        <button class="head-btn" id="nav" type="button" aria-label="Rooms and sub-rooms" aria-controls="subs" aria-expanded="false" title="Browse rooms and sub-rooms">☰</button>
         <span id="chat-title"></span>
-        <button class="head-btn" id="ppl" type="button" aria-label="Members">👥</button>
+        <button class="head-btn" id="ppl" type="button" aria-label="Members" aria-controls="people" aria-expanded="false" title="Show members">👥</button>
       </header>
       <div class="connection-status" id="connection-status" role="status" aria-live="polite" hidden></div>
       <div class="dm-note" id="dm-note" hidden></div>
@@ -91,7 +91,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <aside class="people" id="people" hidden aria-label="Members">
     <div class="people-head">
       <span>Members · <span id="pcount">0</span></span>
-      <button class="head-btn" id="pclose" type="button" aria-label="Close members">✕</button>
+      <button class="head-btn" id="pclose" type="button" aria-label="Close members" title="Close members">✕</button>
     </div>
     <div id="plist"></div>
   </aside>
@@ -1147,7 +1147,11 @@ async function pollUnread(){
 
 /* ---------- members panel ---------- */
 function syncScrim(){
-  $("scrim").hidden=!($("app").classList.contains("subs-open")||peopleOpen);
+  var subsOpen=$("app").classList.contains("subs-open");
+  $("scrim").hidden=!(subsOpen||peopleOpen);
+  $("nav").setAttribute("aria-expanded",String(subsOpen));
+  $("stage-nav").setAttribute("aria-expanded",String(subsOpen));
+  $("ppl").setAttribute("aria-expanded",String(peopleOpen));
 }
 function setPeople(open){
   peopleOpen=open;
@@ -1161,6 +1165,13 @@ $("pclose").onclick=function(){setPeople(false)};
 $("nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
 $("stage-nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
 $("scrim").onclick=function(){$("app").classList.remove("subs-open");setPeople(false)};
+document.addEventListener("keydown",function(event){
+  if(event.key!=="Escape"||document.querySelector("dialog[open]"))return;
+  if(peopleOpen){setPeople(false);$("ppl").focus();return}
+  if($("app").classList.contains("subs-open")){
+    $("app").classList.remove("subs-open");syncScrim();$("nav").focus();
+  }
+});
 
 async function loadPeople(){
   var r=current;if(!r||!peopleOpen)return;
