@@ -799,3 +799,106 @@ button, input, select { -webkit-tap-highlight-color: transparent; }
     transition-duration: .01ms !important;
   }
 }
+
+
+/* ---------- Consistent in-app action dialogs ---------- */
+.action-dialog {
+  width: min(calc(100vw - 32px), 440px);
+  max-width: 440px;
+  max-height: min(82dvh, 680px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--ink);
+}
+.action-dialog::backdrop { background: rgba(0, 0, 0, .42); }
+.action-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.action-dialog-head h2 {
+  min-width: 0;
+  font: 600 21px/1.2 var(--display);
+  letter-spacing: -.24px;
+}
+.action-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink);
+  font: 400 24px/1 var(--text);
+  cursor: pointer;
+}
+#action-message {
+  max-height: 42dvh;
+  margin: 16px 0;
+  overflow: auto;
+  color: var(--muted);
+  font: 400 15px/1.5 var(--text);
+  letter-spacing: -.2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#action-input {
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0 8px;
+  border: 1px solid var(--field-line);
+  border-radius: 11px;
+  background: var(--field);
+  color: var(--ink);
+}
+.action-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.action-dialog-actions .btn,
+.action-secondary {
+  width: auto;
+  min-width: 104px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+}
+.action-secondary {
+  border: 1px solid var(--hairline);
+  border-radius: 9999px;
+  background: var(--canvas);
+  color: var(--link);
+  font: 400 15px/1.2 var(--text);
+  cursor: pointer;
+}
+.action-dialog-actions .btn.danger { background: var(--alert); }
+.action-close:hover,
+.action-secondary:hover { filter: brightness(.96); }
+.action-dialog button:focus-visible,
+.action-dialog input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .action-dialog {
+    width: calc(100vw - 24px);
+    padding: 20px;
+    border-radius: 16px;
+  }
+  .action-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .action-dialog-actions .btn,
+  .action-secondary { width: 100%; min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action-dialog { scroll-behavior: auto; }
+}
