@@ -13,9 +13,10 @@ TAGS = {"none": "No tag", "announcement": "Announcement", "question": "Question"
 
 
 class SendIn(BaseModel):
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(default="", max_length=4000)
     tag: str = "none"
     tag_label: str | None = Field(default=None, max_length=20)
+    attachment_only: bool = False
 
 
 class EditIn(BaseModel):
@@ -146,15 +147,16 @@ async def messages(sub_room_id: int, after: int | None = None,
 @router.post("/sub-rooms/{sub_room_id}/messages", status_code=201)
 async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
     content = body.content.strip()
-    if not content:
-        raise HTTPException(400, "Type something first.")
+    if not content and not body.attachment_only:
+        raise HTTPException(400, "Type something or attach a file.")
     tag, label = _tag(body.tag, body.tag_label)
     async with pool.connection() as conn:
         a = await _access(conn, sub_room_id, user["user_id"])
         if not a["can_send"]:
             raise HTTPException(403, "You can't post here.")
-        await screen(conn, user["user_id"], [("", content), ("tag label", label)],
-                     sub_room_id=sub_room_id)
+        if content:
+            await screen(conn, user["user_id"], [("", content), ("tag label", label)],
+                         sub_room_id=sub_room_id)
         cur = await conn.execute(
             "insert into messages (sub_room_id, sender_id, content, tag, tag_label) "
             "values (%s, %s, %s, %s, %s) returning message_id",

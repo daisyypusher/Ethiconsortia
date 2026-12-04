@@ -183,15 +183,16 @@ async def thread_messages(thread_id: int, after: int | None = None,
 @router.post("/dms/{thread_id}/messages", status_code=201)
 async def send_dm(thread_id: int, body: SendIn, user=Depends(current_user)):
     content = body.content.strip()
-    if not content:
-        raise HTTPException(400, "Type something first.")
+    if not content and not body.attachment_only:
+        raise HTTPException(400, "Type something or attach a file.")
     tag, label = _tag(body.tag, body.tag_label)
     async with pool.connection() as conn:
         a = await _thread(conn, thread_id, user["user_id"])
         if not a["can_send"]:
             raise HTTPException(403, "You can't send private messages here.")
-        await screen(conn, user["user_id"], [("", content), ("tag label", label)],
-                     thread_id=thread_id)
+        if content:
+            await screen(conn, user["user_id"], [("", content), ("tag label", label)],
+                         thread_id=thread_id)
         cur = await conn.execute(
             "insert into dm_messages (thread_id, sender_id, content, tag, tag_label) "
             "values (%s, %s, %s, %s, %s) returning message_id",
