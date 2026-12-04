@@ -39,8 +39,9 @@ class ChatSchemaMigrationTests(unittest.TestCase):
     def test_attachment_ids_are_global_across_room_and_dm_tables(self):
         self.assertIn("create sequence if not exists public.chat_attachment_id_seq", self.migration)
         self.assertIn("alter column attachment_id drop identity if exists", self.migration)
-        self.assertEqual(self.migration.count("nextval('public.chat_attachment_id_seq')"), 4)
+        self.assertEqual(self.migration.count("nextval('public.chat_attachment_id_seq')"), 5)
         self.assertIn("select setval(", self.migration)
+        self.assertIn("update dm_message_attachments d", self.migration)
 
     def test_existing_attachment_tables_are_reconciled(self):
         self.assertIn("alter table message_attachments", self.migration)
