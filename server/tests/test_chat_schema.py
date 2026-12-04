@@ -47,8 +47,8 @@ class ChatSchemaMigrationTests(unittest.TestCase):
         self.assertIn("message_attachments_type_size_check", self.migration)
         self.assertIn("dm_message_attachments_type_size_check", self.migration)
         self.assertIn("on delete set null", self.migration)
-        self.assertIn("do $", self.migration)
-        self.assertIn("end\n$;", self.migration)
+        self.assertIn("do $$", self.migration)
+        self.assertIn("end\n$$;", self.migration)
 
     def test_default_chat_bucket_is_private_and_size_limited(self):
         self.assertIn("'chat-attachments', 'chat-attachments', false, 52428800", self.migration)
