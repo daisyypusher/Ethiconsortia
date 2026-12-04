@@ -9,9 +9,11 @@
 (function(){var t;try{t=localStorage.getItem("theme")}catch(e){}
 document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
 </script>
+<meta name="description" content="Ethiconsortia — a focused space for school communities to connect and collaborate.">
 <link rel="stylesheet" href="lobby.css">
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to conversation</a>
 <div class="app" id="app">
   <nav class="rail" aria-label="Rooms">
     <div id="rooms"></div>
@@ -40,7 +42,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="userbar"><span id="who"></span><small id="role"></small></div>
   </aside>
 
-  <main class="main">
+  <main class="main" id="main-content" tabindex="-1">
     <div class="stage" id="stage">
       <h1 id="hello">Welcome</h1>
       <p id="sub">Pick a room on the left, or tap + to make or join one.</p>
@@ -50,13 +52,13 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <section class="chat" id="chat" hidden>
       <header class="chat-head">
         <button class="head-btn" id="nav" type="button" aria-label="Rooms and sub-rooms" aria-controls="subs" aria-expanded="false" title="Browse rooms and sub-rooms">☰</button>
-        <span id="chat-title"></span>
+        <h1 id="chat-title"></h1>
         <button class="head-btn" id="ppl" type="button" aria-label="Members" aria-controls="people" aria-expanded="false" title="Show members">👥</button>
       </header>
       <div class="connection-status" id="connection-status" role="status" aria-live="polite" hidden></div>
       <div class="dm-note" id="dm-note" hidden></div>
-      <div class="feed" id="feed" aria-live="polite"></div>
-<form class="composer" id="composer" novalidate>
+      <div class="feed" id="feed" role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions text"></div>
+<form class="composer" id="composer" aria-label="Message composer" novalidate>
   <div class="composer-tools">
     <button class="composer-tool" id="attach" type="button"
             aria-label="Attach images or videos" title="Attach files">＋</button>
@@ -280,7 +282,7 @@ function drawRail(){
     b.title=r.room_name;
     b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread private)":""));
     // Room identity stays neutral; the selected marker uses the shared Action Blue token.
-    if(current&&current.room_id===r.room_id)b.setAttribute("aria-current","true");
+    if(current&&current.room_id===r.room_id)b.setAttribute("aria-current","page");
     if(n)b.appendChild(el("span","dot"));
     b.onclick=function(){pick(r)};
     box.appendChild(b);
