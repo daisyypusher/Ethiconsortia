@@ -668,6 +668,7 @@ body { min-height: 100dvh; }
 }
 .rail-btn { flex: none; }
 .room { background: var(--room-icon); }
+.avatar { background: var(--avatar-bg); }
 .room[aria-current]::before { background: var(--primary); }
 .room[aria-current] .room-mark { border-radius: 16px; }
 .rail-btn:focus-visible,
