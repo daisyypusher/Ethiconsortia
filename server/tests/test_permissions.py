@@ -6,6 +6,7 @@ import unittest
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 
 from app.chat import _perms
+from app.room_admin import _can_manage_members
 
 
 class RoomPermissionTests(unittest.TestCase):
@@ -24,23 +25,23 @@ class RoomPermissionTests(unittest.TestCase):
             "everyone_upload": True,
         }
 
-    def test_host_obeys_stored_room_permissions(self):
+    def test_host_bypasses_member_and_channel_permissions(self):
         host = {
             **self.member,
             "room_role": "host",
             "can_read_history": False,
             "can_send_messages": False,
         }
-        self.assertEqual(_perms(host, False, self.sub_room), (False, False, False))
-
-    def test_host_bypasses_channel_overrides_when_room_permissions_allow(self):
-        host = {**self.member, "room_role": "host"}
         locked_channel = {
             "everyone_read": False,
             "everyone_send": False,
             "everyone_upload": False,
         }
         self.assertEqual(_perms(host, False, locked_channel), (True, True, True))
+
+    def test_room_ban_still_blocks_host_writes(self):
+        host = {**self.member, "room_role": "host"}
+        self.assertEqual(_perms(host, True, self.sub_room), (True, False, False))
 
     def test_department_admin_bypasses_channel_and_member_permissions(self):
         admin = {
@@ -74,6 +75,14 @@ class RoomPermissionTests(unittest.TestCase):
     def test_archived_room_is_read_only(self):
         archived = {**self.member, "is_archived": True}
         self.assertEqual(_perms(archived, False, self.sub_room), (True, False, False))
+
+    def test_host_member_management_uses_stored_permission(self):
+        host = {"room_role": "host", "can_manage_members": False}
+        self.assertFalse(_can_manage_members(host, False))
+        self.assertTrue(_can_manage_members({**host, "can_manage_members": True}, False))
+
+    def test_department_admin_bypasses_member_management_permission(self):
+        self.assertTrue(_can_manage_members(None, True))
 
 
 if __name__ == "__main__":
