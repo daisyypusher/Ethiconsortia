@@ -237,3 +237,334 @@ dialog.wide{width:min(92vw,640px)}
 .info-row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;
   border-bottom:1px solid var(--hairline);font-size:15px}
 .info-row span:first-child{color:var(--muted)}
+
+
+/* ---------- media composer and previews ---------- */
+
+.composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.composer-tool {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink);
+  font: 400 20px/1 var(--text);
+  cursor: pointer;
+  transition: transform .15s, background .15s;
+}
+
+.composer-tool:hover {
+  background: var(--hairline);
+}
+
+.composer-tool:active {
+  transform: scale(.95);
+}
+
+.upload-hint {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--muted);
+  font: 400 12px/1.4 var(--text);
+  letter-spacing: -.12px;
+}
+
+/* Selected files: compact wrapping strip */
+
+.attachment-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+
+.attachment-preview-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 190px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--canvas);
+}
+
+.attachment-preview-item img,
+.attachment-preview-item video {
+  display: block;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #000;
+  object-fit: cover;
+}
+
+.attachment-name {
+  min-width: 0;
+  color: var(--muted);
+  font: 400 12px/1.35 var(--text);
+  letter-spacing: -.12px;
+  overflow-wrap: anywhere;
+}
+
+.attachment-preview-item .attachment-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.attachment-remove {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink);
+  font: 400 19px/1 var(--text);
+  cursor: pointer;
+}
+
+.attachment-remove:hover {
+  background: var(--hairline);
+}
+
+/* Composer emoji picker */
+
+.emoji-picker {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 360px);
+  max-height: 184px;
+  margin: 0 0 8px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+.emoji-option {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: 400 20px/1 var(--text);
+  cursor: pointer;
+}
+
+.emoji-option:hover {
+  background: var(--chip);
+}
+
+/* Uploaded attachments in message gallery */
+
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+
+.attachment-item {
+  display: flex;
+  flex: 0 1 220px;
+  flex-direction: column;
+  gap: 6px;
+  width: min(100%, 220px);
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+.attachment-link {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #000;
+}
+
+.attachment-link img,
+.attachment-item > video {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  background: #000;
+  object-fit: cover;
+}
+
+.attachment-error {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--muted);
+  font: 400 12px/1.4 var(--text);
+}
+
+/* Reactions */
+
+.reaction-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.reaction-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reaction-chip,
+.reaction-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 9999px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 400 13px/1.2 var(--text);
+  letter-spacing: -.12px;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+
+.reaction-chip:hover,
+.reaction-add:hover {
+  border-color: var(--primary);
+}
+
+.reaction-chip:active,
+.reaction-add:active {
+  transform: scale(.95);
+}
+
+.reaction-chip.mine-reaction {
+  border-color: var(--primary);
+  background: rgba(0, 102, 204, .10);
+  color: var(--link);
+}
+
+:root[data-theme="dark"] .reaction-chip.mine-reaction {
+  background: rgba(41, 151, 255, .18);
+}
+
+.reaction-add {
+  width: 30px;
+  min-width: 30px;
+  padding: 0;
+  color: var(--link);
+  font-size: 17px;
+}
+
+/* Reaction emoji picker */
+
+.reaction-picker {
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  width: min(244px, 80vw);
+  max-height: 180px;
+  padding: 8px;
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+/* Upload and send status */
+
+.composer .status {
+  min-height: 0;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font: 400 13px/1.4 var(--text);
+  letter-spacing: -.12px;
+  overflow-wrap: anywhere;
+}
+
+.composer .status:empty {
+  display: none;
+}
+
+.composer .status[data-state="error"] {
+  color: var(--alert);
+}
+
+.send:disabled {
+  opacity: .55;
+  cursor: wait;
+  transform: none;
+}
+
+/* Small screens */
+
+@media (max-width: 640px) {
+  .attachment-preview-item {
+    flex-basis: min(190px, 100%);
+  }
+
+  .attachment-item {
+    flex-basis: min(220px, 100%);
+  }
+
+  .emoji-picker {
+    width: 100%;
+    max-width: 360px;
+  }
+
+  .upload-hint {
+    flex-basis: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-tool,
+  .reaction-chip,
+  .reaction-add {
+    transition: none;
+  }
+}
