@@ -3,9 +3,6 @@ import re
 
 from fastapi import HTTPException
 
-from .config import settings
-from .mailer import send_mail
-
 MAX_WARNINGS = 3
 
 BAD_WORDS = [
@@ -24,6 +21,9 @@ SUSPICIOUS = [
 
 async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None):
     """Email admins who monitor the room/department under the legacy TK scope."""
+    from .config import settings
+    from .mailer import send_mail
+
     if not settings.mail_script_url or not settings.mail_script_token:
         print("ban notification email skipped: mail service is not configured")
         return
