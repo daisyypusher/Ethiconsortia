@@ -26,14 +26,14 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 
   <aside class="subs">
     <div class="subs-head" id="room-name">Ethiconsortia</div>
-    <div id="subs" role="list"></div>
+    <div id="subs"></div>
     <div class="sec" id="dms-head" hidden>
       <span>Private messages</span>
       <button class="mini" id="newdm" type="button" aria-label="New private message">+</button>
     </div>
-    <div id="dms" role="list"></div>
+    <div id="dms"></div>
     <div class="sec" id="adms-head" hidden><span>All private messages</span></div>
-    <div id="adms" role="list"></div>
+    <div id="adms"></div>
     <p class="empty" id="subs-note">Pick a room to see its sub-rooms.</p>
     <button class="words-btn" id="words" type="button" hidden>Filtered words</button>
     <div class="userbar"><span id="who"></span><small id="role"></small></div>
@@ -43,6 +43,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="stage" id="stage">
       <h1 id="hello">Welcome</h1>
       <p id="sub">Pick a room on the left, or tap + to make or join one.</p>
+      <button class="stage-nav" id="stage-nav" type="button">Browse rooms and sub-rooms</button>
       <div class="invite" id="invite" hidden></div>
     </div>
     <section class="chat" id="chat" hidden>
@@ -51,6 +52,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         <span id="chat-title"></span>
         <button class="head-btn" id="ppl" type="button" aria-label="Members">👥</button>
       </header>
+      <div class="connection-status" id="connection-status" role="status" aria-live="polite" hidden></div>
       <div class="dm-note" id="dm-note" hidden></div>
       <div class="feed" id="feed" aria-live="polite"></div>
 <form class="composer" id="composer" novalidate>
@@ -76,6 +78,10 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="send" id="send" type="submit" aria-label="Send">↑</button>
   </div>
 
+  <div class="draft-recovery" id="draft-recovery" role="group" aria-labelledby="draft-recovery-text" hidden>
+    <span id="draft-recovery-text"></span>
+    <button id="draft-send-without-files" type="button">Send without missing files</button>
+  </div>
   <div class="status" id="cst" role="status" aria-live="polite"></div>
 </form>
     </section>
@@ -189,7 +195,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 var $=function(i){return document.getElementById(i)};
 var rooms=[],current=null;
 var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=null;
-var selectedFiles=[],sending=false;
+var selectedFiles=[],sending=false,drafts={},composerWritable=false,draftLeaveSuppressed=false,
+    draftFilesMissingCount=0,allowMissingFiles=false;
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
 var lastDm=null,alertN=null;
@@ -198,7 +205,7 @@ var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEM
 var GROUPS=[["host","Host"],["admin","Administrators"],["professor","Professors"],["student","Students"]];
 var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
-  emergency:"Emergency",wrong_sent:"Wrong sent",other:"Other"};
+  emergency:"Emergency (label only)",wrong_sent:"Sent by mistake",other:"Other"};
 
 $("theme").onclick=function(){
   var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
@@ -222,7 +229,9 @@ function drawRail(){
   rooms.forEach(function(r){
     var b=document.createElement("button"),n=unreadByRoom[r.room_id]||0;
     b.type="button";b.className="rail-btn room";
-    b.textContent=(Array.from(r.room_name.trim())[0]||"?").toUpperCase();
+    var mark=el("span","room-mark",(Array.from(r.room_name.trim())[0]||"?").toUpperCase());
+    var label=el("span","room-label",r.room_name);
+    b.appendChild(mark);b.appendChild(label);
     b.title=r.room_name;
     b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread private)":""));
     b.style.background="hsl("+(r.room_id*47%360)+" 55% 42%)";
@@ -263,6 +272,7 @@ $("etag").onchange=function(){$("elabel").hidden=this.value!=="other"};
 
 async function pick(r){
   current=r;dms=[];adms=[];drawRail();closeChat();
+  $("app").classList.remove("subs-open");syncScrim();
   $("adms").textContent="";$("adms-head").hidden=true;
   peopleSig="";if(peopleOpen)loadPeople();
   $("room-name").textContent=r.room_name;
@@ -309,9 +319,15 @@ function drawSubs(){
   var box=$("subs");box.textContent="";
   subs.forEach(function(s){
     var b=el("button","sub-row",(s.kind==="announcement"?"📢 ":"# ")+s.name);
-    b.type="button";b.setAttribute("role","listitem");b.disabled=!s.can_read;
+    b.type="button";
+    if(!s.can_read){
+      b.classList.add("unavailable");
+      b.setAttribute("aria-disabled","true");
+      b.title="You don't have access to this sub-room.";
+      b.setAttribute("aria-label",s.name+", unavailable because you don't have access");
+    }
     if(sub&&keyOf(sub)===keyOf(s))b.setAttribute("aria-current","true");
-    b.onclick=function(){openChat(s)};
+    b.onclick=function(){if(s.can_read)openChat(s)};
     box.appendChild(b);
   });
 }
@@ -319,7 +335,7 @@ function drawDms(){
   var box=$("dms");box.textContent="";
   dms.forEach(function(d){
     var b=el("button","sub-row","🔒 "+d.name);
-    b.type="button";b.setAttribute("role","listitem");
+    b.type="button";
     if(sub&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
     if(unreadByThread[d.thread_id])b.appendChild(el("span","dot-inline"));
     b.onclick=function(){openChat(d)};
@@ -332,7 +348,7 @@ function drawAdms(){
   $("adms-head").hidden=!adms.length;
   adms.forEach(function(d){
     var b=el("button","sub-row","👁 "+d.name);
-    b.type="button";b.setAttribute("role","listitem");
+    b.type="button";
     if(sub&&sub.admin_view&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
     b.onclick=function(){openChat(d)};
     box.appendChild(b);
@@ -341,17 +357,21 @@ function drawAdms(){
 
 function stopPoll(){if(timer){clearInterval(timer);timer=null}}
 function closeChat(){
+  if(sub)saveDraft(sub);
   stopPoll();sub=null;
   $("chat").hidden=true;$("stage").hidden=false;
 }
 function setComposer(ok){
-  $("msg").disabled=!ok;
-  $("tag").disabled=!ok;
-  $("label").disabled=!ok;
-  $("file-input").disabled=!ok;
-  $("attach").disabled=!ok;
-  $("emoji-toggle").disabled=!ok;
-  $("send").disabled=!ok||sending;
+  composerWritable=!!ok;
+  var locked=!composerWritable||sending;
+  $("msg").disabled=locked;
+  $("tag").disabled=locked;
+  $("label").disabled=locked;
+  $("file-input").disabled=locked;
+  $("attach").disabled=locked;
+  $("emoji-toggle").disabled=locked;
+  $("send").disabled=locked;
+  updateDraftRecovery();
 
   $("msg").placeholder=ok?"Message":
     (sub&&sub.admin_view?"Read-only: admin view.":
@@ -363,15 +383,111 @@ function setComposer(ok){
 function nearBottom(){var f=$("feed");return f.scrollHeight-f.scrollTop-f.clientHeight<80}
 function scrollDown(){var f=$("feed");f.scrollTop=f.scrollHeight}
 
+function sessionDraftKey(c){
+  var account=me&&(me.user_id||me.username)||"unknown";
+  return "ethiconsortia:draft:"+encodeURIComponent(account)+":"+keyOf(c);
+}
+function removeStoredDraft(c){
+  try{sessionStorage.removeItem(sessionDraftKey(c))}catch(e){}
+}
+function clearStoredDrafts(){
+  try{
+    for(var i=sessionStorage.length-1;i>=0;i--){
+      var key=sessionStorage.key(i);
+      if(key&&key.indexOf("ethiconsortia:draft:")===0)sessionStorage.removeItem(key);
+    }
+  }catch(e){}
+}
+function saveDraft(c){
+  if(!c)return;
+  var value={
+    text:$("msg").value,
+    tag:$("tag").value,
+    label:$("label").value,
+    files:selectedFiles.slice(),
+    fileCount:selectedFiles.length+draftFilesMissingCount
+  };
+  value.hadFiles=value.fileCount>0;
+  var key=keyOf(c);
+  if(!value.text&&!value.label&&value.tag==="none"&&!value.fileCount){
+    delete drafts[key];
+    removeStoredDraft(c);
+  }else{
+    drafts[key]=value;
+    try{
+      sessionStorage.setItem(sessionDraftKey(c),JSON.stringify({
+        text:value.text,tag:value.tag,label:value.label,fileCount:value.fileCount,
+        hadFiles:value.hadFiles
+      }));
+    }catch(e){}
+  }
+}
+function restoreDraft(c){
+  var key=keyOf(c),draft=drafts[key];
+  if(!draft){
+    try{
+      var saved=JSON.parse(sessionStorage.getItem(sessionDraftKey(c))||"null");
+      if(saved&&typeof saved.text==="string"){
+        draft={
+          text:saved.text,
+          tag:Object.prototype.hasOwnProperty.call(TAGS,saved.tag)?saved.tag:"none",
+          label:typeof saved.label==="string"?saved.label:"",
+          files:[],
+          fileCount:Number.isFinite(saved.fileCount)?Math.max(0,saved.fileCount):(saved.hadFiles?1:0),
+          hadFiles:!!saved.hadFiles
+        };
+        drafts[key]=draft;
+      }
+    }catch(e){}
+  }
+  $("msg").value=draft?draft.text:"";
+  $("tag").value=draft?draft.tag:"none";
+  $("label").value=draft?draft.label:"";
+  $("label").hidden=$("tag").value!=="other";
+  selectedFiles=draft?draft.files.slice():[];
+  draftFilesMissingCount=draft?Math.max(0,(draft.fileCount||0)-draft.files.length):0;
+  if($("file-input"))$("file-input").value="";
+  renderSelectedFiles();
+  return draftFilesMissingCount;
+}
+function updateDraftRecovery(){
+  var box=$("draft-recovery"),count=draftFilesMissingCount;
+  box.hidden=!count;
+  if(!count){$("draft-recovery-text").textContent="";return}
+  $("draft-recovery-text").textContent="This draft still has "+count+" file"+
+    (count===1?"":"s")+" to reattach. You can send without them if you don't need them.";
+  $("draft-send-without-files").disabled=sending||!composerWritable||
+    !($("msg").value.trim()||selectedFiles.length);
+}
+function discardDraftIfUnchanged(c,snapshot){
+  var key=keyOf(c),draft=drafts[key];
+  if(!draft||draft.text!==snapshot.text||draft.tag!==snapshot.tag||
+     draft.label!==snapshot.label||draft.files.length!==snapshot.files.length)return;
+  for(var i=0;i<draft.files.length;i++)if(draft.files[i]!==snapshot.files[i])return;
+  draft.files.forEach(function(item){URL.revokeObjectURL(item.url)});
+  delete drafts[key];
+  removeStoredDraft(c);
+}
+function setConnectionStatus(message){
+  var status=$("connection-status");
+  status.textContent=message||"";
+  status.hidden=!message;
+}
+
 async function openChat(c){
-  stopPoll();sub=c;lastId=0;since=null;seen={};busy=false;
-  clearSelectedFiles();
+  if(sub)saveDraft(sub);
+  stopPoll();selectedFiles=[];sub=c;lastId=0;since=null;seen={};busy=false;
+  restoreDraft(c);
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name:
     (c.kind==="announcement"?"📢 ":"# ")+c.name;
-  $("feed").textContent="";$("cst").textContent="";
+  $("feed").textContent="";
+  $("cst").dataset.state="";
+  $("cst").textContent="";
+  updateDraftRecovery();
+  setConnectionStatus("");
   setComposer(c.admin_view?false:(c.thread_id?true:c.can_send));
   var note=$("dm-note");
   note.hidden=!c.thread_id;
@@ -381,6 +497,9 @@ async function openChat(c){
   if(sub===c)timer=setInterval(function(){if(!document.hidden)poll()},2000);
 }
 document.addEventListener("visibilitychange",function(){if(!document.hidden)poll()});
+window.addEventListener("pagehide",function(){
+  if(sub&&!draftLeaveSuppressed)saveDraft(sub);
+});
 
 async function poll(first){
   if(!sub||busy)return;
@@ -389,11 +508,12 @@ async function poll(first){
     var q=first?"":"?after="+lastId+"&since="+encodeURIComponent(since);
     var d=await api(msgsUrl(mine)+q);
     if(sub!==mine)return;
+    setConnectionStatus("");
     since=d.now;setComposer(d.can_send);
     var stick=first||nearBottom();
     d.messages.forEach(upsert);
     if(d.messages.length&&stick)scrollDown();
-  }catch(e){/* next tick retries */}
+  }catch(e){if(sub===mine)setConnectionStatus("Connection interrupted. Retrying…")}
   finally{busy=false}
 }
 
@@ -488,6 +608,7 @@ function renderSelectedFiles(){
       URL.revokeObjectURL(item.url);
       selectedFiles.splice(index,1);
       renderSelectedFiles();
+      updateDraftRecovery();
     };
     card.appendChild(remove);
     box.appendChild(card);
@@ -497,6 +618,7 @@ function renderSelectedFiles(){
 function clearSelectedFiles(){
   selectedFiles.forEach(function(item){URL.revokeObjectURL(item.url)});
   selectedFiles=[];
+  draftFilesMissingCount=0;
   if($("file-input"))$("file-input").value="";
   if($("attachment-preview"))renderSelectedFiles();
 }
@@ -529,6 +651,7 @@ function addSelectedFiles(files){
       return;
     }
 
+    if(draftFilesMissingCount>0)draftFilesMissingCount--;
     selectedFiles.push({
       file:file,
       url:URL.createObjectURL(file)
@@ -536,6 +659,7 @@ function addSelectedFiles(files){
   });
 
   renderSelectedFiles();
+  updateDraftRecovery();
 }
 
 $("file-input").onchange=function(){
@@ -702,7 +826,7 @@ $("composer").onsubmit=async function(e){
   var st=$("cst");
   var files=selectedFiles.slice();
 
-  if(!sub||sending||(!text&&!files.length))return;
+  if(!sub||sending||!composerWritable||(!text&&!files.length))return;
 
   st.dataset.state="";
   st.textContent="";
@@ -713,10 +837,22 @@ $("composer").onsubmit=async function(e){
     st.textContent='Add a label for the "Other" tag.';
     return;
   }
+  if(draftFilesMissingCount&&!allowMissingFiles){
+    st.textContent="Reattach the missing files, or choose “Send without missing files.”";
+    updateDraftRecovery();
+    return;
+  }
+  allowMissingFiles=false;
 
   var mine=sub;
+  var draftSnapshot={
+    text:$("msg").value,
+    tag:tag,
+    label:$("label").value,
+    files:files.slice()
+  };
   sending=true;
-  $("send").disabled=true;
+  setComposer(composerWritable);
 
   try{
     var m;
@@ -766,6 +902,8 @@ $("composer").onsubmit=async function(e){
       $("label").value="";
       $("label").hidden=true;
 
+      delete drafts[keyOf(mine)];
+      removeStoredDraft(mine);
       clearSelectedFiles();
 
       upsert(m);
@@ -773,6 +911,8 @@ $("composer").onsubmit=async function(e){
 
       st.dataset.state="";
       st.textContent="Message sent!";
+    }else{
+      discardDraftIfUnchanged(mine,draftSnapshot);
     }
 
   }catch(err){
@@ -783,8 +923,15 @@ $("composer").onsubmit=async function(e){
     }
   }finally{
     sending=false;
-    $("send").disabled=$("msg").disabled;
+    setComposer(composerWritable);
   }
+};
+
+$("msg").addEventListener("input",updateDraftRecovery);
+$("draft-send-without-files").onclick=function(){
+  if(!draftFilesMissingCount||!($("msg").value.trim()||selectedFiles.length))return;
+  allowMissingFiles=true;
+  $("composer").requestSubmit();
 };
 
 
@@ -931,6 +1078,7 @@ function setPeople(open){
 $("ppl").onclick=function(){setPeople(!peopleOpen)};
 $("pclose").onclick=function(){setPeople(false)};
 $("nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
+$("stage-nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
 $("scrim").onclick=function(){$("app").classList.remove("subs-open");setPeople(false)};
 
 async function loadPeople(){
@@ -1148,6 +1296,8 @@ $("add").onclick=function(){$("dst").textContent="";$("dlg").showModal();$("cn")
 $("close").onclick=function(){$("dlg").close()};
 
 $("out").onclick=async function(){
+  draftLeaveSuppressed=true;
+  clearStoredDrafts();
   try{await fetch("/api/auth/logout",{method:"POST"})}catch(e){}
   location.replace("index.html");
 };

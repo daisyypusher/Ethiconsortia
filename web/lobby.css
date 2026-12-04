@@ -28,23 +28,27 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 17px/1.47 var(-
 .rail-btn:hover,.rail-btn[aria-current]{border-radius:16px}
 .rail-btn:active{transform:scale(.95)}
 .room{color:#fff}
+.room-label{display:none}
 .room[aria-current]::before{content:"";position:absolute;left:-12px;top:12px;width:4px;height:24px;
   border-radius:0 4px 4px 0;background:var(--ink)}
 .add{color:var(--link);font-size:28px;font-weight:400}
 .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
 
 /* middle column */
-.subs{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--hairline);min-width:0}
+.subs{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--hairline);
+  min-width:0;min-height:0;overflow:hidden}
 .subs-head{padding:16px;font:600 17px var(--display);border-bottom:1px solid var(--hairline);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:none}
 .empty{margin:0;padding:16px;color:var(--muted);font-size:14px;letter-spacing:-.224px}
-.userbar{margin-top:auto;padding:12px 16px;border-top:1px solid var(--hairline);font-size:14px;letter-spacing:-.224px}
+.userbar{flex:none;margin-top:auto;padding:12px 16px;border-top:1px solid var(--hairline);font-size:14px;letter-spacing:-.224px}
 .userbar small{display:block;color:var(--muted)}
 
 /* main pane */
 .stage{display:grid;place-content:center;justify-items:center;text-align:center;padding:24px;min-width:0}
 .stage h1{margin:0 0 8px;font:600 34px/1.15 var(--display);overflow-wrap:anywhere}
 .stage p{margin:0;color:var(--muted)}
+.stage-nav{display:none;min-height:44px;margin-top:16px;padding:0 18px;border:1px solid var(--hairline);
+  border-radius:9999px;background:var(--card);color:var(--link);font:500 14px var(--text);cursor:pointer}
 .invite{margin-top:16px;padding:8px 16px;border-radius:9999px;background:var(--chip);color:var(--ink);font-size:14px}
 
 /* dialog */
@@ -76,13 +80,16 @@ input{width:100%;height:44px;padding:12px 20px;border:1px solid var(--field-line
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .stage{flex:1}
 #subs{padding-top:8px}
-.sub-row{display:block;width:calc(100% - 16px);margin:2px 8px;padding:8px 12px;border:0;
+#subs,#dms,#adms{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.sub-row{display:flex;align-items:center;min-height:44px;width:calc(100% - 16px);margin:2px 8px;padding:8px 12px;border:0;
   border-radius:10px;background:none;color:var(--ink);font:400 15px var(--text);
   letter-spacing:-.24px;text-align:left;cursor:pointer;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.sub-row:hover:not(:disabled){background:var(--chip)}
+.sub-row:hover:not(:disabled):not([aria-disabled="true"]){background:var(--chip)}
 .sub-row[aria-current]{background:var(--chip);font-weight:600}
 .sub-row:disabled{opacity:.4;cursor:default}
+.sub-row[aria-disabled="true"]{justify-content:space-between;gap:8px;opacity:.78;cursor:not-allowed}
+.sub-row[aria-disabled="true"]::after{content:"No access";flex:none;color:var(--muted);font-size:12px}
 
 .chat{flex:1;display:flex;flex-direction:column;min-height:0}
 .chat-head{padding:16px 24px;border-bottom:1px solid var(--hairline);background:var(--card);
@@ -137,7 +144,7 @@ input:disabled,select:disabled{opacity:.5}
 /* private messages */
 .sec{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 4px;
   color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
-.mini{width:24px;height:24px;border:0;border-radius:50%;background:var(--chip);
+.mini{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--chip);
   color:var(--link);font-size:16px;line-height:1;cursor:pointer}
 .dot{position:absolute;top:-2px;right:-2px;width:14px;height:14px;border-radius:50%;
   background:var(--alert);border:2px solid var(--rail)}
@@ -184,7 +191,9 @@ dialog.wide{width:min(92vw,640px)}
 /* chat header buttons */
 .chat-head{display:flex;align-items:center;gap:12px}
 #chat-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.head-btn{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--chip);
+.connection-status{padding:8px 16px;background:var(--chip);color:var(--muted);text-align:center;
+  font-size:14px;line-height:1.43;overflow-wrap:anywhere}
+.head-btn{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:var(--chip);
   color:var(--ink);font-size:16px;cursor:pointer;transition:transform .15s}
 .head-btn:active{transform:scale(.95)}
 #nav{display:none}
@@ -206,6 +215,24 @@ dialog.wide{width:min(92vw,640px)}
   color:var(--link);font:400 13px var(--text);cursor:pointer}
 .person button.danger{color:var(--alert)}
 
+/* Compact tablet navigation and member drawers */
+@media (max-width:900px){
+  .app,.app.members-open{grid-template-columns:72px minmax(0,1fr)}
+  .scrim{display:block}
+  #nav{display:inline-grid;place-items:center}
+  .stage-nav{display:inline-flex;align-items:center;justify-content:center}
+  .subs{display:flex;position:fixed;top:0;bottom:0;left:72px;width:min(36vw,280px);z-index:40;
+    transform:translateX(-120%);transition:transform .25s;background:var(--card)}
+  .app.subs-open .subs{transform:none}
+  .people{position:fixed;top:0;right:0;bottom:0;width:min(36vw,320px);z-index:40;
+    animation:slide-in .25s cubic-bezier(.2,.8,.2,1)}
+  .room{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    width:64px;height:72px;border-radius:18px}
+  .room-label{display:-webkit-box;max-width:60px;overflow:hidden;text-align:center;overflow-wrap:anywhere;
+    -webkit-box-orient:vertical;-webkit-line-clamp:3;font:400 12px/1 var(--text);letter-spacing:-.12px}
+  .sub-row{padding:10px 12px}
+}
+
 /* phones */
 .app{height:100dvh}
 .scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:30}
@@ -223,6 +250,10 @@ dialog.wide{width:min(92vw,640px)}
   .person{padding:10px 16px}
   .person button{min-height:44px;padding:0 14px}
   .head-btn{width:44px;height:44px}
+  .reaction-chip,.reaction-add{min-height:44px}
+  .reaction-add{width:44px;min-width:44px}
+  .mini{width:44px;height:44px}
+  .emoji-option{min-height:44px}
   .chat-head,.feed,.composer,.dm-note{padding-left:16px;padding-right:16px}
   .msg-col{max-width:85%}
   .toasts{left:16px;right:16px;align-items:stretch}
@@ -251,8 +282,8 @@ dialog.wide{width:min(92vw,640px)}
 
 .composer-tool {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border: 0;
   border-radius: 50%;
   background: var(--chip);
@@ -292,7 +323,7 @@ dialog.wide{width:min(92vw,640px)}
 .attachment-preview-item {
   position: relative;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 28px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 8px;
   flex: 0 1 190px;
@@ -331,8 +362,8 @@ dialog.wide{width:min(92vw,640px)}
 .attachment-remove {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -366,7 +397,7 @@ dialog.wide{width:min(92vw,640px)}
   display: grid;
   place-items: center;
   min-width: 0;
-  min-height: 34px;
+  min-height: 44px;
   padding: 2px;
   border: 0;
   border-radius: 8px;
@@ -456,7 +487,7 @@ dialog.wide{width:min(92vw,640px)}
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
+  min-height: 36px;
   padding: 4px 10px;
   border: 1px solid var(--hairline);
   border-radius: 9999px;
@@ -489,8 +520,8 @@ dialog.wide{width:min(92vw,640px)}
 }
 
 .reaction-add {
-  width: 30px;
-  min-width: 30px;
+  width: 36px;
+  min-width: 36px;
   padding: 0;
   color: var(--link);
   font-size: 17px;
@@ -534,6 +565,42 @@ dialog.wide{width:min(92vw,640px)}
   color: var(--alert);
 }
 
+.draft-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--canvas);
+}
+
+.draft-recovery span {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.43;
+}
+
+.draft-recovery button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--chip);
+  color: var(--link);
+  font: 400 14px/1.29 var(--text);
+  cursor: pointer;
+}
+
+.draft-recovery button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+
 .send:disabled {
   opacity: .55;
   cursor: wait;
@@ -558,6 +625,10 @@ dialog.wide{width:min(92vw,640px)}
 
   .upload-hint {
     flex-basis: 100%;
+  }
+
+  .draft-recovery button {
+    width: 100%;
   }
 }
 

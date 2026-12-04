@@ -20,8 +20,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <p class="sub">Who are you?</p>
     <div class="cards">
       <button class="type" type="button" data-role="student">Student<small>Join rooms and message</small></button>
-      <button class="type" type="button" data-role="professor">Professor<small>Needs a school access code</small></button>
-      <button class="type" type="button" data-role="admin">Administrator<small>Needs a school access code</small></button>
+      <button class="type" type="button" data-role="professor">Professor<small>Use a code from your school or department administrator</small></button>
+      <button class="type" type="button" data-role="admin">Administrator<small>Use a code from your school or department administrator</small></button>
     </div>
     <p class="foot">Have an account? <a href="index.html">Sign in</a></p>
   </section>
@@ -33,6 +33,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div id="codebox" hidden>
         <label for="c">Access code</label>
         <input id="c" autocomplete="off" autocapitalize="characters">
+        <p class="helper">Ask your school or department administrator for a code.</p>
       </div>
       <div id="namebox">
         <label for="n">Full name</label>
@@ -72,15 +73,15 @@ $("show").onclick=function(){
   this.setAttribute("aria-label",h?"Hide password":"Show password");
 };
 
-function reset(){
-  ["c","n","e","u","p","p2"].forEach(function(i){$(i).value=""});
+function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""})}
+function resetFormState(){
   $("p").type="password";$("p2").type="password";
   $("show").textContent="Show";
   $("st").dataset.state="";$("st").textContent="";$("go").disabled=false;
 }
 document.querySelectorAll(".type").forEach(function(b){
   b.onclick=function(){
-    role=b.dataset.role;reset();
+    role=b.dataset.role;clearRoleFields();resetFormState();
     var staff=role!=="student";
     $("title").textContent=NAMES[role];
     $("codebox").hidden=!staff;      // staff: code, no name
@@ -90,7 +91,7 @@ document.querySelectorAll(".type").forEach(function(b){
   };
 });
 $("back").onclick=function(){
-  reset();role=null;$("s2").hidden=true;$("s1").hidden=false;
+  clearRoleFields();resetFormState();role=null;$("s2").hidden=true;$("s1").hidden=false;
 };
 
 $("f").onsubmit=async function(e){
