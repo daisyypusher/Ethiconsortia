@@ -3,15 +3,15 @@ import uuid
 from urllib.parse import quote
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from .auth import current_user
-from .chat import _access
+from .chat import _access, _msg, _tag
 from .config import settings
 from .db import pool
 from .dm import _thread
-
+from .moderation import screen
 router = APIRouter(prefix="/api", tags=["chat media"])
 
 IMAGE_LIMIT = 10 * 1024 * 1024
@@ -212,6 +212,207 @@ async def _upload_for_message(
         "created_at": row["created_at"],
     }
 
+async def _create_message_with_files(
+    *,
+    parent_id: int,
+    user_id: int,
+    files: list[UploadFile],
+    content: str,
+    tag: str,
+    tag_label: str | None,
+    is_dm: bool,
+):
+    content = (content or "").strip()
+
+    if len(content) > 4000:
+        raise HTTPException(400, "Message is too long.")
+
+    if not files or len(files) > MESSAGE_FILE_LIMIT:
+        raise HTTPException(400, "Select between 1 and 5 files.")
+
+    if not content and not files:
+        raise HTTPException(400, "Type something or attach a file.")
+
+    tag, label = _tag(tag, tag_label)
+
+    table = "dm_messages" if is_dm else "messages"
+    attachment_table = (
+        "dm_message_attachments" if is_dm else "message_attachments"
+    )
+    parent_column = "thread_id" if is_dm else "sub_room_id"
+    folder = "dms" if is_dm else "rooms"
+
+    # Check permissions and moderate the text before uploading.
+    async with pool.connection() as conn:
+        access = (
+            await _thread(conn, parent_id, user_id)
+            if is_dm
+            else await _access(conn, parent_id, user_id)
+        )
+
+        if not access["can_send"]:
+            raise HTTPException(403, "You can't send messages here.")
+
+        if content or label:
+            if is_dm:
+                await screen(
+                    conn, user_id,
+                    [("", content), ("tag label", label)],
+                    thread_id=parent_id,
+                )
+            else:
+                await screen(
+                    conn, user_id,
+                    [("", content), ("tag label", label)],
+                    sub_room_id=parent_id,
+                )
+
+    uploaded_paths = []
+    attachment_data = []
+
+    # Upload every file before creating the message.
+    try:
+        for file in files:
+            content_type = (
+                (file.content_type or "").lower().split(";")[0].strip()
+            )
+
+            if content_type not in ALLOWED_TYPES:
+                raise HTTPException(
+                    415,
+                    "Only JPG, PNG, WEBP, GIF, MP4, and WebM files are allowed.",
+                )
+
+            data = await file.read(VIDEO_LIMIT + 1)
+            _check_file(data, content_type)
+
+            safe_name = _safe_filename(file.filename or "upload")
+            path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
+
+            uploaded_paths.append(path)
+            await _storage_upload(path, data, content_type)
+
+            attachment_data.append({
+                "name": safe_name,
+                "path": path,
+                "type": content_type,
+                "size": len(data),
+            })
+
+    except Exception:
+        for path in uploaded_paths:
+            await _storage_delete(path)
+        raise
+
+    # Only create the message after every file has uploaded successfully.
+    try:
+        async with pool.connection() as conn:
+            async with conn.transaction():
+                # Check permissions again before committing the message.
+                access = (
+                    await _thread(conn, parent_id, user_id)
+                    if is_dm
+                    else await _access(conn, parent_id, user_id)
+                )
+
+                if not access["can_send"]:
+                    raise HTTPException(
+                        403, "You can't send messages here."
+                    )
+
+                if is_dm:
+                    cur = await conn.execute(
+                        "insert into dm_messages "
+                        "(thread_id, sender_id, content, tag, tag_label) "
+                        "values (%s, %s, %s, %s, %s) "
+                        "returning message_id",
+                        (parent_id, user_id, content, tag, label),
+                    )
+                else:
+                    cur = await conn.execute(
+                        "insert into messages "
+                        "(sub_room_id, sender_id, content, tag, tag_label) "
+                        "values (%s, %s, %s, %s, %s) "
+                        "returning message_id",
+                        (parent_id, user_id, content, tag, label),
+                    )
+
+                message_id = (await cur.fetchone())["message_id"]
+
+                for attachment in attachment_data:
+                    await conn.execute(
+                        f"insert into {attachment_table} "
+                        "(message_id, uploader_id, original_name, "
+                        "storage_path, mime_type, file_size) "
+                        "values (%s, %s, %s, %s, %s, %s)",
+                        (
+                            message_id,
+                            user_id,
+                            attachment["name"],
+                            attachment["path"],
+                            attachment["type"],
+                            attachment["size"],
+                        ),
+                    )
+
+                cur = await conn.execute(
+                    f"select m.message_id, m.sender_id, m.content, "
+                    f"m.tag, m.tag_label, m.is_edited, m.edited_at, "
+                    f"m.created_at, u.full_name, u.username, u.role "
+                    f"from {table} m "
+                    f"join users u on u.user_id = m.sender_id "
+                    f"where m.message_id = %s",
+                    (message_id,),
+                )
+                message = await cur.fetchone()
+
+        return _msg(message, user_id)
+
+    except Exception:
+        # Remove uploaded objects if the database operation fails.
+        for path in uploaded_paths:
+            await _storage_delete(path)
+        raise
+
+
+@router.post("/sub-rooms/{sub_room_id}/messages-with-attachments", status_code=201)
+async def create_room_message_with_attachments(
+    sub_room_id: int,
+    content: str = Form(""),
+    tag: str = Form("none"),
+    tag_label: str | None = Form(None),
+    files: list[UploadFile] = File(...),
+    user=Depends(current_user),
+):
+    return await _create_message_with_files(
+        parent_id=sub_room_id,
+        user_id=user["user_id"],
+        files=files,
+        content=content,
+        tag=tag,
+        tag_label=tag_label,
+        is_dm=False,
+    )
+
+
+@router.post("/dms/{thread_id}/messages-with-attachments", status_code=201)
+async def create_dm_message_with_attachments(
+    thread_id: int,
+    content: str = Form(""),
+    tag: str = Form("none"),
+    tag_label: str | None = Form(None),
+    files: list[UploadFile] = File(...),
+    user=Depends(current_user),
+):
+    return await _create_message_with_files(
+        parent_id=thread_id,
+        user_id=user["user_id"],
+        files=files,
+        content=content,
+        tag=tag,
+        tag_label=tag_label,
+        is_dm=True,
+    )
 
 @router.post("/sub-rooms/{sub_room_id}/messages/{message_id}/attachments", status_code=201)
 async def upload_room_attachment(
