@@ -52,6 +52,20 @@ ALTER TABLE message_attachments
   ALTER COLUMN attachment_id SET DEFAULT nextval('public.chat_attachment_id_seq');
 ALTER TABLE dm_message_attachments
   ALTER COLUMN attachment_id SET DEFAULT nextval('public.chat_attachment_id_seq');
+
+-- Keep attachment metadata if an account is deleted; the object can then be
+-- cleaned up by storage maintenance without cascading away its message link.
+ALTER TABLE message_attachments
+  DROP CONSTRAINT IF EXISTS message_attachments_uploader_id_fkey;
+ALTER TABLE message_attachments
+  ADD CONSTRAINT message_attachments_uploader_id_fkey
+  FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE SET NULL;
+ALTER TABLE dm_message_attachments
+  DROP CONSTRAINT IF EXISTS dm_message_attachments_uploader_id_fkey;
+ALTER TABLE dm_message_attachments
+  ADD CONSTRAINT dm_message_attachments_uploader_id_fkey
+  FOREIGN KEY (uploader_id) REFERENCES users(user_id) ON DELETE SET NULL;
+
 SELECT setval(
   'public.chat_attachment_id_seq',
   GREATEST(
