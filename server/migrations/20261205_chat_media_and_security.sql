@@ -82,7 +82,7 @@ WHERE EXISTS (
   SELECT 1 FROM message_attachments r WHERE r.attachment_id = d.attachment_id
 );
 
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
