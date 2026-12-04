@@ -81,6 +81,10 @@ def _safe_filename(name: str) -> str:
     return (cleaned or "upload")[:180]
 
 
+def _moderation_filename(name: str) -> str:
+    return _safe_filename(name).translate(str.maketrans("_-.", "   "))
+
+
 async def _storage_upload(path: str, data: bytes, content_type: str):
     base, key, bucket = _storage_config()
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
@@ -159,7 +163,7 @@ async def _upload_for_message(
     _check_file(data, content_type)
 
     safe_name = _safe_filename(file.filename or "upload")
-    moderation_name = safe_name.translate(str.maketrans("_-.", "   "))
+    moderation_name = _moderation_filename(safe_name)
 
     async with pool.connection() as conn:
         # Confirm the message belongs to the requested room/thread and uploader.
@@ -252,7 +256,7 @@ async def _create_message_with_files(
     safe_names = [_safe_filename(file.filename or "upload") for file in files]
     moderation_texts = [("", content), ("tag label", label)]
     moderation_texts.extend(
-        ("file name", name.translate(str.maketrans("_-.", "   ")))
+        ("file name", _moderation_filename(name))
         for name in safe_names
     )
 
