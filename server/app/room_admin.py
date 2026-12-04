@@ -96,7 +96,9 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
     member = await cur.fetchone()
     admin = await _department_admin(conn, user_id, room["department_id"])
     host = bool(member and member["room_role"] == "host")
-    can_manage = admin or host or bool(member and member["can_manage_members"])
+    # Host status grants host-only configuration routes, but member-management
+    # authority follows the stored permission just like the legacy TK app.
+    can_manage = admin or bool(member and member["can_manage_members"])
     if not member and not admin:
         raise HTTPException(403, "You are not in this room.")
     if host_or_admin and not (admin or host):
