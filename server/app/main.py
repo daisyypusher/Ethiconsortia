@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
     await pool.close()
 
 
-app = FastAPI(title="Ethiconsortia API", lifespan=lifespan)
+app = FastAPI(title="Ethiconsortia API", lifespan=lifespan, telemetry={"logs": False})
 
 app.add_middleware(
     CORSMiddleware,
