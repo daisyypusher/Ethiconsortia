@@ -7,26 +7,24 @@ from .db import pool
 
 router = APIRouter(prefix="/api", tags=["alerts"])
 
-# who sees a flagged message: the room host, a professor in the room, or an
-# administrator whose school/assigned department matches the room.
+# Match the legacy TK app: hosts see their rooms; professors also see rooms
+# they joined; admins see assigned departments, departments of rooms they joined,
+# and any rooms they host. Web DMs are intentionally outside this room alert feed.
 _FROM = """
 from flagged_messages fm
 join users u on u.user_id = fm.user_id
-left join sub_rooms s on s.sub_room_id = fm.sub_room_id
-left join dm_threads t on t.thread_id = fm.thread_id
-join rooms r on r.room_id = coalesce(s.room_id, t.room_id)
+join sub_rooms s on s.sub_room_id = fm.sub_room_id
+join rooms r on r.room_id = s.room_id
 left join flagged_reads fr on fr.flag_id = fm.id and fr.admin_id = %(me)s
 where (r.host_id = %(me)s
    or (%(professor)s and exists (select 1 from room_members rm
                                  where rm.room_id = r.room_id and rm.user_id = %(me)s))
-   or (%(admin)s and r.department_id is not null and (r.department_id = %(dept)s
-       or exists (select 1 from admin_departments ad where ad.user_id = %(me)s
-                 and ad.department_id = r.department_id)))
-  and not (r.department_id is not null and exists (
-       select 1 from department_bans b where b.department_id = r.department_id
-       and b.user_id = %(me)s))
+   or (%(admin)s and (
+       r.department_id in (select department_id from admin_departments where user_id = %(me)s)
+       or r.department_id in (select r2.department_id from rooms r2
+                              join room_members rm2 on rm2.room_id = r2.room_id
+                              where rm2.user_id = %(me)s and r2.department_id is not null)))
 """
-
 
 class ReadIn(BaseModel):
     ids: list[int] = Field(max_length=200)
@@ -38,10 +36,7 @@ class WordIn(BaseModel):
 
 
 async def _who(conn, user):
-    cur = await conn.execute(
-        "select school_department_id from users where user_id = %s", (user["user_id"],))
-    dept = (await cur.fetchone())["school_department_id"]
-    return {"me": user["user_id"], "dept": dept,
+    return {"me": user["user_id"],
             "admin": user["role"] == "admin",
             "professor": user["role"] == "professor"}
 
@@ -65,14 +60,13 @@ async def alerts(user=Depends(current_user)):
         p = await _who(conn, user)
         cur = await conn.execute(
             "select fm.id, fm.original, fm.category, fm.flagged_at, s.name as sub_name, "
-            "(fm.thread_id is not null) as is_dm, r.room_name, "
-            "coalesce(nullif(u.full_name, ''), u.username) as sender, "
+            "r.room_name, coalesce(nullif(u.full_name, ''), u.username) as sender, "
             "(fr.admin_id is null) as unread " + _FROM +
             " order by fm.flagged_at desc limit 200", p)
         rows = await cur.fetchall()
     return [{"id": r["id"], "original": r["original"], "category": r["category"],
              "flagged_at": r["flagged_at"], "room_name": r["room_name"],
-             "place": "Private message" if r["is_dm"] else "# " + r["sub_name"],
+             "place": "# " + r["sub_name"],
              "sender": r["sender"], "unread": r["unread"]} for r in rows]
 
 
