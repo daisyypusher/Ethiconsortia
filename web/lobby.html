@@ -182,6 +182,19 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <button class="link" id="aclose" type="button">Close</button>
 </dialog>
 
+<dialog id="actiondlg" class="action-dialog" aria-labelledby="action-title" aria-describedby="action-message">
+  <div class="action-dialog-head">
+    <h2 id="action-title">Ethiconsortia</h2>
+    <button class="action-close" id="action-close" type="button" aria-label="Close dialog">×</button>
+  </div>
+  <p id="action-message"></p>
+  <input id="action-input" type="text" autocomplete="off" hidden>
+  <div class="action-dialog-actions">
+    <button class="action-secondary" id="action-cancel" type="button">Cancel</button>
+    <button class="btn" id="action-ok" type="button">Continue</button>
+  </div>
+</dialog>
+
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <dialog id="mdlg">
@@ -261,6 +274,45 @@ function drawRail(){
     box.appendChild(b);
   });
 }
+
+
+// Shared in-app dialogs replace browser-native prompt/confirm/alert interruptions.
+var actionDialogQueue=Promise.resolve();
+function showActionDialog(kind,message,initialValue){
+  var run=function(){return new Promise(function(resolve){
+    var dlg=$("actiondlg"),input=$("action-input"),cancel=$("action-cancel"),
+        ok=$("action-ok"),close=$("action-close"),title=$("action-title"),
+        copy=$("action-message"),settled=false;
+    var fallback=kind==="confirm"?false:null;
+    function finish(value){
+      if(settled)return;
+      settled=true;
+      dlg.removeEventListener("close",onClose);
+      dlg.close();
+      resolve(value);
+    }
+    function onClose(){if(!settled){settled=true;resolve(fallback)}}
+    dlg.addEventListener("close",onClose,{once:true});
+    title.textContent=kind==="alert"?"Notice":kind==="confirm"?"Please confirm":"Enter details";
+    copy.textContent=String(message==null?"":message);
+    input.hidden=kind!=="prompt";
+    input.value=kind==="prompt"?(initialValue==null?"":String(initialValue)):"";
+    cancel.hidden=kind==="alert";
+    ok.textContent=kind==="alert"?"Done":kind==="confirm"?"Confirm":"Continue";
+    ok.classList.toggle("danger",kind==="confirm"&&/delete|permanently|ban|remove|leave/i.test(String(message)));
+    cancel.onclick=function(){finish(fallback)};
+    close.onclick=function(){finish(fallback)};
+    ok.onclick=function(){finish(kind==="prompt"?input.value:kind==="confirm"?true:undefined)};
+    dlg.showModal();
+    if(kind==="prompt")input.focus();else ok.focus();
+  })};
+  var result=actionDialogQueue.then(run,run);
+  actionDialogQueue=result.then(function(){},function(){});
+  return result;
+}
+function uiPrompt(message,initialValue){return showActionDialog("prompt",message,initialValue)}
+function uiConfirm(message){return showActionDialog("confirm",message)}
+function uiAlert(message){return showActionDialog("alert",message)}
 
 function el(tag,cls,text){
   var n=document.createElement(tag);
@@ -1119,9 +1171,9 @@ async function loadPeople(){
 }
 function groupOf(p){return p.room_role==="host"?"host":p.role}
 async function personAct(method,path,ask){
-  if(ask&&!confirm(ask))return;
+  if(ask&&!await uiConfirm(ask))return;
   try{await api(path,{method:method});peopleSig="";loadPeople()}
-  catch(err){alert(err.message)}
+  catch(err){uiAlert(err.message)}
 }
 function drawPeople(l){
   var box=$("plist");box.textContent="";
@@ -1187,12 +1239,12 @@ function openMember(p){
     perms.onclick=async function(){
       try{
         var base="/api/rooms/"+current.room_id+"/members/"+p.user_id+"/permissions";
-        var send=confirm("Allow this member to send messages?\nCurrent: "+(p.permissions.can_send_messages?"Allowed":"Denied"));
-        var read=confirm("Allow this member to read message history?\nCurrent: "+(p.permissions.can_read_history?"Allowed":"Denied"));
-        var manage=confirm("Allow this member to manage room members?\nCurrent: "+(p.permissions.can_manage_members?"Allowed":"Denied"));
+        var send=await uiConfirm("Allow this member to send messages?\nCurrent: "+(p.permissions.can_send_messages?"Allowed":"Denied"));
+        var read=await uiConfirm("Allow this member to read message history?\nCurrent: "+(p.permissions.can_read_history?"Allowed":"Denied"));
+        var manage=await uiConfirm("Allow this member to manage room members?\nCurrent: "+(p.permissions.can_manage_members?"Allowed":"Denied"));
         await api(base,{method:"PUT",headers:JH,body:JSON.stringify({can_send_messages:send,can_read_history:read,can_manage_members:manage})});
         toast("Member permissions saved");
-      }catch(e){alert(e.message)}
+      }catch(e){uiAlert(e.message)}
     };
     box.appendChild(perms);
   }
@@ -1202,12 +1254,12 @@ function openMember(p){
       try{
         var roles=await api("/api/rooms/"+current.room_id+"/roles");
         var labels=roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n");
-        var answer=prompt((labels||"No custom roles yet.")+"\nEnter role numbers separated by commas, or leave blank to clear:");
+        var answer=await uiPrompt((labels||"No custom roles yet.")+"\nEnter role numbers separated by commas, or leave blank to clear:");
         if(answer===null)return;
         var ids=answer.split(",").map(function(x){var n=parseInt(x.trim(),10);return roles[n-1]?roles[n-1].role_id:null}).filter(Boolean);
         await api("/api/rooms/"+current.room_id+"/members/"+p.user_id+"/roles",{method:"PUT",headers:JH,body:JSON.stringify({role_ids:ids})});
         toast("Custom roles saved");
-      }catch(e){alert(e.message)}
+      }catch(e){uiAlert(e.message)}
     };
     box.appendChild(rolesBtn);
   }
@@ -1233,8 +1285,8 @@ function roomTools(){
   $("rt-note").textContent=roomSettings.department_id?"Department room":"Personal room";
   $("rt-status").textContent="";$("rt-status").dataset.state="";
   roomToolButton("Edit room details",async function(){
-    var name=prompt("Room name",roomSettings.room_name);if(name===null)return;
-    var description=prompt("Description",roomSettings.description||"");if(description===null)return;
+    var name=await uiPrompt("Room name",roomSettings.room_name);if(name===null)return;
+    var description=await uiPrompt("Description",roomSettings.description||"");if(description===null)return;
     roomSettings=await api("/api/rooms/"+r.room_id,{method:"PATCH",headers:JH,
       body:JSON.stringify({room_name:name,description:description})});
     r.room_name=roomSettings.room_name;r.description=roomSettings.description;
@@ -1246,8 +1298,8 @@ function roomTools(){
     r.logo=null;drawRail();toast("Room image removed");
   },true);
   roomToolButton("Create sub-room",async function(){
-    var name=prompt("Sub-room name");if(name===null||!name.trim())return;
-    var kind=confirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
+    var name=await uiPrompt("Sub-room name");if(name===null||!name.trim())return;
+    var kind=await uiConfirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
     await api("/api/rooms/"+r.room_id+"/sub-rooms",{method:"POST",headers:JH,
       body:JSON.stringify({name:name,kind:kind})});
     await pick(r);
@@ -1255,35 +1307,36 @@ function roomTools(){
   roomToolButton("Manage sub-rooms",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
     var readable=list.filter(function(x){return x.can_read});
-    if(!readable.length){alert("There are no sub-rooms to manage.");return}
+    if(!readable.length){uiAlert("There are no sub-rooms to manage.");return}
     var names=readable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-    var n=Number(prompt("Enter a sub-room number to rename or delete:\n"+names));
+    var n=Number(await uiPrompt("Enter a sub-room number to rename or delete:\n"+names));
     if(!n||!readable[n-1])return;
-    var ch=readable[n-1],next=prompt("New name (leave blank to delete)",ch.name);
+    var ch=readable[n-1],next=await uiPrompt("New name (leave blank to delete)",ch.name);
     if(next===null)return;
     if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
       {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
-    else if(confirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
+    else if(await uiConfirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
     await pick(r);
   });
   roomToolButton("Set sub-room access",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
-    if(!list.length){alert("There are no sub-rooms to configure.");return}
+    if(!list.length){uiAlert("There are no sub-rooms to configure.");return}
     var names=list.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-    var n=Number(prompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
+    var n=Number(await uiPrompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
     var ch=list[n-1],base="/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id+"/permissions";
     var old=await api(base),roles=old.roles||[];
-    var yes=function(label,was){return confirm(label+"\nCurrent: "+(was?"Allowed":"Denied")+"\nChoose OK to allow, Cancel to deny.")};
-    var everyone_read=yes("Allow everyone to read?",old.everyone_read);
-    var everyone_send=yes("Allow everyone to send?",old.everyone_send);
-    var everyone_upload=yes("Allow everyone to upload?",old.everyone_upload);
+    var yes=async function(label,was){return await uiConfirm(label+"\nCurrent: "+(was?"Allowed":"Denied")+"\nChoose Confirm to allow, Cancel to deny.")};
+    var everyone_read=await yes("Allow everyone to read?",old.everyone_read);
+    var everyone_send=await yes("Allow everyone to send?",old.everyone_send);
+    var everyone_upload=await yes("Allow everyone to upload?",old.everyone_upload);
     var updated=[];
-    roles.forEach(function(role){
+    for(var i=0;i<roles.length;i++){
+      var role=roles[i];
       updated.push({role_id:role.role_id,
-        can_read:yes(role.role_name+" can read?",role.can_read),
-        can_send:yes(role.role_name+" can send?",role.can_send),
-        can_upload:yes(role.role_name+" can upload?",role.can_upload)});
-    });
+        can_read:await yes(role.role_name+" can read?",role.can_read),
+        can_send:await yes(role.role_name+" can send?",role.can_send),
+        can_upload:await yes(role.role_name+" can upload?",role.can_upload)});
+    }
     await api(base,{method:"PUT",headers:JH,body:JSON.stringify({everyone_read:everyone_read,
       everyone_send:everyone_send,everyone_upload:everyone_upload,roles:updated})});
     await pick(r);
@@ -1291,15 +1344,15 @@ function roomTools(){
   roomToolButton("Manage custom roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
     var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
-    var name=prompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
+    var name=await uiPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
     if(name===null||!name.trim())return;
     var n=Number(name);
     if(n&&roles[n-1]){
-      if(confirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
+      if(await uiConfirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
     }else await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
   });
   roomToolButton(roomSettings.is_archived?"Restore room":"Archive room",async function(){
-    if(!confirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
+    if(!await uiConfirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
     roomSettings=await api("/api/rooms/"+r.room_id+(roomSettings.is_archived?"/restore":"/archive"),{method:"POST"});
     if(roomSettings.is_archived){rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true}
     else {rooms=await api("/api/rooms");drawRail()}
@@ -1308,15 +1361,15 @@ function roomTools(){
   if(roomSettings.is_department_admin){
     roomToolButton("View deleted sub-rooms",async function(){
       var deleted=await api("/api/rooms/"+r.room_id+"/deleted-sub-rooms");
-      if(!deleted.length){alert("No deleted sub-rooms.");return}
+      if(!deleted.length){uiAlert("No deleted sub-rooms.");return}
       var list=deleted.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-      var n=Number(prompt("Deleted sub-rooms (read-only):\n"+list));if(!n||!deleted[n-1])return;
+      var n=Number(await uiPrompt("Deleted sub-rooms (read-only):\n"+list));if(!n||!deleted[n-1])return;
       var msgs=await api("/api/sub-rooms/"+deleted[n-1].sub_room_id+"/deleted-messages");
-      alert(deleted[n-1].name+"\n\n"+(msgs.length?msgs.map(function(m){return m.sender+": "+(m.content||"")}).join("\n\n"):"No messages."));
+      uiAlert(deleted[n-1].name+"\n\n"+(msgs.length?msgs.map(function(m){return m.sender+": "+(m.content||"")}).join("\n\n"):"No messages."));
     });
   }
   if(r.room_role!=="host")roomToolButton("Leave room",async function(){
-    if(!confirm("Leave this room?"))return;
+    if(!await uiConfirm("Leave this room?"))return;
     await api("/api/rooms/"+r.room_id+"/membership",{method:"DELETE"});
     rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("rtdlg").close();
   },true);
@@ -1334,56 +1387,56 @@ $("rt-logo").onchange=async function(){
       body:JSON.stringify({logo:await readImage(this.files[0])})});
     current.logo=roomSettings.logo;drawRail();
     toast("Room image updated");
-  }catch(e){alert(e.message)}finally{this.value=""}
+  }catch(e){uiAlert(e.message)}finally{this.value=""}
 };
 
 async function refreshRooms(){rooms=await api("/api/rooms");drawRail()}
 async function archivedRooms(){
   try{
     var list=await api("/api/rooms/archived");
-    if(!list.length){alert("No archived rooms.");return}
+    if(!list.length){uiAlert("No archived rooms.");return}
     var label=list.map(function(x,i){return (i+1)+". "+x.room_name+(x.department_name?" · "+x.department_name:"")}).join("\n");
-    var n=Number(prompt("Archived rooms:\n"+label));if(!n||!list[n-1])return;
-    var room=list[n-1],what=prompt("Type RESTORE to restore this room, or DELETE to permanently delete it.");
+    var n=Number(await uiPrompt("Archived rooms:\n"+label));if(!n||!list[n-1])return;
+    var room=list[n-1],what=await uiPrompt("Type RESTORE to restore this room, or DELETE to permanently delete it.");
     if(!what)return;
     if(what.trim().toLowerCase()==="restore")await api("/api/rooms/"+room.room_id+"/restore",{method:"POST"});
-    else if(what.trim().toLowerCase()==="delete"&&confirm("Permanently delete "+room.room_name+"?"))await api("/api/rooms/"+room.room_id,{method:"DELETE"});
+    else if(what.trim().toLowerCase()==="delete"&&await uiConfirm("Permanently delete "+room.room_name+"?"))await api("/api/rooms/"+room.room_id,{method:"DELETE"});
     await refreshRooms();
-  }catch(e){alert(e.message)}
+  }catch(e){uiAlert(e.message)}
 }
 $("archived").onclick=archivedRooms;
 $("departments").onclick=async function(){
   try{
-    var action=prompt("Department tools: JOIN, LEAVE, or PEOPLE");if(!action)return;
+    var action=await uiPrompt("Department tools: JOIN, LEAVE, or PEOPLE");if(!action)return;
     action=action.trim().toLowerCase();
     if(action==="join"){
-      var id=prompt("Department ID");if(!id)return;
+      var id=await uiPrompt("Department ID");if(!id)return;
       await api("/api/departments/join",{method:"POST",headers:JH,body:JSON.stringify({department_id:id})});
     }else{
       var depts=await api("/api/departments");
-      if(!depts.length){alert("No departments are available to manage.");return}
+      if(!depts.length){uiAlert("No departments are available to manage.");return}
       var labels=depts.map(function(x,i){return (i+1)+". "+x.department_id+" · "+(x.department_name||"Department")+(x.joined?" (joined)":"")}).join("\n");
-      var n=Number(prompt("Choose a department:\n"+labels));if(!n||!depts[n-1])return;
+      var n=Number(await uiPrompt("Choose a department:\n"+labels));if(!n||!depts[n-1])return;
       var dept=depts[n-1];
       if(action==="leave"){
-        if(!dept.joined){alert("You have not joined that department.");return}
+        if(!dept.joined){uiAlert("You have not joined that department.");return}
         await api("/api/departments/"+encodeURIComponent(dept.department_id)+"/membership",{method:"DELETE"});
       }else if(action==="people"){
         var data=await api("/api/departments/"+encodeURIComponent(dept.department_id)+"/people");
-        if(!data.people.length){alert("No department members to manage.");return}
+        if(!data.people.length){uiAlert("No department members to manage.");return}
         var members=data.people;
         for(var i=0;i<members.length;i++){
-          var person=members[i],verb=prompt(person.name+" · "+person.role+(person.is_banned?" · BANNED":"")+"\nType BAN, UNBAN, KICK, or leave blank to skip.");
+          var person=members[i],verb=await uiPrompt(person.name+" · "+person.role+(person.is_banned?" · BANNED":"")+"\nType BAN, UNBAN, KICK, or leave blank to skip.");
           if(!verb)continue;verb=verb.trim().toLowerCase();
           var path="/api/departments/"+encodeURIComponent(dept.department_id)+"/people/"+person.user_id;
           if(verb==="ban")await api(path+"/ban",{method:"POST"});
           else if(verb==="unban")await api(path+"/unban",{method:"POST"});
-          else if(verb==="kick"&&confirm("Remove "+person.name+" from all rooms in this department?"))await api(path,{method:"DELETE"});
+          else if(verb==="kick"&&await uiConfirm("Remove "+person.name+" from all rooms in this department?"))await api(path,{method:"DELETE"});
         }
       }
     }
     await refreshRooms();
-  }catch(e){alert(e.message)}
+  }catch(e){uiAlert(e.message)}
 };
 
 async function assignHost(uid,st,dlg){
