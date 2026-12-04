@@ -693,6 +693,7 @@ function build(m){
   return row;
 }
 
+
 $("composer").onsubmit=async function(e){
   e.preventDefault();
 
@@ -718,34 +719,45 @@ $("composer").onsubmit=async function(e){
   $("send").disabled=true;
 
   try{
-    var m=await api(msgsUrl(mine),{
-      method:"POST",
-      headers:JH,
-      body:JSON.stringify({
-        content:text,
-        tag:tag,
-        tag_label:tag==="other"?label:null,
-        attachment_only:!text&&files.length>0
-      })
-    });
+    var m;
 
-    var failed=[];
-    var uploadError="";
+    if(files.length){
+      st.textContent="Uploading "+files.length+
+        " file"+(files.length===1?"":"s")+" and sending message…";
 
-    for(var i=0;i<files.length;i++){
       var form=new FormData();
-      form.append("file",files[i].file,files[i].file.name);
+      form.append("content",text);
+      form.append("tag",tag);
 
-      try{
-        await api(uploadUrl(mine,m.message_id),{
-          method:"POST",
-          body:form
-        });
-      }catch(err){
-        failed=files.slice(i);
-        uploadError=err.message;
-        break;
+      if(tag==="other"){
+        form.append("tag_label",label);
       }
+
+      files.forEach(function(item){
+        form.append("files",item.file,item.file.name);
+      });
+
+      var endpoint=mine.thread_id
+        ?"/api/dms/"+mine.thread_id+"/messages-with-attachments"
+        :"/api/sub-rooms/"+mine.sub_room_id+"/messages-with-attachments";
+
+      m=await api(endpoint,{
+        method:"POST",
+        body:form
+      });
+
+    }else{
+      st.textContent="Sending message…";
+
+      m=await api(msgsUrl(mine),{
+        method:"POST",
+        headers:JH,
+        body:JSON.stringify({
+          content:text,
+          tag:tag,
+          tag_label:tag==="other"?label:null
+        })
+      });
     }
 
     if(sub===mine){
@@ -754,37 +766,27 @@ $("composer").onsubmit=async function(e){
       $("label").value="";
       $("label").hidden=true;
 
-      selectedFiles.forEach(function(item){
-        if(failed.indexOf(item)===-1)URL.revokeObjectURL(item.url);
-      });
-      selectedFiles=failed;
-      $("file-input").value="";
-      renderSelectedFiles();
+      clearSelectedFiles();
 
       upsert(m);
       scrollDown();
 
-      if(uploadError){
-        st.dataset.state="error";
-        st.textContent="Message sent, but an upload failed: "+uploadError+
-          " Remaining files are still selected.";
-      }else{
-        st.textContent="";
-      }
-    }else if(uploadError){
-      toast("A file upload failed: "+uploadError);
+      st.dataset.state="";
+      st.textContent="Message sent!";
     }
 
   }catch(err){
     if(sub===mine){
       st.dataset.state="error";
-      st.textContent=err.message;
+      st.textContent=err.message+
+        (files.length?" Your selected files are still available to retry.":"");
     }
   }finally{
     sending=false;
     $("send").disabled=$("msg").disabled;
   }
 };
+
 
 function openEdit(m){
   editing=m;
