@@ -760,6 +760,7 @@ button, input, select { -webkit-tap-highlight-color: transparent; }
   .room { width: 52px; height: 60px; border-radius: 15px; }
   .room-mark { width: 44px; height: 44px; }
   .room-label { max-width: 52px; }
+  .room[aria-current]::before { left: -10px; }
   .subs {
     left: 64px;
     width: min(calc(100vw - 64px), 320px);
