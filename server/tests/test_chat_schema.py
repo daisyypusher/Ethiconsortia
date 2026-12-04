@@ -37,8 +37,10 @@ class ChatSchemaMigrationTests(unittest.TestCase):
                 )
 
     def test_attachment_ids_are_global_across_room_and_dm_tables(self):
-        self.assertIn("create sequence if not exists chat_attachment_id_seq", self.migration)
-        self.assertEqual(self.migration.count("nextval('chat_attachment_id_seq')"), 2)
+        self.assertIn("create sequence if not exists public.chat_attachment_id_seq", self.migration)
+        self.assertIn("alter column attachment_id drop identity if exists", self.migration)
+        self.assertEqual(self.migration.count("nextval('public.chat_attachment_id_seq')"), 4)
+        self.assertIn("select setval(", self.migration)
 
     def test_default_chat_bucket_is_private_and_size_limited(self):
         self.assertIn("'chat-attachments', 'chat-attachments', false, 52428800", self.migration)
