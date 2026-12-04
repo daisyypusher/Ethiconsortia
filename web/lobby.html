@@ -182,6 +182,18 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <button class="link" id="aclose" type="button">Close</button>
 </dialog>
 
+<dialog id="settingsdlg" class="settings-dialog" aria-labelledby="settings-title" aria-describedby="settings-description">
+  <div class="settings-head">
+    <div><h2 id="settings-title">Settings</h2><p id="settings-description"></p></div>
+    <button class="action-close" id="settings-close" type="button" aria-label="Close settings">×</button>
+  </div>
+  <div id="settings-fields"></div>
+  <div class="action-dialog-actions">
+    <button class="action-secondary" id="settings-cancel" type="button">Cancel</button>
+    <button class="btn" id="settings-save" type="button">Save changes</button>
+  </div>
+</dialog>
+
 <dialog id="actiondlg" class="action-dialog" aria-labelledby="action-title" aria-describedby="action-message">
   <div class="action-dialog-head">
     <h2 id="action-title">Ethiconsortia</h2>
@@ -317,6 +329,41 @@ function showActionDialog(kind,message,initialValue){
 function uiPrompt(message,initialValue){return showActionDialog("prompt",message,initialValue)}
 function uiConfirm(message){return showActionDialog("confirm",message)}
 function uiAlert(message){return showActionDialog("alert",message)}
+function showToggleSettings(title,description,groups){
+  return new Promise(function(resolve){
+    var dlg=$("settingsdlg"),fields=$("settings-fields"),settled=false;
+    fields.textContent="";$("settings-title").textContent=title;
+    $("settings-description").textContent=description||"";
+    var controls={};
+    groups.forEach(function(group){
+      var section=el("section","settings-group");
+      if(group.heading)section.appendChild(el("h3",null,group.heading));
+      (group.items||[]).forEach(function(item){
+        var label=el("label","settings-toggle");
+        var copy=el("span","settings-toggle-copy");
+        copy.appendChild(el("strong",null,item.label));
+        if(item.description)copy.appendChild(el("small",null,item.description));
+        var input=document.createElement("input");input.type="checkbox";input.checked=!!item.checked;
+        input.setAttribute("aria-label",item.label);controls[item.key]=input;
+        label.appendChild(copy);label.appendChild(input);section.appendChild(label);
+      });
+      fields.appendChild(section);
+    });
+    function finish(value){
+      if(settled)return;settled=true;
+      dlg.removeEventListener("close",onClose);dlg.close();resolve(value);
+    }
+    function onClose(){if(!settled){settled=true;resolve(null)}}
+    dlg.addEventListener("close",onClose,{once:true});
+    $("settings-cancel").onclick=function(){finish(null)};
+    $("settings-close").onclick=function(){finish(null)};
+    $("settings-save").onclick=function(){
+      var values={};Object.keys(controls).forEach(function(key){values[key]=controls[key].checked});
+      finish(values);
+    };
+    dlg.showModal();$("settings-save").focus();
+  });
+}
 
 function el(tag,cls,text){
   var n=document.createElement(tag);
@@ -1254,10 +1301,15 @@ function openMember(p){
     perms.onclick=async function(){
       try{
         var base="/api/rooms/"+current.room_id+"/members/"+p.user_id+"/permissions";
-        var send=await uiConfirm("Allow this member to send messages?\nCurrent: "+(p.permissions.can_send_messages?"Allowed":"Denied"));
-        var read=await uiConfirm("Allow this member to read message history?\nCurrent: "+(p.permissions.can_read_history?"Allowed":"Denied"));
-        var manage=await uiConfirm("Allow this member to manage room members?\nCurrent: "+(p.permissions.can_manage_members?"Allowed":"Denied"));
-        await api(base,{method:"PUT",headers:JH,body:JSON.stringify({can_send_messages:send,can_read_history:read,can_manage_members:manage})});
+        var values=await showToggleSettings("Member permissions",
+          "Choose what this member can do in the current room.",[{
+            heading:"Room access",items:[
+              {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat",checked:p.permissions.can_send_messages},
+              {key:"can_read_history",label:"Read message history",description:"View previous messages in this room",checked:p.permissions.can_read_history},
+              {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members}
+            ]}]);
+        if(!values)return;
+        await api(base,{method:"PUT",headers:JH,body:JSON.stringify(values)});
         toast("Member permissions saved");
       }catch(e){uiAlert(e.message)}
     };
@@ -1268,10 +1320,14 @@ function openMember(p){
     rolesBtn.onclick=async function(){
       try{
         var roles=await api("/api/rooms/"+current.room_id+"/roles");
-        var labels=roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n");
-        var answer=await uiPrompt((labels||"No custom roles yet.")+"\nEnter role numbers separated by commas, or leave blank to clear:");
-        if(answer===null)return;
-        var ids=answer.split(",").map(function(x){var n=parseInt(x.trim(),10);return roles[n-1]?roles[n-1].role_id:null}).filter(Boolean);
+        var values=await showToggleSettings("Assign custom roles",
+          "Select every role this member should have. Unchecked roles will be removed.",[{
+            heading:"Available roles",items:roles.map(function(role){
+              return {key:"role_"+role.role_id,label:role.role_name,checked:(p.custom_roles||[]).some(function(x){return x.role_id===role.role_id})};
+            })
+          }]);
+        if(!values)return;
+        var ids=roles.filter(function(role){return values["role_"+role.role_id]}).map(function(role){return role.role_id});
         await api("/api/rooms/"+current.room_id+"/members/"+p.user_id+"/roles",{method:"PUT",headers:JH,body:JSON.stringify({role_ids:ids})});
         toast("Custom roles saved");
       }catch(e){uiAlert(e.message)}
@@ -1340,20 +1396,27 @@ function roomTools(){
     var n=Number(await uiPrompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
     var ch=list[n-1],base="/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id+"/permissions";
     var old=await api(base),roles=old.roles||[];
-    var yes=async function(label,was){return await uiConfirm(label+"\nCurrent: "+(was?"Allowed":"Denied")+"\nChoose Confirm to allow, Cancel to deny.")};
-    var everyone_read=await yes("Allow everyone to read?",old.everyone_read);
-    var everyone_send=await yes("Allow everyone to send?",old.everyone_send);
-    var everyone_upload=await yes("Allow everyone to upload?",old.everyone_upload);
-    var updated=[];
-    for(var i=0;i<roles.length;i++){
-      var role=roles[i];
-      updated.push({role_id:role.role_id,
-        can_read:await yes(role.role_name+" can read?",role.can_read),
-        can_send:await yes(role.role_name+" can send?",role.can_send),
-        can_upload:await yes(role.role_name+" can upload?",role.can_upload)});
-    }
-    await api(base,{method:"PUT",headers:JH,body:JSON.stringify({everyone_read:everyone_read,
-      everyone_send:everyone_send,everyone_upload:everyone_upload,roles:updated})});
+    var groups=[{heading:"Everyone",items:[
+      {key:"everyone_read",label:"Read messages",checked:old.everyone_read},
+      {key:"everyone_send",label:"Send messages",checked:old.everyone_send},
+      {key:"everyone_upload",label:"Upload attachments",checked:old.everyone_upload}
+    ]}];
+    roles.forEach(function(role){
+      groups.push({heading:role.role_name,items:[
+        {key:"role_"+role.role_id+"_read",label:"Read messages",checked:role.can_read},
+        {key:"role_"+role.role_id+"_send",label:"Send messages",checked:role.can_send},
+        {key:"role_"+role.role_id+"_upload",label:"Upload attachments",checked:role.can_upload}
+      ]});
+    });
+    var values=await showToggleSettings("Sub-room access",
+      "Set default access for everyone, then override access by custom role.",groups);
+    if(!values)return;
+    var updated=roles.map(function(role){return {role_id:role.role_id,
+      can_read:values["role_"+role.role_id+"_read"],
+      can_send:values["role_"+role.role_id+"_send"],
+      can_upload:values["role_"+role.role_id+"_upload"]}});
+    await api(base,{method:"PUT",headers:JH,body:JSON.stringify({everyone_read:values.everyone_read,
+      everyone_send:values.everyone_send,everyone_upload:values.everyone_upload,roles:updated})});
     await pick(r);
   });
   roomToolButton("Manage custom roles",async function(){
