@@ -7,9 +7,14 @@ create table users (
   password_hash text not null,
   role          text not null default 'student'
                 check (role in ('student','professor','admin')),
+  email                  text,
+  school_staff_ref       text,
+  school_department_id   text,
+  school_department_name text,
   created_at    timestamptz not null default now()
 );
 create unique index users_username_lower on users (lower(username));
+create unique index users_email_lower on users (lower(email)) where email is not null;
 
 create table verification_codes (
   code_id   bigint generated always as identity primary key,
@@ -38,6 +43,7 @@ create table rooms (
   invite_code     text not null unique,
   department_id   text,
   department_name text,
+  logo            text,
   is_archived     boolean not null default false,
   archived_at     timestamptz,
   created_at      timestamptz not null default now()
@@ -66,6 +72,7 @@ create table sub_rooms (
   dm_user_b     bigint references users(user_id) on delete cascade,
   everyone_read boolean not null default true,
   everyone_send boolean not null default true,
+  everyone_upload boolean not null default true,
   is_deleted    boolean not null default false,
   deleted_at    timestamptz,
   deleted_by    bigint references users(user_id) on delete set null
@@ -149,6 +156,47 @@ create table room_warnings (
   primary key (room_id, user_id)
 );
 
+create table admin_departments (
+  user_id       bigint not null references users(user_id) on delete cascade,
+  department_id text not null,
+  primary key (user_id, department_id)
+);
+
+create table department_bans (
+  department_id text not null,
+  user_id       bigint not null references users(user_id) on delete cascade,
+  banned_by     bigint references users(user_id) on delete set null,
+  banned_at     timestamptz not null default now(),
+  primary key (department_id, user_id)
+);
+
+create table room_roles (
+  role_id   bigint generated always as identity primary key,
+  room_id   bigint not null references rooms(room_id) on delete cascade,
+  role_name text not null check (char_length(role_name) between 1 and 30),
+  unique (room_id, role_id)
+);
+create unique index room_roles_name_lower on room_roles (room_id, lower(role_name));
+
+create table room_member_roles (
+  room_id bigint not null,
+  user_id bigint not null,
+  role_id bigint not null,
+  primary key (room_id, user_id, role_id),
+  foreign key (room_id, user_id)
+    references room_members(room_id, user_id) on delete cascade,
+  foreign key (room_id, role_id)
+    references room_roles(room_id, role_id) on delete cascade
+);
+
+create table sub_room_role_perms (
+  sub_room_id bigint not null references sub_rooms(sub_room_id) on delete cascade,
+  role_id     bigint not null references room_roles(role_id) on delete cascade,
+  can_read    boolean not null default false,
+  can_send    boolean not null default false,
+  can_upload  boolean not null default false,
+  primary key (sub_room_id, role_id)
+);
 -- SECURITY: Supabase can expose tables in "public" through its own API.
 -- We only use our own server, so lock every table. With RLS on and no
 -- policies, Supabase's public API can read nothing.
@@ -166,6 +214,11 @@ alter table flagged_messages   enable row level security;
 alter table flagged_reads      enable row level security;
 alter table room_bans          enable row level security;
 alter table room_warnings      enable row level security;
+alter table admin_departments    enable row level security;
+alter table department_bans      enable row level security;
+alter table room_roles           enable row level security;
+alter table room_member_roles    enable row level security;
+alter table sub_room_role_perms  enable row level security;
 
 -- Access codes for professor / admin sign-up. CHANGE THESE.
 insert into verification_codes (role, code) values

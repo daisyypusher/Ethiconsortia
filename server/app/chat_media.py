@@ -176,7 +176,7 @@ async def _upload_for_message(
         else:
             access = await _thread(conn, parent_id, user_id)
 
-        if not access["can_send"]:
+        if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't attach files in this conversation.")
 
         cur = await conn.execute(
@@ -250,7 +250,7 @@ async def _create_message_with_files(
             else await _access(conn, parent_id, user_id)
         )
 
-        if not access["can_send"]:
+        if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't send messages here.")
 
         if content or label:
@@ -315,7 +315,7 @@ async def _create_message_with_files(
                     else await _access(conn, parent_id, user_id)
                 )
 
-                if not access["can_send"]:
+                if not access["can_send"] or not access["can_upload"]:
                     raise HTTPException(
                         403, "You can't send messages here."
                     )

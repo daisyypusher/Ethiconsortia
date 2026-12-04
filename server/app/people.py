@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .auth import current_user
-from .chat import _is_dept_admin
+from .chat import _member
 from .db import pool
 
 router = APIRouter(prefix="/api/rooms", tags=["people"])
@@ -13,16 +13,10 @@ _ORDER = ("case when rm.room_role = 'host' then 0 when u.role = 'admin' then 1 "
 
 
 async def _viewer(conn, room_id: int, user_id: int):
-    cur = await conn.execute(
-        "select room_role, can_manage_members from room_members "
-        "where room_id = %s and user_id = %s", (room_id, user_id))
-    m = await cur.fetchone()
-    admin = await _is_dept_admin(conn, room_id, user_id)
-    if not m and not admin:
-        raise HTTPException(403, "You are not in this room.")
-    return {"admin": admin,
-            "host": bool(m and m["room_role"] == "host"),
-            "manage": admin or bool(m and m["can_manage_members"])}
+    m, _ = await _member(conn, room_id, user_id)
+    admin = bool(m["is_dept_admin"])
+    return {"admin": admin, "host": m["room_role"] == "host",
+            "manage": admin or bool(m["is_member"] and m["can_manage_members"])}
 
 
 def _can_kick(v, target_sys_role, target_room_role, is_me):
@@ -39,7 +33,12 @@ async def people(room_id: int, user=Depends(current_user)):
         v = await _viewer(conn, room_id, user["user_id"])
         cur = await conn.execute(
             "select u.user_id, u.full_name, u.username, u.role, u.school_department_name, "
-            "rm.room_role, rm.joined_at, coalesce(w.warn_count, 0) as warnings, "
+            "rm.room_role, rm.joined_at, rm.can_send_messages, rm.can_read_history, "
+            "rm.can_manage_members, coalesce((select json_agg(json_build_object("
+            "'role_id', rr.role_id, 'role_name', rr.role_name) order by lower(rr.role_name)) "
+            "from room_member_roles mr join room_roles rr on rr.role_id = mr.role_id "
+            "where mr.room_id = rm.room_id and mr.user_id = rm.user_id), '[]'::json) as custom_roles, "
+            "coalesce(w.warn_count, 0) as warnings, "
             "exists (select 1 from room_bans b where b.room_id = rm.room_id "
             "        and b.user_id = u.user_id) as banned "
             "from room_members rm join users u on u.user_id = rm.user_id "
@@ -54,19 +53,28 @@ async def people(room_id: int, user=Depends(current_user)):
     out = []
     for r in rows:
         me = r["user_id"] == user["user_id"]
+        can_edit_permissions = v["manage"] and (
+            (r["room_role"] != "host" and r["role"] != "admin") or v["admin"])
         item = {
             "user_id": r["user_id"], "name": r["full_name"] or r["username"],
             "role": r["role"], "room_role": r["room_role"],
             "banned": r["banned"], "me": me,
             "can_kick": _can_kick(v, r["role"], r["room_role"], me),
             "can_unban": bool(r["banned"] and (v["admin"] or v["host"])),
+            "permissions": {"can_send_messages": r["can_send_messages"],
+                            "can_read_history": r["can_read_history"],
+                            "can_manage_members": r["can_manage_members"]},
+            "custom_roles": r["custom_roles"] or [],
+            "can_edit_permissions": can_edit_permissions,
+            "can_assign_roles": (v["admin"] or v["host"])
+                                and r["room_role"] != "host" and r["role"] != "admin",
         }
         if v["admin"]:             # member details are for admins only
             item["info"] = {"username": r["username"],
                             "department": r["school_department_name"],
                             "joined_at": r["joined_at"], "warnings": r["warnings"]}
         out.append(item)
-    return {"people": out, "no_host": bool(no_host), "can_assign": v["admin"]}
+    return {"people": out, "no_host": bool(no_host), "can_assign": v["admin"], "can_manage_roles": v["admin"] or v["host"]}
 
 
 @router.delete("/{room_id}/members/{target_id}")

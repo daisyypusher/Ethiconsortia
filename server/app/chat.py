@@ -9,7 +9,7 @@ from .db import pool
 router = APIRouter(prefix="/api", tags=["chat"])
 
 TAGS = {"none": "No tag", "announcement": "Announcement", "question": "Question",
-        "emergency": "Emergency", "wrong_sent": "Wrong sent", "other": "Other"}
+        "emergency": "Emergency", "wrong_sent": "Sent by mistake", "other": "Other"}
 
 
 class SendIn(BaseModel):
@@ -60,43 +60,83 @@ def _msg(r: dict, me: int) -> dict:
 
 async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
     cur = await conn.execute(
-        "select 1 as x from users u join rooms r on r.department_id = u.school_department_id "
-        "where u.user_id = %s and u.role = 'admin' and r.room_id = %s", (user_id, room_id))
+        "select 1 as x from users u join rooms r on r.room_id = %s "
+        "where u.user_id = %s and u.role = 'admin' and r.department_id is not null "
+        "and (u.school_department_id = r.department_id or exists ("
+        "  select 1 from admin_departments ad where ad.user_id = u.user_id "
+        "  and ad.department_id = r.department_id)) "
+        "and not exists (select 1 from department_bans b where b.department_id = r.department_id "
+        "and b.user_id = u.user_id)",
+        (room_id, user_id))
     return await cur.fetchone() is not None
+
 
 async def _member(conn, room_id: int, user_id: int):
     cur = await conn.execute(
-        "select room_role, can_send_messages, can_read_history from room_members "
-        "where room_id = %s and user_id = %s", (room_id, user_id))
+        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members "
+        "from room_members rm where rm.room_id = %s and rm.user_id = %s",
+        (room_id, user_id))
     m = await cur.fetchone()
-    if not m:
-        if await _is_dept_admin(conn, room_id, user_id):      # admins skip joining
-            return {"room_role": "admin", "can_send_messages": True,
-                    "can_read_history": True}, False
+    dept_admin = await _is_dept_admin(conn, room_id, user_id)
+    if not m and not dept_admin:
         raise HTTPException(403, "You are not in this room.")
+    if m:
+        m["is_member"] = True
+        m["is_dept_admin"] = dept_admin
+    else:
+        m = {"room_role": "admin", "can_send_messages": False,
+             "can_read_history": True, "can_manage_members": True,
+             "is_member": False, "is_dept_admin": True}
     cur = await conn.execute(
-        "select 1 as b from room_bans where room_id = %s and user_id = %s", (room_id, user_id))
-    return m, await cur.fetchone() is not None
+        "select exists (select 1 from room_bans where room_id = %s and user_id = %s) as room_banned, "
+        "exists (select 1 from rooms r join department_bans b "
+        "on b.department_id = r.department_id where r.room_id = %s and b.user_id = %s) as department_banned, "
+        "coalesce((select is_archived from rooms where room_id = %s), false) as is_archived",
+        (room_id, user_id, room_id, user_id, room_id))
+    bans = await cur.fetchone()
+    if bans["department_banned"]:
+        raise HTTPException(403, "You are banned from this department.")
+    m["is_archived"] = bans["is_archived"]
+    return m, bool(bans["room_banned"])
 
 
-def _perms(m: dict, banned: bool, sr: dict):
-    host = m["room_role"] in ("host", "admin")
-    can_read = host or (m["can_read_history"] and sr["everyone_read"])
-    can_send = not banned and (host or (m["can_send_messages"] and sr["everyone_send"]))
-    return bool(can_read), bool(can_send)
+def _perms(m: dict, banned: bool, sr: dict, role_perms=()):
+    host = m["room_role"] == "host"
+    dept_admin = m["is_dept_admin"]
+    can_read_role = any(p["can_read"] for p in role_perms)
+    can_send_role = any(p["can_send"] for p in role_perms)
+    can_upload_role = any(p["can_upload"] for p in role_perms)
+    can_read = host or dept_admin or (
+        m["is_member"] and m["can_read_history"]
+        and (sr["everyone_read"] or can_read_role))
+    can_send = not banned and not m["is_archived"] and (host or dept_admin or (
+        m["is_member"] and m["can_send_messages"]
+        and (sr["everyone_send"] or can_send_role)))
+    can_upload = not banned and not m["is_archived"] and (host or dept_admin or (
+        can_send and (sr["everyone_upload"] or can_upload_role)))
+    return bool(can_read), bool(can_send), bool(can_upload)
+
+
+async def _role_permissions(conn, room_id: int, sub_room_id: int, user_id: int):
+    cur = await conn.execute(
+        "select p.can_read, p.can_send, p.can_upload from room_member_roles mr "
+        "join sub_room_role_perms p on p.role_id = mr.role_id "
+        "where mr.room_id = %s and mr.user_id = %s and p.sub_room_id = %s",
+        (room_id, user_id, sub_room_id))
+    return await cur.fetchall()
 
 
 async def _access(conn, sub_room_id: int, user_id: int):
     cur = await conn.execute(
-        "select sub_room_id, room_id, name, kind, visibility, everyone_read, everyone_send "
+        "select sub_room_id, room_id, name, kind, visibility, everyone_read, everyone_send, everyone_upload "
         "from sub_rooms where sub_room_id = %s and not is_deleted", (sub_room_id,))
     sr = await cur.fetchone()
-    if not sr or sr["visibility"] != "public":     # private DMs come in a later step
+    if not sr or sr["visibility"] != "public":     # private DMs are handled by the DM router
         raise HTTPException(404, "No such sub-room.")
     m, banned = await _member(conn, sr["room_id"], user_id)
-    can_read, can_send = _perms(m, banned, sr)
-    return {"can_read": can_read, "can_send": can_send}
-
+    role_perms = await _role_permissions(conn, sr["room_id"], sub_room_id, user_id)
+    can_read, can_send, can_upload = _perms(m, banned, sr, role_perms)
+    return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload}
 
 async def _fetch_one(conn, message_id: int):
     cur = await conn.execute(_SELECT + "where m.message_id = %s", (message_id,))
@@ -108,17 +148,30 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         m, banned = await _member(conn, room_id, user["user_id"])
         cur = await conn.execute(
-            "select sub_room_id, name, kind, everyone_read, everyone_send from sub_rooms "
-            "where room_id = %s and visibility = 'public' and not is_deleted "
+            "select sub_room_id, name, kind, everyone_read, everyone_send, everyone_upload "
+            "from sub_rooms where room_id = %s and visibility = 'public' and not is_deleted "
             "order by position, sub_room_id", (room_id,))
         rows = await cur.fetchall()
+        manager = m["room_role"] == "host" or m["is_dept_admin"]
+        role_flags = {}
+        if m["is_member"]:
+            cur = await conn.execute(
+                "select p.sub_room_id, p.can_read, p.can_send, p.can_upload "
+                "from room_member_roles mr join sub_room_role_perms p on p.role_id = mr.role_id "
+                "where mr.room_id = %s and mr.user_id = %s",
+                (room_id, user["user_id"]))
+            for p in await cur.fetchall():
+                role_flags.setdefault(p["sub_room_id"], []).append(p)
     out = []
     for r in rows:
-        can_read, can_send = _perms(m, banned, r)
-        out.append({"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
-                    "can_read": can_read, "can_send": can_send})
+        can_read, can_send, can_upload = _perms(m, banned, r, role_flags.get(r["sub_room_id"], ()))
+        item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
+                "can_read": can_read, "can_send": can_send, "can_upload": can_upload}
+        if manager:
+            item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],
+                         "everyone_upload": r["everyone_upload"]})
+        out.append(item)
     return out
-
 
 @router.get("/sub-rooms/{sub_room_id}/messages")
 async def messages(sub_room_id: int, after: int | None = None,
@@ -141,7 +194,7 @@ async def messages(sub_room_id: int, after: int | None = None,
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, user["user_id"]) for r in rows],
-            "now": now, "can_send": a["can_send"]}
+            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
 
 
 @router.post("/sub-rooms/{sub_room_id}/messages", status_code=201)
@@ -152,7 +205,7 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
     tag, label = _tag(body.tag, body.tag_label)
     async with pool.connection() as conn:
         a = await _access(conn, sub_room_id, user["user_id"])
-        if not a["can_send"]:
+        if not a["can_send"] or (body.attachment_only and not a["can_upload"]):
             raise HTTPException(403, "You can't post here.")
         if content:
             await screen(conn, user["user_id"], [("", content), ("tag label", label)],

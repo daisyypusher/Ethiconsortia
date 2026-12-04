@@ -17,7 +17,11 @@ left join dm_threads t on t.thread_id = fm.thread_id
 join rooms r on r.room_id = coalesce(s.room_id, t.room_id)
 left join flagged_reads fr on fr.flag_id = fm.id and fr.admin_id = %(me)s
 where (r.host_id = %(me)s
-   or (%(admin)s and r.department_id is not null and r.department_id = %(dept)s))
+   or (%(admin)s and r.department_id is not null and (r.department_id = %(dept)s
+       or exists (select 1 from admin_departments ad where ad.user_id = %(me)s
+                 and ad.department_id = r.department_id))
+       and not exists (select 1 from department_bans b where b.department_id = r.department_id
+                       and b.user_id = %(me)s)))
 """
 
 
@@ -35,7 +39,7 @@ async def _who(conn, user):
         "select school_department_id from users where user_id = %s", (user["user_id"],))
     dept = (await cur.fetchone())["school_department_id"]
     return {"me": user["user_id"], "dept": dept,
-            "admin": user["role"] == "admin" and dept is not None}
+            "admin": user["role"] == "admin"}
 
 
 @router.get("/alerts/count")

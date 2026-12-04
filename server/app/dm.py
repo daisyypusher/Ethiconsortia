@@ -28,17 +28,21 @@ async def _thread(conn, thread_id: int, user_id: int):
     if not t:
         raise HTTPException(404, "No such conversation.")
     if user_id not in (t["user_a"], t["user_b"]):
-        if await _is_dept_admin(conn, t["room_id"], user_id):     # read-only
-            return {"thread": t, "can_send": False, "admin_view": True}
+        if await _is_dept_admin(conn, t["room_id"], user_id):
+            await _member(conn, t["room_id"], user_id)           # enforce department bans
+            return {"thread": t, "can_send": False, "can_upload": False, "admin_view": True}
         raise HTTPException(404, "No such conversation.")
-    _, banned = await _member(conn, t["room_id"], user_id)      # 403 if no longer a member
+    member, banned = await _member(conn, t["room_id"], user_id) # 403 if no longer a member
     other = t["user_b"] if t["user_a"] == user_id else t["user_a"]
     cur = await conn.execute(
         "select (exists (select 1 from room_members where room_id = %s and user_id = %s) "
-        "and not exists (select 1 from room_bans where room_id = %s and user_id = %s)) as ok",
-        (t["room_id"], other, t["room_id"], other))
+        "and not exists (select 1 from room_bans where room_id = %s and user_id = %s) "
+        "and not exists (select 1 from rooms r join department_bans b "
+        "on b.department_id = r.department_id where r.room_id = %s and b.user_id = %s)) as ok",
+        (t["room_id"], other, t["room_id"], other, t["room_id"], other))
     other_ok = (await cur.fetchone())["ok"]
-    return {"thread": t, "can_send": (not banned) and bool(other_ok)}
+    send = (not banned) and (not member["is_archived"]) and bool(other_ok)
+    return {"thread": t, "can_send": send, "can_upload": send}
 
 
 async def _fetch_one(conn, message_id: int):
@@ -55,6 +59,8 @@ async def room_members(room_id: int, user=Depends(current_user)):
             "from room_members rm join users u on u.user_id = rm.user_id "
             "where rm.room_id = %s and rm.user_id <> %s and not exists "
             "(select 1 from room_bans b where b.room_id = rm.room_id and b.user_id = rm.user_id) "
+            "and not exists (select 1 from rooms r join department_bans b "
+            "on b.department_id = r.department_id where r.room_id = rm.room_id and b.user_id = rm.user_id) "
             "order by case u.role when 'admin' then 0 when 'professor' then 1 else 2 end, "
             "lower(coalesce(nullif(u.full_name, ''), u.username))",
             (room_id, user["user_id"]))
@@ -110,13 +116,17 @@ async def open_thread(room_id: int, body: OpenIn, user=Depends(current_user)):
     if other == me:
         raise HTTPException(400, "You can't message yourself.")
     async with pool.connection() as conn:
-        _, banned = await _member(conn, room_id, me)
+        member, banned = await _member(conn, room_id, me)
+        if member["is_archived"]:
+            raise HTTPException(403, "This room is archived.")
         if banned:
             raise HTTPException(403, "You are banned from this room.")
         cur = await conn.execute(
             "select 1 as ok from room_members rm where rm.room_id = %s and rm.user_id = %s "
             "and not exists (select 1 from room_bans b "
-            "                where b.room_id = rm.room_id and b.user_id = rm.user_id)",
+            "                where b.room_id = rm.room_id and b.user_id = rm.user_id) "
+            "and not exists (select 1 from rooms r join department_bans b "
+            "                on b.department_id = r.department_id where r.room_id = rm.room_id and b.user_id = rm.user_id)",
             (room_id, other))
         if not await cur.fetchone():
             raise HTTPException(404, "That person isn't in this room.")
@@ -177,7 +187,7 @@ async def thread_messages(thread_id: int, after: int | None = None,
                 (thread_id, uid))
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
-    return {"messages": [_msg(r, uid) for r in rows], "now": now, "can_send": a["can_send"]}
+    return {"messages": [_msg(r, uid) for r in rows], "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
 
 
 @router.post("/dms/{thread_id}/messages", status_code=201)

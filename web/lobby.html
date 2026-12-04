@@ -26,6 +26,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 
   <aside class="subs">
     <div class="subs-head" id="room-name">Ethiconsortia</div>
+    <button class="words-btn" id="room-tools" type="button" hidden>Room settings and tools</button>
     <div id="subs"></div>
     <div class="sec" id="dms-head" hidden>
       <span>Private messages</span>
@@ -104,6 +105,10 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <input id="cn" maxlength="50" autocomplete="off">
     <label for="cd">Description (optional)</label>
     <input id="cd" maxlength="200" autocomplete="off">
+    <label for="cdp" id="cdp-label" hidden>Department ID (optional; type NONE for a personal room)</label>
+    <input id="cdp" maxlength="100" autocomplete="off" hidden>
+    <label for="clogo">Room image (optional, PNG/JPEG/WebP up to 512 KB)</label>
+    <input id="clogo" type="file" accept="image/png,image/jpeg,image/webp">
     <button class="btn" type="submit">Create room</button>
   </form>
   <hr>
@@ -114,6 +119,10 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="btn" type="submit">Join room</button>
   </form>
   <div class="status" id="dst" role="status" aria-live="polite"></div>
+  <div id="lobby-tools">
+    <button class="link" id="archived" type="button">Archived rooms</button>
+    <button class="link" id="departments" type="button" hidden>Department tools</button>
+  </div>
   <button class="link" id="close" type="button">Close</button>
 </dialog>
 
@@ -191,17 +200,27 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <button class="link" id="hclose2" type="button" hidden>Close</button>
 </dialog>
 
+<dialog id="rtdlg">
+  <h2 id="rt-title">Room tools</h2>
+  <p class="note" id="rt-note"></p>
+  <input id="rt-logo" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  <div class="tool-actions" id="rt-actions"></div>
+  <div class="status" id="rt-status" role="status" aria-live="polite"></div>
+  <button class="link" id="rt-close" type="button">Close</button>
+</dialog>
+
 <script>
 var $=function(i){return document.getElementById(i)};
 var rooms=[],current=null;
 var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=null;
-var selectedFiles=[],sending=false,drafts={},composerWritable=false,draftLeaveSuppressed=false,
+var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUploads=false,draftLeaveSuppressed=false,
     draftFilesMissingCount=0,allowMissingFiles=false;
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
 var lastDm=null,alertN=null;
 var adms=[];
 var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null;
+var roomSettings=null;
 var GROUPS=[["host","Host"],["admin","Administrators"],["professor","Professors"],["student","Students"]];
 var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
@@ -230,6 +249,7 @@ function drawRail(){
     var b=document.createElement("button"),n=unreadByRoom[r.room_id]||0;
     b.type="button";b.className="rail-btn room";
     var mark=el("span","room-mark",(Array.from(r.room_name.trim())[0]||"?").toUpperCase());
+    if(r.logo){mark.textContent="";var logo=document.createElement("img");logo.className="room-logo";logo.src=r.logo;logo.alt="";mark.appendChild(logo)}
     var label=el("span","room-label",r.room_name);
     b.appendChild(mark);b.appendChild(label);
     b.title=r.room_name;
@@ -276,6 +296,10 @@ async function pick(r){
   $("adms").textContent="";$("adms-head").hidden=true;
   peopleSig="";if(peopleOpen)loadPeople();
   $("room-name").textContent=r.room_name;
+  $("room-tools").hidden=true;roomSettings=null;
+  api("/api/rooms/"+r.room_id+"/settings").then(function(s){
+    if(current===r){roomSettings=s;$("room-tools").hidden=false}
+  }).catch(function(){});
   $("hello").textContent=r.room_name;
   $("words").hidden=!(me&&(me.role==="professor"||me.role==="admin"));
   $("sub").textContent=r.description||"Pick a sub-room to start.";
@@ -361,14 +385,15 @@ function closeChat(){
   stopPoll();sub=null;
   $("chat").hidden=true;$("stage").hidden=false;
 }
-function setComposer(ok){
+function setComposer(ok,canUpload){
   composerWritable=!!ok;
+  composerUploads=canUpload===undefined?composerWritable:!!canUpload;
   var locked=!composerWritable||sending;
   $("msg").disabled=locked;
   $("tag").disabled=locked;
   $("label").disabled=locked;
-  $("file-input").disabled=locked;
-  $("attach").disabled=locked;
+  $("file-input").disabled=locked||!composerUploads;
+  $("attach").disabled=locked||!composerUploads;
   $("emoji-toggle").disabled=locked;
   $("send").disabled=locked;
   updateDraftRecovery();
@@ -488,7 +513,7 @@ async function openChat(c){
   $("cst").textContent="";
   updateDraftRecovery();
   setConnectionStatus("");
-  setComposer(c.admin_view?false:(c.thread_id?true:c.can_send));
+  setComposer(c.admin_view?false:(c.thread_id?true:c.can_send),c.can_upload);
   var note=$("dm-note");
   note.hidden=!c.thread_id;
   note.textContent=c.admin_view?"👁 Admin view. Read-only."
@@ -509,7 +534,7 @@ async function poll(first){
     var d=await api(msgsUrl(mine)+q);
     if(sub!==mine)return;
     setConnectionStatus("");
-    since=d.now;setComposer(d.can_send);
+    since=d.now;setComposer(d.can_send,d.can_upload);
     var stick=first||nearBottom();
     d.messages.forEach(upsert);
     if(d.messages.length&&stick)scrollDown();
@@ -852,7 +877,7 @@ $("composer").onsubmit=async function(e){
     files:files.slice()
   };
   sending=true;
-  setComposer(composerWritable);
+  setComposer(composerWritable,composerUploads);
 
   try{
     var m;
@@ -923,7 +948,7 @@ $("composer").onsubmit=async function(e){
     }
   }finally{
     sending=false;
-    setComposer(composerWritable);
+    setComposer(composerWritable,composerUploads);
   }
 };
 
@@ -1106,8 +1131,8 @@ function drawPeople(l){
     if(!items.length)return;
     box.appendChild(el("div","sec",g[1]+" · "+items.length));
     items.forEach(function(p){
-      var row=el("div","person"+(p.banned?" banned":"")+(peopleMeta.canAssign?" clickable":""));
-      if(peopleMeta.canAssign){
+      var row=el("div","person"+(p.banned?" banned":"")+((p.can_assign_roles||p.can_edit_permissions)?" clickable":""));
+      if(p.can_assign_roles||p.can_edit_permissions){
         row.tabIndex=0;row.setAttribute("role","button");
         row.onclick=function(){openMember(p)};
         row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
@@ -1150,12 +1175,42 @@ function openMember(p){
     rows.push(["Joined",fmt(p.info.joined_at)]);
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
+  if(p.custom_roles&&p.custom_roles.length)rows.push(["Custom roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
   rows.push(["Status",p.banned?"Banned":"Active"]);
   rows.forEach(function(r){
     var d=el("div","info-row");
     d.appendChild(el("span",null,r[0]));d.appendChild(el("span",null,r[1]));
     box.appendChild(d);
   });
+  if(p.can_edit_permissions){
+    var perms=el("button","btn","Member permissions");perms.type="button";
+    perms.onclick=async function(){
+      try{
+        var base="/api/rooms/"+current.room_id+"/members/"+p.user_id+"/permissions";
+        var send=confirm("Allow this member to send messages?\nCurrent: "+(p.permissions.can_send_messages?"Allowed":"Denied"));
+        var read=confirm("Allow this member to read message history?\nCurrent: "+(p.permissions.can_read_history?"Allowed":"Denied"));
+        var manage=confirm("Allow this member to manage room members?\nCurrent: "+(p.permissions.can_manage_members?"Allowed":"Denied"));
+        await api(base,{method:"PUT",headers:JH,body:JSON.stringify({can_send_messages:send,can_read_history:read,can_manage_members:manage})});
+        toast("Member permissions saved");
+      }catch(e){alert(e.message)}
+    };
+    box.appendChild(perms);
+  }
+  if(p.can_assign_roles){
+    var rolesBtn=el("button","btn","Assign custom roles");rolesBtn.type="button";
+    rolesBtn.onclick=async function(){
+      try{
+        var roles=await api("/api/rooms/"+current.room_id+"/roles");
+        var labels=roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n");
+        var answer=prompt((labels||"No custom roles yet.")+"\nEnter role numbers separated by commas, or leave blank to clear:");
+        if(answer===null)return;
+        var ids=answer.split(",").map(function(x){var n=parseInt(x.trim(),10);return roles[n-1]?roles[n-1].role_id:null}).filter(Boolean);
+        await api("/api/rooms/"+current.room_id+"/members/"+p.user_id+"/roles",{method:"PUT",headers:JH,body:JSON.stringify({role_ids:ids})});
+        toast("Custom roles saved");
+      }catch(e){alert(e.message)}
+    };
+    box.appendChild(rolesBtn);
+  }
   var can=p.room_role!=="host"&&p.role!=="admin"&&!p.banned;
   $("mhost").hidden=!can;
   $("mst").dataset.state="";
@@ -1165,6 +1220,171 @@ function openMember(p){
 }
 $("mclose").onclick=function(){$("mdlg").close()};
 $("mhost").onclick=function(){if(MEMBER)assignHost(MEMBER.user_id,$("mst"),$("mdlg"))};
+
+function roomToolButton(label,action,danger){
+  var b=el("button",danger?"danger":"btn",label);b.type="button";
+  b.onclick=async function(){try{await action()}catch(e){$("rt-status").dataset.state="error";$("rt-status").textContent=e.message}};
+  $("rt-actions").appendChild(b);
+}
+function roomTools(){
+  var r=current;if(!r||!roomSettings)return;
+  var box=$("rt-actions");box.textContent="";
+  $("rt-title").textContent=r.room_name+" tools";
+  $("rt-note").textContent=roomSettings.department_id?"Department room":"Personal room";
+  $("rt-status").textContent="";$("rt-status").dataset.state="";
+  roomToolButton("Edit room details",async function(){
+    var name=prompt("Room name",roomSettings.room_name);if(name===null)return;
+    var description=prompt("Description",roomSettings.description||"");if(description===null)return;
+    roomSettings=await api("/api/rooms/"+r.room_id,{method:"PATCH",headers:JH,
+      body:JSON.stringify({room_name:name,description:description})});
+    r.room_name=roomSettings.room_name;r.description=roomSettings.description;
+    $("room-name").textContent=r.room_name;$("hello").textContent=r.room_name;drawRail();
+  });
+  roomToolButton("Set or replace room image",async function(){$("rt-logo").click()});
+  if(roomSettings.logo)roomToolButton("Remove room image",async function(){
+    roomSettings=await api("/api/rooms/"+r.room_id,{method:"PATCH",headers:JH,body:JSON.stringify({logo:null})});
+    r.logo=null;drawRail();toast("Room image removed");
+  },true);
+  roomToolButton("Create sub-room",async function(){
+    var name=prompt("Sub-room name");if(name===null||!name.trim())return;
+    var kind=confirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
+    await api("/api/rooms/"+r.room_id+"/sub-rooms",{method:"POST",headers:JH,
+      body:JSON.stringify({name:name,kind:kind})});
+    await pick(r);
+  });
+  roomToolButton("Manage sub-rooms",async function(){
+    var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
+    var readable=list.filter(function(x){return x.can_read});
+    if(!readable.length){alert("There are no sub-rooms to manage.");return}
+    var names=readable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
+    var n=Number(prompt("Enter a sub-room number to rename or delete:\n"+names));
+    if(!n||!readable[n-1])return;
+    var ch=readable[n-1],next=prompt("New name (leave blank to delete)",ch.name);
+    if(next===null)return;
+    if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
+      {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
+    else if(confirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
+    await pick(r);
+  });
+  roomToolButton("Set sub-room access",async function(){
+    var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
+    if(!list.length){alert("There are no sub-rooms to configure.");return}
+    var names=list.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
+    var n=Number(prompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
+    var ch=list[n-1],base="/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id+"/permissions";
+    var old=await api(base),roles=old.roles||[];
+    var yes=function(label,was){return confirm(label+"\nCurrent: "+(was?"Allowed":"Denied")+"\nChoose OK to allow, Cancel to deny.")};
+    var everyone_read=yes("Allow everyone to read?",old.everyone_read);
+    var everyone_send=yes("Allow everyone to send?",old.everyone_send);
+    var everyone_upload=yes("Allow everyone to upload?",old.everyone_upload);
+    var updated=[];
+    roles.forEach(function(role){
+      updated.push({role_id:role.role_id,
+        can_read:yes(role.role_name+" can read?",role.can_read),
+        can_send:yes(role.role_name+" can send?",role.can_send),
+        can_upload:yes(role.role_name+" can upload?",role.can_upload)});
+    });
+    await api(base,{method:"PUT",headers:JH,body:JSON.stringify({everyone_read:everyone_read,
+      everyone_send:everyone_send,everyone_upload:everyone_upload,roles:updated})});
+    await pick(r);
+  });
+  roomToolButton("Manage custom roles",async function(){
+    var roles=await api("/api/rooms/"+r.room_id+"/roles");
+    var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
+    var name=prompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
+    if(name===null||!name.trim())return;
+    var n=Number(name);
+    if(n&&roles[n-1]){
+      if(confirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
+    }else await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
+  });
+  roomToolButton(roomSettings.is_archived?"Restore room":"Archive room",async function(){
+    if(!confirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
+    roomSettings=await api("/api/rooms/"+r.room_id+(roomSettings.is_archived?"/restore":"/archive"),{method:"POST"});
+    if(roomSettings.is_archived){rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true}
+    else {rooms=await api("/api/rooms");drawRail()}
+    $("rtdlg").close();
+  });
+  if(roomSettings.is_department_admin){
+    roomToolButton("View deleted sub-rooms",async function(){
+      var deleted=await api("/api/rooms/"+r.room_id+"/deleted-sub-rooms");
+      if(!deleted.length){alert("No deleted sub-rooms.");return}
+      var list=deleted.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
+      var n=Number(prompt("Deleted sub-rooms (read-only):\n"+list));if(!n||!deleted[n-1])return;
+      var msgs=await api("/api/sub-rooms/"+deleted[n-1].sub_room_id+"/deleted-messages");
+      alert(deleted[n-1].name+"\n\n"+(msgs.length?msgs.map(function(m){return m.sender+": "+(m.content||"")}).join("\n\n"):"No messages."));
+    });
+  }
+  if(r.room_role!=="host")roomToolButton("Leave room",async function(){
+    if(!confirm("Leave this room?"))return;
+    await api("/api/rooms/"+r.room_id+"/membership",{method:"DELETE"});
+    rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("rtdlg").close();
+  },true);
+}
+$("room-tools").onclick=function(){roomTools();$("rtdlg").showModal()};
+$("rt-close").onclick=function(){$("rtdlg").close()};
+function readImage(file){return new Promise(function(resolve,reject){
+  var reader=new FileReader();reader.onload=function(){resolve(reader.result)};
+  reader.onerror=function(){reject(new Error("The image could not be read."))};reader.readAsDataURL(file);
+})}
+$("rt-logo").onchange=async function(){
+  if(!this.files||!this.files[0]||!current)return;
+  try{
+    roomSettings=await api("/api/rooms/"+current.room_id,{method:"PATCH",headers:JH,
+      body:JSON.stringify({logo:await readImage(this.files[0])})});
+    current.logo=roomSettings.logo;drawRail();
+    toast("Room image updated");
+  }catch(e){alert(e.message)}finally{this.value=""}
+};
+
+async function refreshRooms(){rooms=await api("/api/rooms");drawRail()}
+async function archivedRooms(){
+  try{
+    var list=await api("/api/rooms/archived");
+    if(!list.length){alert("No archived rooms.");return}
+    var label=list.map(function(x,i){return (i+1)+". "+x.room_name+(x.department_name?" · "+x.department_name:"")}).join("\n");
+    var n=Number(prompt("Archived rooms:\n"+label));if(!n||!list[n-1])return;
+    var room=list[n-1],what=prompt("Type RESTORE to restore this room, or DELETE to permanently delete it.");
+    if(!what)return;
+    if(what.trim().toLowerCase()==="restore")await api("/api/rooms/"+room.room_id+"/restore",{method:"POST"});
+    else if(what.trim().toLowerCase()==="delete"&&confirm("Permanently delete "+room.room_name+"?"))await api("/api/rooms/"+room.room_id,{method:"DELETE"});
+    await refreshRooms();
+  }catch(e){alert(e.message)}
+}
+$("archived").onclick=archivedRooms;
+$("departments").onclick=async function(){
+  try{
+    var action=prompt("Department tools: JOIN, LEAVE, or PEOPLE");if(!action)return;
+    action=action.trim().toLowerCase();
+    if(action==="join"){
+      var id=prompt("Department ID");if(!id)return;
+      await api("/api/departments/join",{method:"POST",headers:JH,body:JSON.stringify({department_id:id})});
+    }else{
+      var depts=await api("/api/departments");
+      if(!depts.length){alert("No departments are available to manage.");return}
+      var labels=depts.map(function(x,i){return (i+1)+". "+x.department_id+" · "+(x.department_name||"Department")+(x.joined?" (joined)":"")}).join("\n");
+      var n=Number(prompt("Choose a department:\n"+labels));if(!n||!depts[n-1])return;
+      var dept=depts[n-1];
+      if(action==="leave"){
+        if(!dept.joined){alert("You have not joined that department.");return}
+        await api("/api/departments/"+encodeURIComponent(dept.department_id)+"/membership",{method:"DELETE"});
+      }else if(action==="people"){
+        var data=await api("/api/departments/"+encodeURIComponent(dept.department_id)+"/people");
+        if(!data.people.length){alert("No department members to manage.");return}
+        var members=data.people;
+        for(var i=0;i<members.length;i++){
+          var person=members[i],verb=prompt(person.name+" · "+person.role+(person.is_banned?" · BANNED":"")+"\nType BAN, UNBAN, KICK, or leave blank to skip.");
+          if(!verb)continue;verb=verb.trim().toLowerCase();
+          var path="/api/departments/"+encodeURIComponent(dept.department_id)+"/people/"+person.user_id;
+          if(verb==="ban")await api(path+"/ban",{method:"POST"});
+          else if(verb==="unban")await api(path+"/unban",{method:"POST"});
+          else if(verb==="kick"&&confirm("Remove "+person.name+" from all rooms in this department?"))await api(path,{method:"DELETE"});
+        }
+      }
+    }
+    await refreshRooms();
+  }catch(e){alert(e.message)}
+};
 
 async function assignHost(uid,st,dlg){
   st.dataset.state="";st.textContent="Assigning…";
@@ -1284,12 +1504,18 @@ async function act(path,body){
     var r=await api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     if(!rooms.some(function(x){return x.room_id===r.room_id}))rooms.push(r);
     $("dlg").close();st.textContent="";
-    $("cn").value="";$("cd").value="";$("jc").value="";
+    $("cn").value="";$("cd").value="";$("jc").value="";$("cdp").value="";$("clogo").value="";
     pick(r);
   }catch(err){st.dataset.state="error";st.textContent=err.message}
 }
 $("create").onsubmit=function(e){e.preventDefault();
-  act("/api/rooms",{room_name:$("cn").value,description:$("cd").value})};
+  var payload={room_name:$("cn").value,description:$("cd").value};
+  var dept=$("cdp").value.trim();
+  if(me&&me.role==="admin"&&dept)payload.department_id=dept.toUpperCase()==="NONE"?"":dept;
+  var file=$("clogo").files[0];
+  (file?readImage(file):Promise.resolve(null)).then(function(logo){if(logo)payload.logo=logo;act("/api/rooms",payload)})
+    .catch(function(err){$("dst").dataset.state="error";$("dst").textContent=err.message})
+};
 $("join").onsubmit=function(e){e.preventDefault();
   act("/api/rooms/join",{code:$("jc").value})};
 $("add").onclick=function(){$("dst").textContent="";$("dlg").showModal();$("cn").focus()};
@@ -1306,6 +1532,7 @@ $("out").onclick=async function(){
   try{
     me=await api("/api/auth/me");
     if(me.role==="professor")$("inbox").hidden=false;
+    if(me.role==="admin"){$("departments").hidden=false;$("cdp").hidden=false;$("cdp-label").hidden=false}
     $("who").textContent=me.full_name||me.username;
     $("role").textContent=me.role.charAt(0).toUpperCase()+me.role.slice(1);
     $("hello").textContent="Welcome, "+(me.full_name||me.username).split(" ")[0];
