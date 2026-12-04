@@ -8,6 +8,7 @@ from psycopg.errors import UniqueViolation
 
 from .auth import current_user
 from .db import pool
+from .moderation import notify_ban_admins
 
 router = APIRouter(prefix="/api", tags=["room administration"])
 
@@ -343,10 +344,12 @@ async def ban_department_member(department_id: str, target_id: int, user=Depends
         raise HTTPException(400, "You can't ban yourself from the department.")
     async with pool.connection() as conn:
         await _require_department_admin(conn, department_id, user["user_id"])
-        await conn.execute(
+        cur = await conn.execute(
             "insert into department_bans (department_id, user_id, banned_by) values (%s, %s, %s) "
-            "on conflict (department_id, user_id) do update set banned_by = excluded.banned_by, banned_at = now()",
+            "on conflict (department_id, user_id) do nothing returning user_id",
             (department_id, target_id, user["user_id"]))
+        if await cur.fetchone():
+            await notify_ban_admins(conn, target_id, department_id=department_id)
 
 
 @router.post("/departments/{department_id}/people/{target_id}/unban", status_code=204)
