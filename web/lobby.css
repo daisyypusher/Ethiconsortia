@@ -687,12 +687,14 @@ body { min-height: 100dvh; }
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.rail-btn:hover,
+.rail-btn:hover:not(.room),
+.room:hover,
 .sub-row:hover:not(:disabled):not([aria-disabled="true"]),
 .pick-row:hover,
 .person.clickable:hover {
   background-color: var(--surface-hover);
 }
+.room:hover { background-color: var(--room-icon); filter: brightness(1.12); }
 .sub-row[aria-current] {
   background: var(--surface-selected);
   color: var(--link);
@@ -728,8 +730,8 @@ body { min-height: 100dvh; }
 .msg-meta button {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 4px 6px;
+  min-height: 44px;
+  padding: 6px 8px;
 }
 .person button { min-height: 44px; padding: 8px 12px; }
 dialog {
