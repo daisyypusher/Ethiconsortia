@@ -74,6 +74,11 @@ async def _department_admin(conn, user_id: int, department_id: str | None) -> bo
     return await cur.fetchone() is not None
 
 
+def _can_manage_members(member: dict | None, admin: bool) -> bool:
+    # Only department admins bypass this stored permission in the legacy TK app.
+    return bool(admin or (member and member["can_manage_members"]))
+
+
 async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
                      host_or_admin: bool = False):
     cur = await conn.execute(
@@ -96,9 +101,9 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
     member = await cur.fetchone()
     admin = await _department_admin(conn, user_id, room["department_id"])
     host = bool(member and member["room_role"] == "host")
-    # Host status grants host-only configuration routes, but member-management
-    # authority follows the stored permission just like the legacy TK app.
-    can_manage = admin or bool(member and member["can_manage_members"])
+    # Host-only configuration routes are separate; member management follows
+    # the stored permission, with only department admins bypassing it.
+    can_manage = _can_manage_members(member, admin)
     if not member and not admin:
         raise HTTPException(403, "You are not in this room.")
     if host_or_admin and not (admin or host):
