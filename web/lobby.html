@@ -1541,7 +1541,7 @@ $("out").onclick=async function(){
     pollUnread();
     setInterval(pollUnread,4000);
     pollAlerts();
-    setInterval(pollAlerts,4000);
+    setInterval(pollAlerts,2000);
     setInterval(function(){if(!document.hidden)loadPeople()},4000);
   }catch(e){}
 })();
