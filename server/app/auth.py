@@ -67,7 +67,7 @@ async def _start_session(conn, response: Response, user_id: int):
         (_h(token), user_id, settings.session_days))
     response.set_cookie(
         COOKIE, token, max_age=settings.session_days * 86400,
-        httponly=True, samesite="lax", secure=False, path="/")   # secure=True once on https
+        httponly=True, samesite="lax", secure=settings.cookie_secure, path="/")
 
 
 @router.post("/register", status_code=201)

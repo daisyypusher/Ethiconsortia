@@ -19,5 +19,6 @@ class Settings(BaseSettings):
     mail_from_name: str = "Ethiconsortia"
     app_url: str = "http://localhost:8000"
     reset_minutes: int = 30
+    cookie_secure: bool = False      # set COOKIE_SECURE=true on Render
 
 settings = Settings()
