@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS message_attachments (
   )),
   file_size bigint NOT NULL CHECK (file_size > 0 AND file_size <= 52428800),
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (
+  CONSTRAINT message_attachments_type_size_check CHECK (
     (mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif') AND file_size <= 10485760)
     OR (mime_type IN ('video/mp4', 'video/webm') AND file_size <= 52428800)
   )
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS dm_message_attachments (
   )),
   file_size bigint NOT NULL CHECK (file_size > 0 AND file_size <= 52428800),
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (
+  CONSTRAINT dm_message_attachments_type_size_check CHECK (
     (mime_type IN ('image/jpeg', 'image/png', 'image/webp', 'image/gif') AND file_size <= 10485760)
     OR (mime_type IN ('video/mp4', 'video/webm') AND file_size <= 52428800)
   )
@@ -75,7 +75,14 @@ SELECT setval(
   false
 );
 
-DO $$
+-- Resolve any pre-existing numeric ID overlap between the two attachment tables.
+UPDATE dm_message_attachments d
+SET attachment_id = nextval('public.chat_attachment_id_seq')
+WHERE EXISTS (
+  SELECT 1 FROM message_attachments r WHERE r.attachment_id = d.attachment_id
+);
+
+DO $
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint
