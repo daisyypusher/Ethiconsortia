@@ -81,6 +81,10 @@ def _safe_filename(name: str) -> str:
     return (cleaned or "upload")[:180]
 
 
+def _moderation_filename(name: str) -> str:
+    return _safe_filename(name).translate(str.maketrans("_-.", "   "))
+
+
 async def _storage_upload(path: str, data: bytes, content_type: str):
     base, key, bucket = _storage_config()
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
@@ -158,6 +162,9 @@ async def _upload_for_message(
     data = await file.read(VIDEO_LIMIT + 1)
     _check_file(data, content_type)
 
+    safe_name = _safe_filename(file.filename or "upload")
+    moderation_name = _moderation_filename(safe_name)
+
     async with pool.connection() as conn:
         # Confirm the message belongs to the requested room/thread and uploader.
         cur = await conn.execute(
@@ -179,6 +186,11 @@ async def _upload_for_message(
         if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't attach files in this conversation.")
 
+        if table == "messages":
+            await screen(conn, user_id, [("file name", moderation_name)], sub_room_id=parent_id)
+        else:
+            await screen(conn, user_id, [("file name", moderation_name)], thread_id=parent_id)
+
         cur = await conn.execute(
             f"select count(*) as n from {attachment_table} where message_id = %s",
             (message_id,),
@@ -186,7 +198,6 @@ async def _upload_for_message(
         if (await cur.fetchone())["n"] >= MESSAGE_FILE_LIMIT:
             raise HTTPException(400, "A message can have at most 5 attachments.")
 
-        safe_name = _safe_filename(file.filename or "upload")
         path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
 
         await _storage_upload(path, data, content_type)
@@ -242,7 +253,15 @@ async def _create_message_with_files(
     parent_column = "thread_id" if is_dm else "sub_room_id"
     folder = "dms" if is_dm else "rooms"
 
-    # Check permissions and moderate the text before uploading.
+    safe_names = [_safe_filename(file.filename or "upload") for file in files]
+    moderation_texts = [("", content), ("tag label", label)]
+    moderation_texts.extend(
+        ("file name", _moderation_filename(name))
+        for name in safe_names
+    )
+
+    # Check permissions and moderate message text, tag labels, and every filename
+    # before any file is uploaded. This mirrors the legacy TK moderation path.
     async with pool.connection() as conn:
         access = (
             await _thread(conn, parent_id, user_id)
@@ -253,26 +272,18 @@ async def _create_message_with_files(
         if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't send messages here.")
 
-        if content or label:
+        if any(text for _, text in moderation_texts):
             if is_dm:
-                await screen(
-                    conn, user_id,
-                    [("", content), ("tag label", label)],
-                    thread_id=parent_id,
-                )
+                await screen(conn, user_id, moderation_texts, thread_id=parent_id)
             else:
-                await screen(
-                    conn, user_id,
-                    [("", content), ("tag label", label)],
-                    sub_room_id=parent_id,
-                )
+                await screen(conn, user_id, moderation_texts, sub_room_id=parent_id)
 
     uploaded_paths = []
     attachment_data = []
 
     # Upload every file before creating the message.
     try:
-        for file in files:
+        for file, safe_name in zip(files, safe_names):
             content_type = (
                 (file.content_type or "").lower().split(";")[0].strip()
             )
@@ -286,7 +297,6 @@ async def _create_message_with_files(
             data = await file.read(VIDEO_LIMIT + 1)
             _check_file(data, content_type)
 
-            safe_name = _safe_filename(file.filename or "upload")
             path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
 
             uploaded_paths.append(path)
@@ -488,7 +498,9 @@ async def _reaction_access(conn, message_id: int, user_id: int, is_dm: bool):
         row = await cur.fetchone()
         if not row:
             raise HTTPException(404, "No such message.")
-        await _thread(conn, row["thread_id"], user_id)
+        access = await _thread(conn, row["thread_id"], user_id)
+        if not access["can_send"]:
+            raise HTTPException(403, "You can't react in this conversation.")
         return "dm_message_reactions"
 
     cur = await conn.execute(
@@ -500,13 +512,24 @@ async def _reaction_access(conn, message_id: int, user_id: int, is_dm: bool):
     access = await _access(conn, row["sub_room_id"], user_id)
     if not access["can_read"]:
         raise HTTPException(403, "You can't view this message.")
+    if not access["can_send"]:
+        raise HTTPException(403, "You can't react in this sub-room.")
     return "message_reactions"
 
 
 async def _set_reaction(message_id: int, body: ReactionIn, user, is_dm: bool):
     async with pool.connection() as conn:
-        table = await _reaction_access(conn, message_id, user["user_id"], is_dm)
         async with conn.transaction():
+            # Serialize toggles on one message so concurrent clicks cannot race
+            # into duplicate rows or an incorrect final on/off state.
+            message_table = "dm_messages" if is_dm else "messages"
+            cur = await conn.execute(
+                f"select message_id from {message_table} where message_id = %s for update",
+                (message_id,),
+            )
+            if not await cur.fetchone():
+                raise HTTPException(404, "No such message.")
+            table = await _reaction_access(conn, message_id, user["user_id"], is_dm)
             cur = await conn.execute(
                 f"select 1 from {table} where message_id = %s and user_id = %s and emoji = %s",
                 (message_id, user["user_id"], body.emoji),
