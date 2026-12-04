@@ -1,4 +1,7 @@
+import os
 import unittest
+
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@localhost/test")
 
 from app.alerts import _FROM
 
