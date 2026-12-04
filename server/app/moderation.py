@@ -21,6 +21,8 @@ SUSPICIOUS = [
 
 async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None):
     """Email admins who monitor the room/department under the legacy TK scope."""
+    import asyncio
+
     from .config import settings
     from .mailer import send_mail
 
@@ -83,10 +85,12 @@ async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None
         print(f"ban notification email skipped: no scoped admins for {scope_name}")
         return
 
+    clean_username = " ".join(member["username"].splitlines())
     display_name = html.escape(member["display_name"])
-    username = html.escape(member["username"])
+    username = html.escape(clean_username)
     safe_scope = html.escape(scope_name)
     safe_reason = html.escape(reason)
+    subject = " ".join(subject.splitlines())
     body = (
         "<html><body><h2>Member banned</h2>"
         f"<p><strong>Member:</strong> {display_name} (@{username})</p>"
@@ -95,8 +99,10 @@ async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None
         "<p>This is an automated Ethiconsortia moderation notice.</p>"
         "</body></html>"
     )
-    for recipient in dict.fromkeys(recipients):
-        await send_mail(recipient, subject, body)
+    await asyncio.gather(*(
+        send_mail(recipient, subject, body)
+        for recipient in dict.fromkeys(recipients)
+    ))
 
 def _censor(text, words):
     out, hit = text, False
