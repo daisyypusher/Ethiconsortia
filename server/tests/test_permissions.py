@@ -1,4 +1,9 @@
+import os
 import unittest
+
+# The imported router modules construct a closed connection pool at import time.
+# A dummy URL keeps these pure permission tests independent of a live database.
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 
 from app.chat import _perms
 
