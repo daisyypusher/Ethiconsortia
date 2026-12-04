@@ -254,7 +254,7 @@ function drawRail(){
     b.appendChild(mark);b.appendChild(label);
     b.title=r.room_name;
     b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread private)":""));
-    b.style.background="hsl("+(r.room_id*47%360)+" 55% 42%)";
+    // Room identity stays neutral; the selected marker uses the shared Action Blue token.
     if(current&&current.room_id===r.room_id)b.setAttribute("aria-current","true");
     if(n)b.appendChild(el("span","dot"));
     b.onclick=function(){pick(r)};
