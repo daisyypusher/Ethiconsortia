@@ -42,8 +42,17 @@ class ChatSchemaMigrationTests(unittest.TestCase):
         self.assertEqual(self.migration.count("nextval('public.chat_attachment_id_seq')"), 4)
         self.assertIn("select setval(", self.migration)
 
+    def test_existing_attachment_tables_are_reconciled(self):
+        self.assertIn("alter table message_attachments", self.migration)
+        self.assertIn("message_attachments_type_size_check", self.migration)
+        self.assertIn("dm_message_attachments_type_size_check", self.migration)
+        self.assertIn("on delete set null", self.migration)
+        self.assertIn("do $", self.migration)
+        self.assertIn("end\n$;", self.migration)
+
     def test_default_chat_bucket_is_private_and_size_limited(self):
         self.assertIn("'chat-attachments', 'chat-attachments', false, 52428800", self.migration)
+        self.assertIn("allowed_mime_types = excluded.allowed_mime_types", self.migration)
 
 
 if __name__ == "__main__":
