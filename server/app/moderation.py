@@ -159,7 +159,7 @@ async def screen(conn, user_id, texts, *, sub_room_id=None, thread_id=None):
 
     cur = await conn.execute(          # host of a room with no department can't be punished
         "select 1 as x from rooms where room_id = %s and host_id = %s "
-        "and department_id is null", (room_id, user_id))
+        "and (department_id is null or department_id = '')", (room_id, user_id))
     if await cur.fetchone():
         raise HTTPException(400, "Message not sent: inappropriate language.")
 
