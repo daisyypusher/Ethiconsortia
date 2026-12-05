@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from .moderation import screen
+from .rate_limits import enforce_message_rate
 from .auth import current_user
 from .db import pool
 
@@ -211,12 +212,17 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
         if content:
             await screen(conn, user["user_id"], [("", content), ("tag label", label)],
                          sub_room_id=sub_room_id)
-        cur = await conn.execute(
-            "insert into messages (sub_room_id, sender_id, content, tag, tag_label) "
-            "values (%s, %s, %s, %s, %s) returning message_id",
-            (sub_room_id, user["user_id"], content, tag, label))
-        mid = (await cur.fetchone())["message_id"]
-        row = await _fetch_one(conn, mid)
+        async with conn.transaction():
+            a = await _access(conn, sub_room_id, user["user_id"])
+            if not a["can_send"] or (body.attachment_only and not a["can_upload"]):
+                raise HTTPException(403, "You can't post here.")
+            await enforce_message_rate(conn, "room", sub_room_id, user["user_id"])
+            cur = await conn.execute(
+                "insert into messages (sub_room_id, sender_id, content, tag, tag_label) "
+                "values (%s, %s, %s, %s, %s) returning message_id",
+                (sub_room_id, user["user_id"], content, tag, label))
+            mid = (await cur.fetchone())["message_id"]
+            row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
 
