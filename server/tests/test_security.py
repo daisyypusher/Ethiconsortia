@@ -3,6 +3,7 @@ import unittest
 
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 os.environ.setdefault("CORS_ORIGINS", "https://ethiconsortia.vercel.app")
+os.environ.setdefault("API_PROXY_SECRET", "test-proxy-secret")
 
 from pydantic import ValidationError
 
@@ -66,11 +67,13 @@ class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(app.redoc_url)
         self.assertIsNone(app.openapi_url)
 
-    async def _run(self, path, body=b"", content_length=None, origin="https://ethiconsortia.vercel.app", method="POST"):
+    async def _run(self, path, body=b"", content_length=None, origin="https://ethiconsortia.vercel.app", method="POST", proxy_token="test-proxy-secret"):
         sent = []
         headers = []
         if origin is not None:
             headers.append((b"origin", origin.encode()))
+        if proxy_token is not None:
+            headers.append((b"x-ethiconsortia-proxy-token", proxy_token.encode()))
         if content_length is not None:
             headers.append((b"content-length", str(content_length).encode()))
         scope = {
@@ -108,6 +111,12 @@ class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers[b"x-frame-options"], b"DENY")
         self.assertEqual(headers[b"cache-control"], b"no-store")
         self.assertEqual(headers[b"referrer-policy"], b"strict-origin-when-cross-origin")
+
+    async def test_api_requests_require_the_trusted_gateway_secret(self):
+        missing = await self._run("/api/profile", proxy_token=None)
+        invalid = await self._run("/api/profile", proxy_token="not-the-secret")
+        self.assertEqual(missing[0]["status"], 403)
+        self.assertEqual(invalid[0]["status"], 403)
 
     async def test_state_changing_api_requests_reject_untrusted_origins(self):
         sent = await self._run("/api/profile", origin="https://evil.vercel.app")
