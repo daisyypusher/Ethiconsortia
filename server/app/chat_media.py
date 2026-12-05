@@ -101,7 +101,7 @@ async def _storage_upload(path: str, data: bytes, content_type: str):
         "x-upsert": "false",
     }
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(timeout=60, headers={"Accept-Encoding": "identity"}) as client:
             response = await client.post(url, content=data, headers=headers)
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Storage could not save this file.")
@@ -114,7 +114,7 @@ async def _storage_delete(path: str):
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
     headers = {"Authorization": f"Bearer {key}", "apikey": key}
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
             await client.delete(url, headers=headers)
     except httpx.HTTPError:
         pass
@@ -132,7 +132,7 @@ async def _signed_url(path: str) -> str:
         "Content-Type": "application/json",
     }
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
             response = await client.post(
                 url,
                 headers=headers,
