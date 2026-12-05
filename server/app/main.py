@@ -70,6 +70,7 @@ class SecurityMiddleware:
                     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
                     (b"strict-transport-security", b"max-age=31536000"),
                     (b"x-permitted-cross-domain-policies", b"none"),
+                    (b"cross-origin-resource-policy", b"same-origin"),
                 )
                 existing = {key.lower() for key, _ in headers}
                 for key, value in security_headers:
@@ -89,6 +90,28 @@ class SecurityMiddleware:
 
         if is_api:
             headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
+            method = scope.get("method", "GET").upper()
+            if method not in ("GET", "HEAD", "OPTIONS"):
+                raw_origin = headers_in.get(b"origin")
+                origin = raw_origin.decode("latin-1").rstrip("/") if raw_origin else ""
+                allowed_origins = {
+                    value.strip().rstrip("/")
+                    for value in settings.cors_origins.split(",")
+                    if value.strip() and value.strip() != "*"
+                }
+                app_origin = settings.app_url.strip().rstrip("/")
+                if app_origin.startswith(("http://", "https://")):
+                    allowed_origins.add(app_origin)
+                # The production Vercel domain is explicitly trusted even if a
+                # local-development CORS value is accidentally left configured.
+                allowed_origins.add("https://ethiconsortia.vercel.app")
+                if not origin or origin not in allowed_origins:
+                    response = JSONResponse(
+                        {"detail": "Untrusted request origin."}, status_code=403
+                    )
+                    await response(scope, receive, secure_send)
+                    return
+
             content_length = headers_in.get(b"content-length")
             if content_length:
                 try:
