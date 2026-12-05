@@ -403,7 +403,7 @@ function drawRail(){
 
 // Shared in-app dialogs replace browser-native prompt/confirm/alert interruptions.
 var actionDialogQueue=Promise.resolve();
-function showActionDialog(kind,message,initialValue){
+function showActionDialog(kind,message,initialValue,options){
   var run=function(){return new Promise(function(resolve){
     var dlg=$("actiondlg"),input=$("action-input"),cancel=$("action-cancel"),
         ok=$("action-ok"),close=$("action-close"),title=$("action-title"),
@@ -424,7 +424,8 @@ function showActionDialog(kind,message,initialValue){
     input.hidden=kind!=="prompt";
     input.value=kind==="prompt"?(initialValue==null?"":String(initialValue)):"";
     cancel.hidden=kind==="alert";
-    ok.textContent=kind==="alert"?"Done":kind==="confirm"?"Confirm":"Continue";
+    cancel.textContent=options&&options.cancelLabel||"Cancel";
+    ok.textContent=kind==="alert"?"Done":kind==="confirm"?(options&&options.confirmLabel||"Confirm"):"Continue";
     ok.classList.toggle("danger",kind==="confirm"&&/delete|permanently|ban|remove|leave/i.test(String(message)));
     cancel.onclick=function(){finish(fallback)};
     close.onclick=function(){finish(fallback)};
@@ -440,7 +441,7 @@ function showActionDialog(kind,message,initialValue){
   return result;
 }
 function uiPrompt(message,initialValue){return showActionDialog("prompt",message,initialValue)}
-function uiConfirm(message){return showActionDialog("confirm",message)}
+function uiConfirm(message,options){return showActionDialog("confirm",message,null,options)}
 function uiAlert(message){return showActionDialog("alert",message)}
 function showToggleSettings(title,description,groups){
   return new Promise(function(resolve){
@@ -1801,6 +1802,8 @@ $("add").onclick=function(){$("dst").textContent="";$("dlg").showModal();$("cn")
 $("close").onclick=function(){$("dlg").close()};
 
 $("out").onclick=async function(){
+  var confirmed=await uiConfirm("Are you sure you want to log out?",{cancelLabel:"Cancel",confirmLabel:"Log out"});
+  if(!confirmed)return;
   draftLeaveSuppressed=true;
   clearStoredDrafts();
   try{await fetch("/api/auth/logout",{method:"POST"})}catch(e){}
