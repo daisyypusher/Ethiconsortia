@@ -65,19 +65,17 @@ async def _one(conn, sql, params=()):
 
 
 LOGIN_ATTEMPT_LIMIT = 20
-UNKNOWN_LOGIN_ATTEMPT_LIMIT = LOGIN_ATTEMPT_LIMIT
 LOGIN_WINDOW_SECONDS = 15 * 60
+_LOGIN_GC_BUCKET = _h("rate-limit-maintenance:login")
 
 
-def _login_bucket(user_id: int | None) -> str:
-    # Store a digest, not the username or other account-identifying data.
-    identity = f"user:{user_id}" if user_id is not None else "unknown-user"
-    return _h(f"login:{identity}")
+def _login_bucket(username: str) -> str:
+    # Hash normalized usernames so the same throttle applies to known and unknown accounts.
+    return _h(f"login:{username.strip().casefold()}")
 
 
-async def _consume_login_attempt(conn, user_id: int | None):
-    limit = LOGIN_ATTEMPT_LIMIT if user_id is not None else UNKNOWN_LOGIN_ATTEMPT_LIMIT
-    bucket = _login_bucket(user_id)
+async def _consume_login_attempt(conn, username: str):
+    bucket = _login_bucket(username)
     row = await _one(
         conn,
         "insert into auth_rate_limits (bucket_hash, window_started_at, attempts, updated_at) "
@@ -92,7 +90,28 @@ async def _consume_login_attempt(conn, user_id: int | None):
         "returning attempts",
         (bucket, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS),
     )
-    return bool(row and row[0] > limit)
+
+    # Periodically prune stale username hashes so random login names cannot
+    # grow the throttle table indefinitely.
+    gc = await _one(
+        conn,
+        "insert into auth_rate_limits (bucket_hash, window_started_at, attempts, updated_at) "
+        "values (%s, now(), 1, now()) "
+        "on conflict (bucket_hash) do update set "
+        "attempts = case when auth_rate_limits.updated_at <= now() - interval '1 day' "
+        "then 1 else auth_rate_limits.attempts + 1 end, "
+        "window_started_at = case when auth_rate_limits.updated_at <= now() - interval '1 day' "
+        "then now() else auth_rate_limits.window_started_at end, updated_at = now() "
+        "returning attempts",
+        (_LOGIN_GC_BUCKET,),
+    )
+    if gc and gc[0] % 100 == 0:
+        await conn.execute(
+            "delete from auth_rate_limits where updated_at < now() - interval '1 day' "
+            "and bucket_hash <> %s",
+            (_LOGIN_GC_BUCKET,),
+        )
+    return bool(row and row[0] > LOGIN_ATTEMPT_LIMIT)
 
 
 async def _start_session(conn, response: Response, user_id: int):
@@ -174,7 +193,7 @@ async def login(body: LoginIn, response: Response):
             conn,
             "select user_id, full_name, role, password_hash from users "
             "where lower(username) = lower(%s) and account_deleted_at is null", (username,))
-        rate_limited = await _consume_login_attempt(conn, row[0] if row else None)
+        rate_limited = await _consume_login_attempt(conn, username)
         if rate_limited:
             error = HTTPException(
                 429,
@@ -192,7 +211,7 @@ async def login(body: LoginIn, response: Response):
             else:
                 await conn.execute(
                     "delete from auth_rate_limits where bucket_hash = %s",
-                    (_login_bucket(row[0]),),
+                    (_login_bucket(username),),
                 )
                 await _start_session(conn, response, row[0])
                 result = {"user_id": row[0], "full_name": row[1], "role": row[2]}
