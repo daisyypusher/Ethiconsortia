@@ -168,24 +168,23 @@ async def _upload_for_message(
     safe_name = _safe_filename(file.filename or "upload")
     moderation_name = _moderation_filename(safe_name)
 
+    # Authorize before reading file bytes or sending anything to object storage.
     async with pool.connection() as conn:
-        # Confirm the message belongs to the requested room/thread and uploader.
         cur = await conn.execute(
-            f"select {parent_column}, sender_id from {table} where message_id = %s for update",
+            f"select {parent_column}, sender_id from {table} where message_id = %s",
             (message_id,),
         )
         message = await cur.fetchone()
         if not message or message[parent_column] != parent_id:
             raise HTTPException(404, "No such message.")
-
         if message["sender_id"] != user_id:
             raise HTTPException(403, "You can only attach files to your own messages.")
 
-        if table == "messages":
-            access = await _access(conn, parent_id, user_id)
-        else:
-            access = await _thread(conn, parent_id, user_id)
-
+        access = (
+            await _access(conn, parent_id, user_id)
+            if table == "messages"
+            else await _thread(conn, parent_id, user_id)
+        )
         if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't attach files in this conversation.")
 
@@ -194,34 +193,55 @@ async def _upload_for_message(
         else:
             await screen(conn, user_id, [("file name", moderation_name)], thread_id=parent_id)
 
-        cur = await conn.execute(
-            f"select count(*) as n, coalesce(sum(file_size), 0) as total_size "
-            f"from {attachment_table} where message_id = %s",
-            (message_id,),
-        )
-        stats = await cur.fetchone()
-        if stats["n"] >= MESSAGE_FILE_LIMIT:
-            raise HTTPException(400, "A message can have at most 5 attachments.")
+    data = await file.read(ALLOWED_TYPES[content_type] + 1)
+    _check_file(data, content_type)
+    path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
+    await _storage_upload(path, data, content_type)
 
-        data = await file.read(ALLOWED_TYPES[content_type] + 1)
-        _check_file(data, content_type)
-        _check_message_total_size(int(stats["total_size"] or 0), len(data))
+    try:
+        # Lock the message row while checking limits and inserting. This makes
+        # the five-file and 100 MB caps hold even for concurrent upload requests.
+        async with pool.connection() as conn:
+            async with conn.transaction():
+                cur = await conn.execute(
+                    f"select {parent_column}, sender_id from {table} "
+                    "where message_id = %s for update",
+                    (message_id,),
+                )
+                message = await cur.fetchone()
+                if not message or message[parent_column] != parent_id:
+                    raise HTTPException(404, "No such message.")
+                if message["sender_id"] != user_id:
+                    raise HTTPException(403, "You can only attach files to your own messages.")
 
-        path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
+                access = (
+                    await _access(conn, parent_id, user_id)
+                    if table == "messages"
+                    else await _thread(conn, parent_id, user_id)
+                )
+                if not access["can_send"] or not access["can_upload"]:
+                    raise HTTPException(403, "You can't attach files in this conversation.")
 
-        await _storage_upload(path, data, content_type)
+                cur = await conn.execute(
+                    f"select count(*) as n, coalesce(sum(file_size), 0) as total_size "
+                    f"from {attachment_table} where message_id = %s",
+                    (message_id,),
+                )
+                stats = await cur.fetchone()
+                if stats["n"] >= MESSAGE_FILE_LIMIT:
+                    raise HTTPException(400, "A message can have at most 5 attachments.")
+                _check_message_total_size(int(stats["total_size"] or 0), len(data))
 
-        try:
-            cur = await conn.execute(
-                f"insert into {attachment_table} "
-                f"(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
-                f"values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at",
-                (message_id, user_id, safe_name, path, content_type, len(data)),
-            )
-            row = await cur.fetchone()
-        except Exception:
-            await _storage_delete(path)
-            raise
+                cur = await conn.execute(
+                    f"insert into {attachment_table} "
+                    "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+                    "values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at",
+                    (message_id, user_id, safe_name, path, content_type, len(data)),
+                )
+                row = await cur.fetchone()
+    except Exception:
+        await _storage_delete(path)
+        raise
 
     return {
         "attachment_id": row["attachment_id"],
