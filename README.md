@@ -27,7 +27,7 @@ Rooms are the main spaces for school and community conversations.
 
 - Use the room rail on the left to switch between rooms you have joined.
 - Select a room to see its sub-rooms.
-- To join an existing room, select the **+** button, choose **Join room**, and enter the room's invite code.
+- To join an existing room, select the **+** button, choose **Join room**, and enter the room's invite code. Invite-code attempts are limited to 20 per 10 minutes; if you reach the limit, wait before trying again.
 - To create a room, select **+**, choose **Create a room**, enter its details, and submit. The options available depend on your account and permissions.
 - Use **Archived rooms** to view rooms that have been archived and are available to you.
 
@@ -52,7 +52,7 @@ Some rooms may have restricted sub-rooms. If you cannot see or participate in on
 4. To attach images or videos, use the attachment button, choose the files, review the attachments, and send your message.
 5. Use the emoji button to insert an emoji into your message.
 
-You can attach up to five files to a message. Images are limited to 10 MB each, videos to 50 MB each, and combined attachments to 100 MB per message. Upload availability and limits are enforced by the app.
+You can attach up to five files to a message. Images are limited to 10 MB each, videos to 50 MB each, and combined attachments to 100 MB per message. Upload availability and limits are enforced by the app. To reduce spam, each member can send up to 10 messages in the same conversation within 10 seconds.
 
 ### Message actions
 
