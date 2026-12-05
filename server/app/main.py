@@ -89,7 +89,7 @@ class SecurityMiddleware:
                 message["headers"] = headers
             await send(message)
 
-        if is_api:
+        if path != "/health":
             headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
             supplied_secret = headers_in.get(b"x-ethiconsortia-proxy-token", b"")
             try:
@@ -100,12 +100,14 @@ class SecurityMiddleware:
                 supplied_secret, settings.api_proxy_secret
             ):
                 response = JSONResponse(
-                    {"detail": "API requests must pass through the trusted application gateway."},
+                    {"detail": "Requests must pass through the trusted application gateway."},
                     status_code=403,
                 )
                 await response(scope, receive, secure_send)
                 return
 
+        if is_api:
+            headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
             method = scope.get("method", "GET").upper()
             if method not in ("GET", "HEAD", "OPTIONS"):
                 raw_origin = headers_in.get(b"origin")
