@@ -171,7 +171,7 @@ async def _upload_for_message(
     async with pool.connection() as conn:
         # Confirm the message belongs to the requested room/thread and uploader.
         cur = await conn.execute(
-            f"select {parent_column}, sender_id from {table} where message_id = %s",
+            f"select {parent_column}, sender_id from {table} where message_id = %s for update",
             (message_id,),
         )
         message = await cur.fetchone()
