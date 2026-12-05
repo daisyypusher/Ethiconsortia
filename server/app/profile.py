@@ -18,7 +18,7 @@ _URL_CACHE: dict[str, tuple[float, str]] = {}
 
 
 class ProfileIn(BaseModel):
-    full_name: str | None = Field(default=None, max_length=100)
+    model_config = {"extra": "forbid"}
     bio: str | None = Field(default=None, max_length=160)
 
 
@@ -102,11 +102,6 @@ async def update_profile(body: ProfileIn, user=Depends(current_user)):
     if not fields:
         return await _profile(user["user_id"])
     updates = {}
-    if "full_name" in fields:
-        name = (fields["full_name"] or "").strip()
-        if not name:
-            raise HTTPException(400, "Display name can't be empty.")
-        updates["full_name"] = name
     if "bio" in fields:
         updates["bio"] = (fields["bio"] or "").strip()
     columns = list(updates)
