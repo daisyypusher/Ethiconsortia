@@ -55,17 +55,6 @@ class SecurityMiddleware:
         elif path.endswith("/attachments"):
             max_body = 55 * 1024 * 1024
 
-        headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
-        content_length = headers_in.get(b"content-length")
-        if is_api and content_length:
-            try:
-                if int(content_length) > max_body:
-                    response = JSONResponse({"detail": "Request body too large."}, status_code=413)
-                    await response(scope, receive, self._secure_send(send, path))
-                    return
-            except ValueError:
-                pass
-
         received = 0
         response_started = False
 
@@ -73,7 +62,7 @@ class SecurityMiddleware:
             nonlocal response_started
             if message["type"] == "http.response.start":
                 response_started = True
-                response_headers = list(message.get("headers", []))
+                headers = list(message.get("headers", []))
                 security_headers = (
                     (b"x-content-type-options", b"nosniff"),
                     (b"x-frame-options", b"DENY"),
@@ -82,21 +71,35 @@ class SecurityMiddleware:
                     (b"strict-transport-security", b"max-age=31536000"),
                     (b"x-permitted-cross-domain-policies", b"none"),
                 )
-                existing = {key.lower() for key, _ in response_headers}
+                existing = {key.lower() for key, _ in headers}
                 for key, value in security_headers:
                     if key not in existing:
-                        response_headers.append((key, value))
+                        headers.append((key, value))
                 if is_api:
-                    response_headers = [
-                        (key, value) for key, value in response_headers
+                    headers = [
+                        (key, value) for key, value in headers
                         if key.lower() not in (b"cache-control", b"pragma")
                     ]
-                    response_headers.extend((
+                    headers.extend((
                         (b"cache-control", b"no-store"),
                         (b"pragma", b"no-cache"),
                     ))
-                message["headers"] = response_headers
+                message["headers"] = headers
             await send(message)
+
+        if is_api:
+            headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
+            content_length = headers_in.get(b"content-length")
+            if content_length:
+                try:
+                    if int(content_length) > max_body:
+                        response = JSONResponse(
+                            {"detail": "Request body too large."}, status_code=413
+                        )
+                        await response(scope, receive, secure_send)
+                        return
+                except ValueError:
+                    pass
 
         async def limited_receive():
             nonlocal received
@@ -115,39 +118,6 @@ class SecurityMiddleware:
             response = JSONResponse({"detail": "Request body too large."}, status_code=413)
             await response(scope, receive, secure_send)
 
-    @staticmethod
-    def _secure_send(send, path):
-        async def wrapped(message):
-            if message["type"] == "http.response.start":
-                headers = list(message.get("headers", []))
-                security_headers = (
-                    (b"x-content-type-options", b"nosniff"),
-                    (b"x-frame-options", b"DENY"),
-                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
-                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
-                    (b"strict-transport-security", b"max-age=31536000"),
-                    (b"x-permitted-cross-domain-policies", b"none"),
-                )
-                existing = {key.lower() for key, _ in headers}
-                for key, value in security_headers:
-                    if key not in existing:
-                        headers.append((key, value))
-                if path.startswith("/api/"):
-                    headers = [(key, value) for key, value in headers
-                               if key.lower() not in (b"cache-control", b"pragma")]
-                    headers.extend(((b"cache-control", b"no-store"),
-                                    (b"pragma", b"no-cache")))
-                message["headers"] = headers
-            await send(message)
-        return wrapped
-
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.cors_origins.split(",")],
-    allow_methods=["*"],
-    allow_headers=["Authorization", "Content-Type"],
-)
 
 app.add_middleware(SecurityMiddleware)
 
