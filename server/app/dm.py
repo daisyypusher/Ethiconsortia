@@ -107,24 +107,29 @@ async def my_threads(room_id: int, user=Depends(current_user)):
 
 @router.get("/rooms/{room_id}/dms/all")
 async def all_threads(room_id: int, user=Depends(current_user)):
-    """Admins of the room's department: every private conversation that has messages."""
+    """Department admins can review every DM thread in the selected room's department."""
+    uid = user["user_id"]
     async with pool.connection() as conn:
-        if not await _is_dept_admin(conn, room_id, user["user_id"]):
+        if not await _is_dept_admin(conn, room_id, uid):
             raise HTTPException(403, "Admins only.")
         cur = await conn.execute(
-            "select t.thread_id, "
+            "select t.thread_id, t.room_id, r.room_name, "
             "coalesce(nullif(a.full_name, ''), a.username) as a_name, "
             "coalesce(nullif(b.full_name, ''), b.username) as b_name, "
             "(select max(m.created_at) from dm_messages m "
-            " where m.thread_id = t.thread_id) as last_at "
+            " where m.thread_id = t.thread_id) as last_at, "
+            "(%s <> t.user_a and %s <> t.user_b) as admin_view "
             "from dm_threads t "
+            "join rooms r on r.room_id = t.room_id "
             "join users a on a.user_id = t.user_a join users b on b.user_id = t.user_b "
-            "where t.room_id = %s "
+            "where r.department_id = (select department_id from rooms where room_id = %s) "
             "and exists (select 1 from dm_messages x where x.thread_id = t.thread_id) "
-            "order by last_at desc", (room_id,))
+            "order by last_at desc", (uid, uid, room_id))
         rows = await cur.fetchall()
-    return [{"thread_id": r["thread_id"], "name": r["a_name"] + " ↔ " + r["b_name"],
-             "last_at": r["last_at"], "admin_view": True} for r in rows]
+    return [{"thread_id": r["thread_id"], "room_id": r["room_id"],
+             "room_name": r["room_name"],
+             "name": r["a_name"] + " ↔ " + r["b_name"],
+             "last_at": r["last_at"], "admin_view": r["admin_view"]} for r in rows]
 
 @router.post("/rooms/{room_id}/dms")
 async def open_thread(room_id: int, body: OpenIn, user=Depends(current_user)):
