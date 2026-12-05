@@ -1117,6 +1117,17 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
   chip.setAttribute("aria-expanded","true");
 }
 
+async function refreshReactionState(m,node,chat){
+  try{
+    var extras=await api(extrasUrl(m,chat));
+    if(sub!==chat||seen[m.message_id]!==node)return;
+    node._reactionState=extras.reactions||[];
+    node._reactionVersion=(node._reactionVersion||0)+1;
+    node._reactionNeedsSync=false;
+    renderReactionState(m,node,chat);
+  }catch(err){}
+}
+
 function renderReactionState(m,node,chat){
   var reactionList=node.querySelector(".reaction-list");
   var popover=node.querySelector(".reaction-people-popover");
@@ -1154,7 +1165,11 @@ async function loadMessageExtras(m,node,chat){
     if(sub!==chat||seen[m.message_id]!==node)return;
     if((node._reactionVersion||0)===reactionVersion){
       node._reactionState=extras.reactions||[];
+      node._reactionLoaded=true;
       renderReactionState(m,node,chat);
+    }else{
+      node._reactionNeedsSync=true;
+      if(!reactionQueues[String(m.message_id)])refreshReactionState(m,node,chat);
     }
 
     var filesBox=node.querySelector(".attachment-list");
@@ -1248,16 +1263,9 @@ function toggleReaction(m,emoji,chat){
   }).then(async function(){
     if(reactionQueues[id]!==task)return;
     delete reactionQueues[id];
-    if(!reactionFailures[id]||!canOptimise)return;
+    var needsSync=!!reactionFailures[id]||(canOptimise&&node._reactionNeedsSync);
     delete reactionFailures[id];
-    try{
-      var extras=await api(extrasUrl(m,chat));
-      if(sub===chat&&seen[m.message_id]===node){
-        node._reactionState=extras.reactions||[];
-        node._reactionVersion=(node._reactionVersion||0)+1;
-        renderReactionState(m,node,chat);
-      }
-    }catch(err){}
+    if(needsSync&&canOptimise)await refreshReactionState(m,node,chat);
   });
 }
 
