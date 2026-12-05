@@ -2,7 +2,7 @@ name: Security checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, security-origin-hardening]
   pull_request:
     branches: [main]
   schedule:
