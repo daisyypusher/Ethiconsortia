@@ -1327,7 +1327,7 @@ a:focus:not(:focus-visible) { outline: none; }
 .account-delete-button {
   flex: none;
   color: var(--alert);
-  border-color: color-mix(in srgb, var(--alert) 35%, var(--hairline));
+  border-color: var(--alert);
 }
 .delete-account-fields {
   display: grid;
