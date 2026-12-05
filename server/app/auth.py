@@ -31,8 +31,8 @@ class RegisterIn(BaseModel):
     username: str = Field(min_length=3, max_length=50)
     email: str = Field(min_length=5, max_length=254)
     password: str = Field(min_length=8, max_length=128)
-    role: str
-    code: str | None = None
+    role: str = Field(max_length=20)
+    code: str | None = Field(default=None, max_length=100)
 
 
 class ForgotIn(BaseModel):
@@ -45,8 +45,8 @@ class ResetIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    username: str
-    password: str
+    username: str = Field(min_length=3, max_length=50)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class DeleteAccountIn(BaseModel):
@@ -62,6 +62,42 @@ async def _one(conn, sql, params=()):
     async with conn.cursor(row_factory=tuple_row) as cur:
         await cur.execute(sql, params)
         return await cur.fetchone()
+
+
+LOGIN_ATTEMPT_LIMIT = 20
+UNKNOWN_LOGIN_ATTEMPT_LIMIT = 60
+LOGIN_WINDOW_SECONDS = 15 * 60
+
+
+def _login_bucket(user_id: int | None) -> str:
+    # Store a digest, not the username or other account-identifying data.
+    identity = f"user:{user_id}" if user_id is not None else "unknown-user"
+    return _h(f"login:{identity}")
+
+
+async def _consume_login_attempt(conn, user_id: int | None):
+    limit = LOGIN_ATTEMPT_LIMIT if user_id is not None else UNKNOWN_LOGIN_ATTEMPT_LIMIT
+    bucket = _login_bucket(user_id)
+    row = await _one(
+        conn,
+        "insert into auth_rate_limits (bucket_hash, window_started_at, attempts, updated_at) "
+        "values (%s, now(), 1, now()) "
+        "on conflict (bucket_hash) do update set "
+        "attempts = case when auth_rate_limits.window_started_at <= "
+        "now() - make_interval(secs => %s) then 1 "
+        "else auth_rate_limits.attempts + 1 end, "
+        "window_started_at = case when auth_rate_limits.window_started_at <= "
+        "now() - make_interval(secs => %s) then now() "
+        "else auth_rate_limits.window_started_at end, updated_at = now() "
+        "returning attempts",
+        (bucket, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS),
+    )
+    if row and row[0] > limit:
+        raise HTTPException(
+            429,
+            "Too many sign-in attempts. Please wait 15 minutes before trying again.",
+            headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)},
+        )
 
 
 async def _start_session(conn, response: Response, user_id: int):
@@ -135,11 +171,13 @@ async def register(body: RegisterIn, response: Response):
 
 @router.post("/login")
 async def login(body: LoginIn, response: Response):
+    username = body.username.strip()
     async with pool.connection() as conn:
         row = await _one(
             conn,
             "select user_id, full_name, role, password_hash from users "
-            "where lower(username) = lower(%s) and account_deleted_at is null", (body.username.strip(),))
+            "where lower(username) = lower(%s) and account_deleted_at is null", (username,))
+        await _consume_login_attempt(conn, row[0] if row else None)
         try:
             await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
             ok = row is not None
@@ -147,9 +185,12 @@ async def login(body: LoginIn, response: Response):
             ok = False
         if not ok:
             raise HTTPException(401, "Wrong username or password.")
+        await conn.execute(
+            "delete from auth_rate_limits where bucket_hash = %s",
+            (_login_bucket(row[0]),),
+        )
         await _start_session(conn, response, row[0])
     return {"user_id": row[0], "full_name": row[1], "role": row[2]}
-
 
 async def current_user(request: Request):
     token = request.cookies.get(COOKIE)
