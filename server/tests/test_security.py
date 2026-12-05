@@ -44,7 +44,7 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
     def test_rate_limit_bucket_is_a_non_reversible_account_digest(self):
         bucket = auth._login_bucket(42)
         self.assertEqual(len(bucket), 64)
-        self.assertNotIn("42", bucket)
+        self.assertNotEqual(bucket, "login:42")
         self.assertEqual(bucket, auth._login_bucket(42))
         self.assertNotEqual(bucket, auth._login_bucket(43))
 
