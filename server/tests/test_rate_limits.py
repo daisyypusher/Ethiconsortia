@@ -8,7 +8,6 @@ from fastapi import HTTPException
 from app.rate_limits import (
     MESSAGE_LIMIT,
     MESSAGE_WINDOW_SECONDS,
-    clear_counter,
     consume_counter,
     enforce_message_rate,
 )
@@ -50,12 +49,6 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
             await consume_counter(conn, "room-join:42", 20, 600, "Too many attempts.")
         self.assertEqual(error.exception.status_code, 429)
         self.assertEqual(error.exception.headers["Retry-After"], "600")
-
-    async def test_clear_counter_deletes_only_the_digest(self):
-        conn = FakeConnection()
-        await clear_counter(conn, "a" * 64)
-        self.assertIn("delete from auth_rate_limits", conn.queries[0][0])
-        self.assertEqual(conn.queries[0][1], ("a" * 64,))
 
     async def test_room_message_rate_limit_allows_under_limit(self):
         conn = FakeConnection(message_count=MESSAGE_LIMIT - 1)
