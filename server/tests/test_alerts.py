@@ -28,6 +28,9 @@ class LegacyAlertScopeTests(unittest.TestCase):
         self.assertIn("join sub_rooms s", _FROM.lower())
         self.assertNotIn("dm_threads", _FROM.lower())
 
+    def test_shared_alert_scope_has_balanced_parentheses(self):
+        self.assertEqual(_FROM.count("("), _FROM.count(")"))
+
 
 if __name__ == "__main__":
     unittest.main()
