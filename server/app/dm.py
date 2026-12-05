@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from .moderation import screen
+from .rate_limits import enforce_message_rate
 from .auth import current_user
 from .chat import EditIn, SendIn, TagIn, _is_dept_admin, _member, _msg, _tag, _tag_text
 from .db import pool
@@ -224,12 +225,17 @@ async def send_dm(thread_id: int, body: SendIn, user=Depends(current_user)):
         if content:
             await screen(conn, user["user_id"], [("", content), ("tag label", label)],
                          thread_id=thread_id)
-        cur = await conn.execute(
-            "insert into dm_messages (thread_id, sender_id, content, tag, tag_label) "
-            "values (%s, %s, %s, %s, %s) returning message_id",
-            (thread_id, user["user_id"], content, tag, label))
-        mid = (await cur.fetchone())["message_id"]
-        row = await _fetch_one(conn, mid)
+        async with conn.transaction():
+            a = await _thread(conn, thread_id, user["user_id"])
+            if not a["can_send"]:
+                raise HTTPException(403, "You can't send private messages here.")
+            await enforce_message_rate(conn, "dm", thread_id, user["user_id"])
+            cur = await conn.execute(
+                "insert into dm_messages (thread_id, sender_id, content, tag, tag_label) "
+                "values (%s, %s, %s, %s, %s) returning message_id",
+                (thread_id, user["user_id"], content, tag, label))
+            mid = (await cur.fetchone())["message_id"]
+            row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
 
