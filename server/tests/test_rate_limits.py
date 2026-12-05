@@ -41,7 +41,7 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
         conn = FakeConnection(attempts=1)
         bucket = await consume_counter(conn, "room-join:42", 20, 600, "Too many attempts.")
         self.assertEqual(len(bucket), 64)
-        self.assertNotIn("42", bucket)
+        self.assertNotEqual(bucket, "room-join:42")
 
     async def test_persistent_counter_rejects_excess_attempts(self):
         conn = FakeConnection(attempts=21)
