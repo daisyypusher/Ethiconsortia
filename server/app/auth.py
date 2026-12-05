@@ -92,12 +92,7 @@ async def _consume_login_attempt(conn, user_id: int | None):
         "returning attempts",
         (bucket, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS),
     )
-    if row and row[0] > limit:
-        raise HTTPException(
-            429,
-            "Too many sign-in attempts. Please wait 15 minutes before trying again.",
-            headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)},
-        )
+    return bool(row and row[0] > limit)
 
 
 async def _start_session(conn, response: Response, user_id: int):
@@ -172,25 +167,39 @@ async def register(body: RegisterIn, response: Response):
 @router.post("/login")
 async def login(body: LoginIn, response: Response):
     username = body.username.strip()
+    error = None
+    result = None
     async with pool.connection() as conn:
         row = await _one(
             conn,
             "select user_id, full_name, role, password_hash from users "
             "where lower(username) = lower(%s) and account_deleted_at is null", (username,))
-        await _consume_login_attempt(conn, row[0] if row else None)
-        try:
-            await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
-            ok = row is not None
-        except (VerificationError, InvalidHashError):
-            ok = False
-        if not ok:
-            raise HTTPException(401, "Wrong username or password.")
-        await conn.execute(
-            "delete from auth_rate_limits where bucket_hash = %s",
-            (_login_bucket(row[0]),),
-        )
-        await _start_session(conn, response, row[0])
-    return {"user_id": row[0], "full_name": row[1], "role": row[2]}
+        rate_limited = await _consume_login_attempt(conn, row[0] if row else None)
+        if rate_limited:
+            error = HTTPException(
+                429,
+                "Too many sign-in attempts. Please wait 15 minutes before trying again.",
+                headers={"Retry-After": str(LOGIN_WINDOW_SECONDS)},
+            )
+        else:
+            try:
+                await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
+                ok = row is not None
+            except (VerificationError, InvalidHashError):
+                ok = False
+            if not ok:
+                error = HTTPException(401, "Wrong username or password.")
+            else:
+                await conn.execute(
+                    "delete from auth_rate_limits where bucket_hash = %s",
+                    (_login_bucket(row[0]),),
+                )
+                await _start_session(conn, response, row[0])
+                result = {"user_id": row[0], "full_name": row[1], "role": row[2]}
+    # Exit the connection context normally so failed-attempt counters commit.
+    if error:
+        raise error
+    return result
 
 async def current_user(request: Request):
     token = request.cookies.get(COOKIE)
