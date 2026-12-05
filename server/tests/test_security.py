@@ -118,6 +118,14 @@ class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(missing[0]["status"], 403)
         self.assertEqual(invalid[0]["status"], 403)
 
+    async def test_render_static_origin_requires_the_trusted_gateway_secret(self):
+        sent = await self._run("/", method="GET", proxy_token=None)
+        self.assertEqual(sent[0]["status"], 403)
+
+    async def test_render_health_check_remains_public(self):
+        sent = await self._run("/health", method="GET", proxy_token=None)
+        self.assertEqual(sent[0]["status"], 200)
+
     async def test_state_changing_api_requests_reject_untrusted_origins(self):
         sent = await self._run("/api/profile", origin="https://evil.vercel.app")
         self.assertEqual(sent[0]["status"], 403)
