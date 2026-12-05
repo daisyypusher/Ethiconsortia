@@ -1435,7 +1435,8 @@ a:focus:not(:focus-visible) { outline: none; }
   }
   .reaction-quick-button:active,
   .reaction-more:active { transform: scale(.95); }
-  .reaction-toolbar.picker-open .reaction-quick { display: none; }
+  .reaction-toolbar.picker-open .reaction-quick,
+  .reaction-toolbar.picker-open .reaction-more { display: none; }
   .reaction-picker {
     right: 0;
     width: min(264px, calc(100vw - 32px));
