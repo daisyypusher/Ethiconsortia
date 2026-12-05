@@ -72,6 +72,13 @@ class ChatMediaAuthorizationTests(unittest.IsolatedAsyncioTestCase):
             result = await chat_media._reaction_access(self.conn, 10, 2, True)
         self.assertEqual(result, "dm_message_reactions")
 
+    def test_combined_message_attachments_have_a_100mb_cap(self):
+        limit = chat_media.MESSAGE_TOTAL_LIMIT
+        chat_media._check_message_total_size(limit - 1, 1)
+        with self.assertRaises(HTTPException) as error:
+            chat_media._check_message_total_size(limit - 1, 2)
+        self.assertEqual(error.exception.status_code, 413)
+
     def test_filename_is_sanitized_before_moderation(self):
         self.assertEqual(
             chat_media._moderation_filename("folder/putang_ina-clip.mp4"),
