@@ -73,7 +73,7 @@ async def signed_avatar_url(path: str | None) -> str | None:
     headers = {"Authorization": f"Bearer {key}", "apikey": key,
                "Content-Type": "application/json"}
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
             response = await client.post(
                 url, headers=headers, json={"expiresIn": SIGNED_URL_SECONDS})
         if response.status_code not in (200, 201):
@@ -113,7 +113,7 @@ async def _delete_storage_object(path: str | None):
     base, key, bucket = _storage_config()
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
+        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
             await client.delete(url, headers={"Authorization": f"Bearer {key}", "apikey": key})
     except httpx.HTTPError:
         pass
@@ -203,7 +203,7 @@ async def upload_avatar(file: UploadFile = File(...), user=Depends(current_user)
     headers = {"Authorization": f"Bearer {key}", "apikey": key,
                "Content-Type": content_type, "x-upsert": "false"}
     try:
-        async with httpx.AsyncClient(timeout=30) as client:
+        async with httpx.AsyncClient(timeout=30, headers={"Accept-Encoding": "identity"}) as client:
             response = await client.post(url, content=data, headers=headers)
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Storage could not save this profile photo.")
