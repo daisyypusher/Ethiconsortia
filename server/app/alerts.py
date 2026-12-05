@@ -23,7 +23,7 @@ where (r.host_id = %(me)s
        r.department_id in (select department_id from admin_departments where user_id = %(me)s)
        or r.department_id in (select r2.department_id from rooms r2
                               join room_members rm2 on rm2.room_id = r2.room_id
-                              where rm2.user_id = %(me)s and r2.department_id is not null)))
+                              where rm2.user_id = %(me)s and r2.department_id is not null))))
 """
 
 class ReadIn(BaseModel):
