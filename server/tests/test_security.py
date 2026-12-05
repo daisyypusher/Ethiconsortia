@@ -60,6 +60,12 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
+    def test_api_schema_and_interactive_docs_are_disabled(self):
+        from app.main import app
+        self.assertIsNone(app.docs_url)
+        self.assertIsNone(app.redoc_url)
+        self.assertIsNone(app.openapi_url)
+
     async def _run(self, path, body=b"", content_length=None, origin="https://ethiconsortia.vercel.app", method="POST"):
         sent = []
         headers = []
