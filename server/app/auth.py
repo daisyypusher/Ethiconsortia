@@ -344,18 +344,25 @@ async def forgot(body: ForgotIn, tasks: BackgroundTasks):
     email = body.email.strip().lower()
     token = None
     async with pool.connection() as conn:
-        u = await _one(conn, "select user_id from users where lower(email) = %s "
-                             "and account_deleted_at is null", (email,))
-        if u:       # at most one link per minute per account
-            recent = await _one(
-                conn, "select 1 from password_resets where user_id = %s "
-                "and created_at > now() - interval '1 minute'", (u[0],))
-            if not recent:
-                token = secrets.token_urlsafe(32)
-                await conn.execute(
-                    "insert into password_resets (user_id, token_hash, expires_at) "
-                    "values (%s, %s, now() + make_interval(mins => %s))",
-                    (u[0], _h(token), settings.reset_minutes))
+        async with conn.transaction():
+            # Serialize reset requests for this account so parallel requests
+            # cannot bypass the one-link-per-minute email throttle.
+            u = await _one(
+                conn,
+                "select user_id from users where lower(email) = %s "
+                "and account_deleted_at is null for update",
+                (email,),
+            )
+            if u:
+                recent = await _one(
+                    conn, "select 1 from password_resets where user_id = %s "
+                    "and created_at > now() - interval '1 minute'", (u[0],))
+                if not recent:
+                    token = secrets.token_urlsafe(32)
+                    await conn.execute(
+                        "insert into password_resets (user_id, token_hash, expires_at) "
+                        "values (%s, %s, now() + make_interval(mins => %s))",
+                        (u[0], _h(token), settings.reset_minutes))
     if token:
         link = f"{settings.app_url}/reset.html#t={token}"
         tasks.add_task(
