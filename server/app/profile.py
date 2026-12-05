@@ -2,7 +2,7 @@ import time
 import uuid
 from urllib.parse import quote
 
-import httpx
+from .storage_http import StorageHTTPError, storage_request
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
@@ -73,9 +73,10 @@ async def signed_avatar_url(path: str | None) -> str | None:
     headers = {"Authorization": f"Bearer {key}", "apikey": key,
                "Content-Type": "application/json"}
     try:
-        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
-            response = await client.post(
-                url, headers=headers, json={"expiresIn": SIGNED_URL_SECONDS})
+        response = await storage_request(
+            "POST", url, headers=headers,
+            json_body={"expiresIn": SIGNED_URL_SECONDS}, timeout=20,
+        )
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Could not create a private profile photo link.")
         result = response.json()
@@ -84,7 +85,7 @@ async def signed_avatar_url(path: str | None) -> str | None:
             raise HTTPException(502, "Storage returned an invalid profile photo link.")
         if signed.startswith("/"):
             signed = f"{base}/storage/v1{signed}"
-    except httpx.HTTPError:
+    except StorageHTTPError:
         raise HTTPException(502, "Profile photo storage is temporarily unavailable.")
     _URL_CACHE[path] = (time.monotonic() + SIGNED_URL_SECONDS - 60, signed)
     return signed
@@ -113,9 +114,11 @@ async def _delete_storage_object(path: str | None):
     base, key, bucket = _storage_config()
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
     try:
-        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
-            await client.delete(url, headers={"Authorization": f"Bearer {key}", "apikey": key})
-    except httpx.HTTPError:
+        await storage_request(
+            "DELETE", url,
+            headers={"Authorization": f"Bearer {key}", "apikey": key}, timeout=20,
+        )
+    except StorageHTTPError:
         pass
     _URL_CACHE.pop(path, None)
 
@@ -203,11 +206,12 @@ async def upload_avatar(file: UploadFile = File(...), user=Depends(current_user)
     headers = {"Authorization": f"Bearer {key}", "apikey": key,
                "Content-Type": content_type, "x-upsert": "false"}
     try:
-        async with httpx.AsyncClient(timeout=30, headers={"Accept-Encoding": "identity"}) as client:
-            response = await client.post(url, content=data, headers=headers)
+        response = await storage_request(
+            "POST", url, headers=headers, data=data, timeout=30
+        )
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Storage could not save this profile photo.")
-    except httpx.HTTPError:
+    except StorageHTTPError:
         raise HTTPException(502, "Profile photo storage is temporarily unavailable.")
 
     old_path = None
