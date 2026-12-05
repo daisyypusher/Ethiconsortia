@@ -2,6 +2,7 @@ import os
 import unittest
 
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
+os.environ.setdefault("CORS_ORIGINS", "https://ethiconsortia.vercel.app")
 
 from pydantic import ValidationError
 
@@ -62,16 +63,18 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
-    async def _run(self, path, body=b"", content_length=None):
+    async def _run(self, path, body=b"", content_length=None, origin="https://ethiconsortia.vercel.app", method="POST"):
         sent = []
         headers = []
+        if origin is not None:
+            headers.append((b"origin", origin.encode()))
         if content_length is not None:
             headers.append((b"content-length", str(content_length).encode()))
         scope = {
             "type": "http",
             "asgi": {"version": "3.0"},
             "http_version": "1.1",
-            "method": "POST",
+            "method": method,
             "scheme": "https",
             "path": path,
             "raw_path": path.encode(),
@@ -102,6 +105,14 @@ class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(headers[b"x-frame-options"], b"DENY")
         self.assertEqual(headers[b"cache-control"], b"no-store")
         self.assertEqual(headers[b"referrer-policy"], b"strict-origin-when-cross-origin")
+
+    async def test_state_changing_api_requests_reject_untrusted_origins(self):
+        sent = await self._run("/api/profile", origin="https://evil.vercel.app")
+        self.assertEqual(sent[0]["status"], 403)
+
+    async def test_state_changing_api_requests_require_an_origin(self):
+        sent = await self._run("/api/profile", origin=None)
+        self.assertEqual(sent[0]["status"], 403)
 
     async def test_oversized_api_body_is_rejected(self):
         sent = await self._run("/api/test", body=b"x" * (1024 * 1024 + 1))
