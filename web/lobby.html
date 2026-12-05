@@ -1073,6 +1073,51 @@ $("file-input").onchange=function(){
   this.value="";
 };
 
+function showReactionPeople(m,reaction,chat,node,chip){
+  var popover=node.querySelector(".reaction-people-popover");
+  if(!popover)return;
+  var alreadyOpen=!popover.hidden&&popover.dataset.emoji===reaction.emoji;
+  document.querySelectorAll(".reaction-people-popover:not([hidden])").forEach(function(other){
+    if(other===popover)return;
+    other.hidden=true;
+    var otherRow=other.closest(".reaction-row");
+    if(otherRow)otherRow.querySelectorAll(".reaction-chip[aria-expanded='true']").forEach(function(item){
+      item.setAttribute("aria-expanded","false");
+    });
+  });
+  if(alreadyOpen){
+    popover.hidden=true;
+    chip.setAttribute("aria-expanded","false");
+    return;
+  }
+  popover.textContent="";
+  popover.dataset.emoji=reaction.emoji;
+  var heading=el("div","reaction-people-heading",reaction.emoji+" reactions");
+  heading.setAttribute("aria-live","polite");
+  popover.appendChild(heading);
+  var people=Array.isArray(reaction.reactors)?reaction.reactors:[];
+  people.forEach(function(person){
+    var item=el("div","reaction-person");
+    var name=el("span","reaction-person-name",person.name+(person.mine?" · You":""));
+    item.appendChild(name);
+    if(person.mine){
+      var remove=el("button","reaction-person-remove","Remove");
+      remove.type="button";
+      remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
+      remove.onclick=function(){
+        popover.hidden=true;
+        chip.setAttribute("aria-expanded","false");
+        toggleReaction(m,reaction.emoji,chat);
+      };
+      item.appendChild(remove);
+    }
+    popover.appendChild(item);
+  });
+  if(!people.length)popover.appendChild(el("div","reaction-people-empty","No reactions yet."));
+  popover.hidden=false;
+  chip.setAttribute("aria-expanded","true");
+}
+
 async function loadMessageExtras(m,node,chat){
   try{
     var extras=await api(extrasUrl(m,chat));
@@ -1120,6 +1165,8 @@ async function loadMessageExtras(m,node,chat){
     filesBox.hidden=!extras.attachments.length;
 
     var reactionList=node.querySelector(".reaction-list");
+    var peoplePopover=node.querySelector(".reaction-people-popover");
+    if(peoplePopover)peoplePopover.hidden=true;
     reactionList.textContent="";
 
     extras.reactions.forEach(function(r){
@@ -1127,9 +1174,11 @@ async function loadMessageExtras(m,node,chat){
       var b=chat.admin_view?el("span",cls,r.emoji+" "+r.count):el("button",cls,r.emoji+" "+r.count);
       if(!chat.admin_view){
         b.type="button";
-        b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total");
+        b.dataset.emoji=r.emoji;
+        b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total. Show who reacted.");
         b.setAttribute("aria-pressed",r.mine?"true":"false");
-        b.onclick=function(){toggleReaction(m,r.emoji,chat)};
+        b.setAttribute("aria-expanded","false");
+        b.onclick=function(){showReactionPeople(m,r,chat,node,b)};
       }
       reactionList.appendChild(b);
     });
@@ -1286,8 +1335,7 @@ function build(m){
     reactionToolbar.appendChild(picker);
     col.appendChild(reactionToolbar);
 
-    // Touch events keep the one-second hold reliable on Android; CSS disables
-    // native text selection on message rows while preserving vertical scrolling.
+    // A short touch hold opens reactions; movement still cancels it so scrolling works.
     var pressTimer=null,pressX=0,pressY=0,pressTouchId=null,longPressActivated=false;
     function cancelReactionPress(){
       if(pressTimer!==null){clearTimeout(pressTimer);pressTimer=null}
@@ -1305,7 +1353,7 @@ function build(m){
         setReactionControls(
           reactionToolbar,picker,reactionTrigger,reactionMore,true,false
         );
-      },1000);
+      },500);
     },{passive:true});
     row.addEventListener("touchmove",function(e){
       if(pressTouchId===null)return;
@@ -1325,7 +1373,12 @@ function build(m){
   }
 
   var reactions=el("div","reaction-row");
+  var peoplePopover=el("div","reaction-people-popover");
+  peoplePopover.hidden=true;
+  peoplePopover.setAttribute("role","dialog");
+  peoplePopover.setAttribute("aria-label","People who reacted");
   reactions.appendChild(reactionList);
+  reactions.appendChild(peoplePopover);
   col.appendChild(reactions);
 
   var meta=el("div","msg-meta");
@@ -1352,17 +1405,32 @@ function build(m){
   return row;
 }
 
-// Dismiss an open message-actions menu when the user taps outside its toolbar.
+// Dismiss every open reaction control immediately when a pointer lands outside it.
 document.addEventListener("pointerdown",function(e){
-  var targetToolbar=e.target.closest(".reaction-toolbar");
-  document.querySelectorAll(".reaction-actions-menu:not([hidden])").forEach(function(menu){
-    var toolbar=menu.closest(".reaction-toolbar");
-    if(toolbar===targetToolbar)return;
-    menu.hidden=true;
-    var wrapper=menu.closest(".reaction-actions");
-    var trigger=wrapper&&wrapper.querySelector(".reaction-actions-trigger");
-    if(trigger)trigger.setAttribute("aria-expanded","false");
-    if(toolbar&&!toolbar.classList.contains("picker-open"))toolbar.classList.remove("is-open");
+  var target=e.target;
+  var targetPopover=target.closest(".reaction-people-popover");
+  var targetChip=target.closest(".reaction-chip");
+  document.querySelectorAll(".reaction-toolbar").forEach(function(toolbar){
+    if(toolbar.contains(target))return;
+    var picker=toolbar.querySelector(".reaction-picker");
+    var trigger=toolbar.querySelector(".reaction-trigger");
+    var more=toolbar.querySelector(".reaction-more");
+    var menu=toolbar.querySelector(".reaction-actions-menu");
+    var actionTrigger=toolbar.querySelector(".reaction-actions-trigger");
+    setReactionControls(toolbar,picker,trigger,more,false,false);
+    if(menu)menu.hidden=true;
+    if(actionTrigger)actionTrigger.setAttribute("aria-expanded","false");
+  });
+  document.querySelectorAll(".reaction-people-popover:not([hidden])").forEach(function(popover){
+    if(popover===targetPopover||popover.contains(target))return;
+    var sameChip=targetChip&&popover.dataset.emoji===targetChip.dataset.emoji
+      &&popover.closest(".msg")===targetChip.closest(".msg");
+    if(sameChip)return;
+    popover.hidden=true;
+    var row=popover.closest(".reaction-row");
+    if(row)row.querySelectorAll(".reaction-chip[aria-expanded='true']").forEach(function(chip){
+      chip.setAttribute("aria-expanded","false");
+    });
   });
 },true);
 
