@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     await pool.close()
 
 
-app = FastAPI(title="Ethiconsortia API", lifespan=lifespan, telemetry={"logs": False})
+app = FastAPI(title="Ethiconsortia API", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, telemetry={"logs": False})
 
 class _RequestBodyTooLarge(Exception):
     pass
