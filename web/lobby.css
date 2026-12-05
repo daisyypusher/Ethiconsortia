@@ -1299,3 +1299,5 @@ a:focus:not(:focus-visible) { outline: none; }
   .invite-code-panel{grid-template-columns:1fr}
   .invite-code-panel .action-secondary{width:100%}
 }
+
+.userbar small[hidden]{display:none}

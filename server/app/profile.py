@@ -133,7 +133,7 @@ async def upload_avatar(file: UploadFile = File(...), user=Depends(current_user)
         content_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff")
         or content_type == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n")
         or content_type == "image/webp" and len(data) >= 12
-        and data[:4] == "RIFF" and data[8:12] == "WEBP"
+        and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
     )
     if not valid:
         raise HTTPException(415, "The image contents do not match the selected file type.")
