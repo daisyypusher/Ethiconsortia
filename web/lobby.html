@@ -202,6 +202,24 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   </div>
 </dialog>
 
+
+<dialog id="deletedlg" class="settings-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+  <div class="settings-head">
+    <div><h2 id="delete-title">Permanently delete account?</h2><p id="delete-description">This removes your ability to sign in. Your existing identity, messages, private conversations, and uploaded files will remain. Rooms you host will be transferred to the oldest eligible active member.</p></div>
+    <button class="action-close" id="delete-close" type="button" aria-label="Close account deletion">×</button>
+  </div>
+  <div class="delete-account-fields">
+    <label for="delete-password">Current password</label>
+    <input id="delete-password" type="password" autocomplete="current-password" maxlength="128">
+    <label for="delete-confirmation">Type DELETE to confirm</label>
+    <input id="delete-confirmation" type="text" autocomplete="off" autocapitalize="characters" maxlength="6">
+  </div>
+  <div class="status" id="delete-status" role="status" aria-live="polite"></div>
+  <div class="action-dialog-actions">
+    <button class="action-secondary" id="delete-cancel" type="button">Cancel</button>
+    <button class="btn danger" id="delete-submit" type="button">Delete permanently</button>
+  </div>
+</dialog>
 <dialog id="actiondlg" class="action-dialog" aria-labelledby="action-title" aria-describedby="action-message">
   <div class="action-dialog-head">
     <h2 id="action-title">Ethiconsortia</h2>
@@ -251,12 +269,19 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <label for="profile-bio-input">About</label>
     <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
   </div>
+  <section class="account-danger-zone" aria-labelledby="account-delete-title">
+    <div>
+      <h3 id="account-delete-title">Delete account</h3>
+      <p>Your sign-in access will be permanently removed. Your registered name, profile photo, messages, private conversations, and uploaded files will remain visible so conversation history keeps its original identity.</p>
+    </div>
+    <button class="action-secondary account-delete-button" id="profile-delete-account" type="button">Delete account</button>
+  </section>
   <div class="status" id="profile-status" role="status" aria-live="polite"></div>
   <div class="action-dialog-actions">
     <button class="action-secondary" id="profile-cancel" type="button">Cancel</button>
     <button class="btn" id="profile-save" type="button">Save profile</button>
   </div>
-</dialog>
+
 
 <dialog id="rtdlg">
   <h2 id="rt-title">Room tools</h2>
@@ -373,6 +398,46 @@ $("profile-save").onclick=async function(){
     $("profiledlg").close();toast("Profile updated");
   }catch(err){st.dataset.state="error";st.textContent=err.message}
   finally{save.disabled=false;save.textContent="Save profile"}
+};
+
+
+$("profile-delete-account").onclick=function(){
+  $("profiledlg").close();
+  $("delete-password").value="";
+  $("delete-confirmation").value="";
+  $("delete-status").textContent="";
+  $("delete-status").dataset.state="";
+  $("deletedlg").showModal();
+  $("delete-password").focus();
+};
+function closeDeleteDialog(){
+  if($("deletedlg").open)$("deletedlg").close();
+  $("delete-password").value="";
+  $("delete-confirmation").value="";
+}
+$("delete-close").onclick=closeDeleteDialog;
+$("delete-cancel").onclick=closeDeleteDialog;
+$("delete-submit").onclick=async function(){
+  var password=$("delete-password").value;
+  var confirmation=$("delete-confirmation").value;
+  var st=$("delete-status"),button=$("delete-submit");
+  st.dataset.state="";st.textContent="";
+  if(!password){st.dataset.state="error";st.textContent="Enter your current password.";return}
+  if(confirmation!=="DELETE"){st.dataset.state="error";st.textContent="Type DELETE exactly to confirm.";return}
+  button.disabled=true;button.textContent="Deleting…";
+  try{
+    await api("/api/auth/delete-account",{method:"POST",headers:JH,
+      body:JSON.stringify({password:password,confirmation:confirmation})});
+    draftLeaveSuppressed=true;
+    clearStoredDrafts();
+    closeDeleteDialog();
+    await uiAlert("Your account has been deleted. Your registered name, profile photo, messages, private conversations, and uploaded files remain in Ethiconsortia.");
+    location.replace("index.html");
+  }catch(err){
+    st.dataset.state="error";st.textContent=err.message;
+  }finally{
+    button.disabled=false;button.textContent="Delete permanently";
+  }
 };
 
 // room names are user text: always textContent, never innerHTML
