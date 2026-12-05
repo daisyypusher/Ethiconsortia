@@ -879,6 +879,10 @@ function renderQuickReactionButtons(box,m,chat,toolbar,picker,trigger,more){
     button.setAttribute("aria-label","React with "+emoji);
     button.onclick=function(){
       setReactionControls(toolbar,picker,trigger,more,false,false);
+      var actionMenu=toolbar.querySelector(".reaction-actions-menu");
+      var actionButton=toolbar.querySelector(".reaction-actions-trigger");
+      if(actionMenu)actionMenu.hidden=true;
+      if(actionButton)actionButton.setAttribute("aria-expanded","false");
       toggleReaction(m,emoji,chat);
     };
     box.appendChild(button);
@@ -926,6 +930,29 @@ function rememberRecentReactionEmoji(emoji){
     refreshQuickReactionRows();
   }).catch(function(){});
   return recentReactionSave;
+}
+
+async function copyMessageText(value){
+  var text=String(value||"");
+  if(!text)return;
+  var copied=false;
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    try{await navigator.clipboard.writeText(text);copied=true}catch(err){}
+  }
+  if(!copied){
+    var temp=document.createElement("textarea");
+    temp.value=text;
+    temp.setAttribute("readonly","");
+    temp.style.position="fixed";
+    temp.style.left="-9999px";
+    temp.style.opacity="0";
+    document.body.appendChild(temp);
+    temp.select();
+    try{copied=document.execCommand("copy")}catch(err){copied=false}
+    temp.remove();
+  }
+  if(!copied)throw new Error("Clipboard access is unavailable.");
+  toast("Message text copied");
 }
 
 function insertEmoji(emoji){
@@ -1192,6 +1219,43 @@ function build(m){
     reactionMore.setAttribute("aria-controls",picker.id);
     reactionMore.setAttribute("aria-expanded","false");
 
+    var reactionActions=el("div","reaction-actions");
+    var reactionActionsTrigger=el("button","reaction-actions-trigger","⋯");
+    reactionActionsTrigger.type="button";
+    reactionActionsTrigger.title="Message actions";
+    reactionActionsTrigger.setAttribute("aria-label","More message actions");
+    reactionActionsTrigger.setAttribute("aria-haspopup","menu");
+    reactionActionsTrigger.setAttribute("aria-expanded","false");
+    var reactionActionsMenu=el("div","reaction-actions-menu");
+    reactionActionsMenu.id="message-actions-menu-"+m.message_id;
+    reactionActionsMenu.setAttribute("role","menu");
+    reactionActionsMenu.hidden=true;
+    reactionActionsTrigger.setAttribute("aria-controls",reactionActionsMenu.id);
+    var copyMessageButton=el("button","reaction-actions-copy","Copy text");
+    copyMessageButton.type="button";
+    copyMessageButton.setAttribute("role","menuitem");
+    copyMessageButton.disabled=!m.content;
+    copyMessageButton.onclick=async function(){
+      reactionActionsMenu.hidden=true;
+      reactionActionsTrigger.setAttribute("aria-expanded","false");
+      if(picker.hidden)reactionToolbar.classList.remove("is-open");
+      try{await copyMessageText(m.content)}
+      catch(err){toast("Couldn't copy message text")}
+    };
+    reactionActionsMenu.appendChild(copyMessageButton);
+    reactionActions.appendChild(reactionActionsTrigger);
+    reactionActions.appendChild(reactionActionsMenu);
+
+    reactionActionsTrigger.onclick=function(){
+      var opening=reactionActionsMenu.hidden;
+      reactionActionsMenu.hidden=!opening;
+      reactionActionsTrigger.setAttribute("aria-expanded",opening?"true":"false");
+      if(opening)setReactionControls(
+        reactionToolbar,picker,reactionTrigger,reactionMore,true,false
+      );
+      else if(picker.hidden)reactionToolbar.classList.remove("is-open");
+    };
+
     fillEmojiPicker(picker,function(emoji){
       setReactionControls(reactionToolbar,picker,reactionTrigger,reactionMore,false,false);
       toggleReaction(m,emoji,sub);
@@ -1201,11 +1265,15 @@ function build(m){
     );
 
     reactionTrigger.onclick=function(){
+      reactionActionsMenu.hidden=true;
+      reactionActionsTrigger.setAttribute("aria-expanded","false");
       setReactionControls(
         reactionToolbar,picker,reactionTrigger,reactionMore,true,picker.hidden
       );
     };
     reactionMore.onclick=function(){
+      reactionActionsMenu.hidden=true;
+      reactionActionsTrigger.setAttribute("aria-expanded","false");
       setReactionControls(
         reactionToolbar,picker,reactionTrigger,reactionMore,true,picker.hidden
       );
@@ -1214,11 +1282,12 @@ function build(m){
     reactionToolbar.appendChild(quickReactions);
     reactionToolbar.appendChild(reactionTrigger);
     reactionToolbar.appendChild(reactionMore);
+    reactionToolbar.appendChild(reactionActions);
     reactionToolbar.appendChild(picker);
     col.appendChild(reactionToolbar);
 
-    // Native touch events avoid iOS pointer cancellation when its text-selection
-    // gesture starts; a real one-second hold opens the mobile quick reactions.
+    // Touch events keep the one-second hold reliable on Android; CSS disables
+    // native text selection on message rows while preserving vertical scrolling.
     var pressTimer=null,pressX=0,pressY=0,pressTouchId=null,longPressActivated=false;
     function cancelReactionPress(){
       if(pressTimer!==null){clearTimeout(pressTimer);pressTimer=null}
@@ -1283,6 +1352,18 @@ function build(m){
   return row;
 }
 
+// Dismiss an open message-actions menu when the user taps outside its toolbar.
+document.addEventListener("pointerdown",function(e){
+  if(e.target.closest(".reaction-toolbar"))return;
+  document.querySelectorAll(".reaction-actions-menu:not([hidden])").forEach(function(menu){
+    menu.hidden=true;
+    var wrapper=menu.closest(".reaction-actions");
+    var trigger=wrapper&&wrapper.querySelector(".reaction-actions-trigger");
+    if(trigger)trigger.setAttribute("aria-expanded","false");
+    var toolbar=menu.closest(".reaction-toolbar");
+    if(toolbar&&!toolbar.classList.contains("picker-open"))toolbar.classList.remove("is-open");
+  });
+},true);
 
 $("composer").onsubmit=async function(e){
   e.preventDefault();
