@@ -539,7 +539,7 @@ dialog.wide{width:min(92vw,640px)}
 
 .msg:hover .reaction-toolbar,
 .msg:focus-within .reaction-toolbar,
-.reaction-toolbar:has(.reaction-picker:not([hidden])) {
+.reaction-toolbar.is-open {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -592,7 +592,7 @@ dialog.wide{width:min(92vw,640px)}
     opacity: 0;
     pointer-events: none;
   }
-  .reaction-toolbar:has(.reaction-picker:not([hidden])) {
+  .reaction-toolbar.is-open {
     opacity: 1;
     pointer-events: auto;
   }
