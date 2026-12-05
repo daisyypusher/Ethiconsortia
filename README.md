@@ -1,48 +1,158 @@
-# Ethiconsortia
+# Ethiconsortia User Guide
 
-Ethiconsortia is a web application for school communities.
+Ethiconsortia is a school-community platform where students, professors, and administrators can connect through departments, rooms, sub-rooms, and private conversations.
 
-## Repository layout
+**Open Ethiconsortia:** https://ethiconsortia.vercel.app
 
-- `web/` — static browser application (sign-in, registration, password recovery, rooms, chat, attachments, emoji picker, and profile UI).
-- `server/` — FastAPI application, PostgreSQL access, API routes, schema migrations, and backend tests.
-- `vercel.json` — deploys the static frontend from `web/` and forwards `/api/*` requests to the Render API service.
+This guide explains how to use the app. Account access and available controls depend on your assigned role and the permissions granted in each room.
 
-The former desktop/Tk application and its MySQL setup are no longer part of this repository.
+## 1. Create an account and sign in
 
-## Run the API locally
+1. Open Ethiconsortia in your browser.
+2. Select **Create account**.
+3. Choose the account type that applies to you:
+   - **Student** — join rooms and participate in conversations.
+   - **Professor** — register using an access code provided by your school or department administrator.
+   - **Administrator** — register using an administrator access code.
+4. Complete the requested details and submit the form.
+5. Return to the sign-in page and sign in with your account.
 
-1. Create a virtual environment.
-2. Install backend dependencies:
+If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
-   ```bash
-   cd server
-   python -m pip install -r requirements.txt
-   ```
+Keep your password private. If you need an access code, ask your school or department administrator.
 
-3. Configure the environment variables in `server/.env`. At minimum, set `DATABASE_URL` to a PostgreSQL connection string. Configure mail and Supabase Storage variables when using password recovery, profile photos, or chat attachments.
-4. Start the API:
+## 2. Find and join rooms
 
-   ```bash
-   uvicorn app.main:app --reload --port 8000
-   ```
+Rooms are the main spaces for school and community conversations.
 
-The API applies pending SQL files in `server/migrations/` during startup and serves the `web/` directory as static content.
+- Use the room rail on the left to switch between rooms you have joined.
+- Select a room to see its sub-rooms.
+- To join an existing room, select the **+** button, choose **Join room**, and enter the room's invite code.
+- To create a room, select **+**, choose **Create a room**, enter its details, and submit. The options available depend on your account and permissions.
+- Use **Archived rooms** to view rooms that have been archived and are available to you.
 
-## Run backend tests
+A room host can share the room's invite code with people they want to invite. Keep invite codes within the intended community.
 
-From the `server/` directory:
+## 3. Navigate sub-rooms
 
-```bash
-python -m unittest discover -s tests
-```
+A room can contain separate sub-rooms for different topics.
 
-Tests that exercise database-backed behavior may require a PostgreSQL test database and the corresponding environment variables.
+- Select a sub-room to open its conversation.
+- Text sub-rooms are for regular discussion.
+- Announcement sub-rooms are intended for important updates.
+- Use the room and sub-room navigation controls to browse available spaces.
 
-## Deployment
+Some rooms may have restricted sub-rooms. If you cannot see or participate in one, your assigned role or room permissions may not allow access.
 
-- **Frontend:** Vercel, with the project root/output configured by `vercel.json` (`web/`).
-- **API:** Render, running the FastAPI application from `server/app/main.py`.
-- **Database and file storage:** PostgreSQL and Supabase Storage, configured through server environment variables.
+## 4. Send messages and attachments
 
-Never commit `.env` files, database credentials, or Supabase service-role keys.
+1. Open the room or private conversation where you want to write.
+2. Select the message field at the bottom.
+3. Type your message and select **Send**.
+4. To attach images or videos, use the attachment button, choose the files, review the attachments, and send your message.
+5. Use the emoji button to insert an emoji into your message.
+
+You can attach more than one file to a message. Upload availability and file limits are enforced by the app.
+
+### Message actions
+
+Depending on the message and your permissions, you may be able to:
+
+- React to a message with an emoji. Select an existing reaction to add or remove your reaction.
+- Use different emoji reactions on the same message.
+- Select a reaction to see who reacted. You can remove your own reaction from that list.
+- Edit your own message. The room can see its edit history.
+- Copy message text from the message actions menu.
+- Use message tags where they are available, such as **Announcement** or **Question**.
+
+On a touch device, press and hold a message to open its quick actions. You can also use the message's action menu.
+
+## 5. Send private messages
+
+Private messages let you have a conversation outside a room.
+
+- Open **Private messages** in the room sidebar.
+- Select the **+** button to start a new private conversation.
+- Choose the person you want to message.
+- Open an existing conversation to continue it.
+
+Private conversations have their own message history and support the messaging features available in the app.
+
+## 6. View members and activity
+
+- Select the **Members** button in a conversation to view the members available in that room.
+- Unread indicators help you spot rooms and private conversations with new activity.
+- The flagged-messages control, when available to your account, opens messages that have been flagged for review.
+
+## 7. Manage your profile and account
+
+Open **Settings** beside your profile to manage your account information.
+
+You can:
+- Add, change, or remove your profile photo.
+- Edit your **About** text.
+- Save your profile changes.
+- Sign out using the sign-out control.
+
+Your registered name is fixed in the profile editor.
+
+### Delete your account
+
+Account deletion is permanent and requires your current password and a confirmation. Read the confirmation carefully before proceeding. Your sign-in access is removed; your registered name, profile photo, messages, private conversations, and uploaded files may remain visible so existing conversation history keeps its context.
+
+## 8. Room hosts and room moderators
+
+Ethiconsortia uses room-level permissions. A member who has been granted the **Manage members** permission can help manage membership in that room. This is a permission, not a separate account type.
+
+Depending on the room and granted permissions, room hosts and authorized managers can:
+
+- Review room members.
+- Manage member access.
+- Configure room details and room structure when they are the host or an authorized administrator.
+- Create, rename, and remove sub-rooms.
+- Create room-specific roles and assign them to members.
+- Set which roles can read, send messages, or upload files in a sub-room.
+- Archive or restore rooms when authorized.
+
+A room host may need to assign a new host before leaving a room. If a control is unavailable, contact the room host or a department administrator.
+
+## 9. Department administrators
+
+Administrator accounts have additional department-level tools. These tools are available only for departments the administrator is authorized to manage.
+
+Depending on the department, administrators can:
+
+- View and manage department membership.
+- Join additional departments using a department ID.
+- Remove a member from a department or lift a department ban.
+- Ban a member from a department when necessary.
+- Manage department rooms and their access.
+- Restore archived department rooms.
+- Configure room roles and sub-room permissions.
+
+Administrator actions can affect many people. Check the selected department and member before confirming a change.
+
+## 10. Moderation and community guidelines
+
+Ethiconsortia screens messages for content that may violate community rules. Room conversations may receive moderation warnings, and repeated violations can result in a room ban. Administrators may be notified when a ban is issued.
+
+Please:
+- Communicate respectfully.
+- Keep discussions relevant to the room.
+- Do not share harmful, abusive, or inappropriate content.
+- Respect room-specific rules and announcement spaces.
+- Contact a room host or department administrator if you believe a moderation action was made in error.
+
+## 11. Use Ethiconsortia on different devices
+
+Ethiconsortia is a browser-based app and its layout adapts to different screen sizes.
+
+- On a computer or tablet, use the room navigation, conversation, and member panels as needed.
+- On a phone, use the navigation controls to open rooms, sub-rooms, and member lists.
+- For message actions on touch screens, press and hold a message or open its action menu.
+
+For the best experience, use an up-to-date browser and keep your device connected to the internet.
+
+## Need help?
+
+For account access, invite codes, department membership, room permissions, or moderation questions, contact your room host or school/department administrator.
