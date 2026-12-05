@@ -49,6 +49,11 @@ class LoginIn(BaseModel):
     password: str
 
 
+class DeleteAccountIn(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+    confirmation: str = Field(min_length=6, max_length=6)
+
+
 def _h(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -134,7 +139,7 @@ async def login(body: LoginIn, response: Response):
         row = await _one(
             conn,
             "select user_id, full_name, role, password_hash from users "
-            "where lower(username) = lower(%s)", (body.username.strip(),))
+            "where lower(username) = lower(%s) and account_deleted_at is null", (body.username.strip(),))
         try:
             await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
             ok = row is not None
@@ -156,7 +161,7 @@ async def current_user(request: Request):
             conn,
             "update sessions s set expires_at = now() + make_interval(days => %s) "
             "from users u where s.token_hash = %s and s.expires_at > now() "
-            "and u.user_id = s.user_id "
+            "and u.user_id = s.user_id and u.account_deleted_at is null "
             "returning u.user_id, u.full_name, u.username, u.role",
             (settings.session_days, _h(token)))
     if not row:
@@ -167,6 +172,119 @@ async def current_user(request: Request):
 @router.get("/me")
 async def me(user=Depends(current_user)):
     return user
+
+
+@router.post("/delete-account", status_code=204)
+async def delete_account(body: DeleteAccountIn, response: Response,
+                         user=Depends(current_user)):
+    if body.confirmation != "DELETE":
+        raise HTTPException(400, "Type DELETE exactly to confirm account deletion.")
+
+    uid = user["user_id"]
+    async with pool.connection() as conn:
+        account = await _one(
+            conn,
+            "select password_hash from users where user_id = %s "
+            "and account_deleted_at is null",
+            (uid,),
+        )
+        if not account:
+            raise HTTPException(401, "This account is no longer active.")
+        try:
+            await asyncio.to_thread(ph.verify, account[0], body.password)
+        except (VerificationError, InvalidHashError):
+            raise HTTPException(400, "Your current password is incorrect.")
+
+        # Replace the credential with a fresh, unknown secret. The user row is
+        # intentionally retained so existing messages, DMs and media keep
+        # their original registered identity and attribution.
+        retired_hash = await asyncio.to_thread(ph.hash, secrets.token_urlsafe(48))
+        async with conn.transaction():
+            locked = await _one(
+                conn,
+                "select role from users where user_id = %s "
+                "and account_deleted_at is null for update",
+                (uid,),
+            )
+            if not locked:
+                raise HTTPException(401, "This account is no longer active.")
+
+            if locked[0] == "admin":
+                other_admin = await _one(
+                    conn,
+                    "select count(*) from users where role = 'admin' "
+                    "and account_deleted_at is null and user_id <> %s",
+                    (uid,),
+                )
+                if not other_admin or other_admin[0] < 1:
+                    raise HTTPException(
+                        409,
+                        "You are the last active administrator. Assign another active administrator before deleting this account.",
+                    )
+
+            # Every hosted room must have an eligible successor. Department
+            # admins cannot be hosts; the oldest active, unbanned non-admin
+            # member is selected, matching the room's existing host rules.
+            async with conn.cursor(row_factory=tuple_row) as cur:
+                await cur.execute(
+                    "select room_id, room_name from rooms where host_id = %s "
+                    "order by room_id",
+                    (uid,),
+                )
+                hosted_rooms = await cur.fetchall()
+
+            for room_id, room_name in hosted_rooms:
+                successor = await _one(
+                    conn,
+                    "select rm.user_id from room_members rm "
+                    "join users u on u.user_id = rm.user_id "
+                    "where rm.room_id = %s and rm.user_id <> %s "
+                    "and u.account_deleted_at is null and u.role <> 'admin' "
+                    "and not exists (select 1 from room_bans b "
+                    "where b.room_id = rm.room_id and b.user_id = rm.user_id) "
+                    "order by rm.joined_at, rm.user_id limit 1",
+                    (room_id, uid),
+                )
+                if not successor:
+                    raise HTTPException(
+                        409,
+                        f"Room '{room_name}' has no eligible active member to become host. Assign a host before deleting your account.",
+                    )
+                new_host_id = successor[0]
+                await conn.execute(
+                    "update room_members set room_role = 'member', "
+                    "can_manage_members = false "
+                    "where room_id = %s and user_id = %s",
+                    (room_id, uid),
+                )
+                await conn.execute(
+                    "update room_members set room_role = 'host', "
+                    "can_send_messages = true, can_read_history = true, "
+                    "can_manage_members = true "
+                    "where room_id = %s and user_id = %s",
+                    (room_id, new_host_id),
+                )
+                await conn.execute(
+                    "update rooms set host_id = %s where room_id = %s",
+                    (new_host_id, room_id),
+                )
+
+            # Remove active memberships and administrative assignments, not
+            # authored content or conversation participants.
+            await conn.execute("delete from room_members where user_id = %s", (uid,))
+            await conn.execute("delete from room_join_announcements where user_id = %s", (uid,))
+            await conn.execute("delete from admin_departments where user_id = %s", (uid,))
+            await conn.execute("delete from password_resets where user_id = %s", (uid,))
+            await conn.execute("delete from sessions where user_id = %s", (uid,))
+            await conn.execute(
+                "update users set account_deleted_at = now(), password_hash = %s, "
+                "email = null, bio = '', school_staff_ref = null, "
+                "school_department_id = null, school_department_name = null "
+                "where user_id = %s",
+                (retired_hash, uid),
+            )
+
+    response.delete_cookie(COOKIE, path="/")
 
 
 @router.post("/logout", status_code=204)
@@ -182,7 +300,8 @@ async def forgot(body: ForgotIn, tasks: BackgroundTasks):
     email = body.email.strip().lower()
     token = None
     async with pool.connection() as conn:
-        u = await _one(conn, "select user_id from users where lower(email) = %s", (email,))
+        u = await _one(conn, "select user_id from users where lower(email) = %s "
+                             "and account_deleted_at is null", (email,))
         if u:       # at most one link per minute per account
             recent = await _one(
                 conn, "select 1 from password_resets where user_id = %s "
@@ -209,9 +328,11 @@ async def reset(body: ResetIn):
     async with pool.connection() as conn:
         async with conn.transaction():
             row = await _one(
-                conn, "select reset_id, user_id from password_resets "
-                "where token_hash = %s and used_at is null and expires_at > now() "
-                "for update", (_h(body.token),))
+                conn, "select pr.reset_id, pr.user_id from password_resets pr "
+                "join users u on u.user_id = pr.user_id "
+                "where pr.token_hash = %s and pr.used_at is null "
+                "and pr.expires_at > now() and u.account_deleted_at is null "
+                "for update of pr, u", (_h(body.token),))
             if not row:
                 raise HTTPException(400, "This link is invalid or expired. Ask for a new one.")
             await conn.execute(      # burns this link and any other open ones
