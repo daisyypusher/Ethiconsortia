@@ -2,7 +2,7 @@
 import uuid
 from urllib.parse import quote
 
-import httpx
+from .storage_http import StorageHTTPError, storage_request
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
@@ -102,11 +102,12 @@ async def _storage_upload(path: str, data: bytes, content_type: str):
         "x-upsert": "false",
     }
     try:
-        async with httpx.AsyncClient(timeout=60, headers={"Accept-Encoding": "identity"}) as client:
-            response = await client.post(url, content=data, headers=headers)
+        response = await storage_request(
+            "POST", url, headers=headers, data=data, timeout=60
+        )
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Storage could not save this file.")
-    except httpx.HTTPError:
+    except StorageHTTPError:
         raise HTTPException(502, "Storage is temporarily unavailable.")
 
 
@@ -115,9 +116,8 @@ async def _storage_delete(path: str):
     url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
     headers = {"Authorization": f"Bearer {key}", "apikey": key}
     try:
-        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
-            await client.delete(url, headers=headers)
-    except httpx.HTTPError:
+        await storage_request("DELETE", url, headers=headers, timeout=20)
+    except StorageHTTPError:
         pass
 
 
@@ -133,12 +133,10 @@ async def _signed_url(path: str) -> str:
         "Content-Type": "application/json",
     }
     try:
-        async with httpx.AsyncClient(timeout=20, headers={"Accept-Encoding": "identity"}) as client:
-            response = await client.post(
-                url,
-                headers=headers,
-                json={"expiresIn": SIGNED_URL_SECONDS},
-            )
+        response = await storage_request(
+            "POST", url, headers=headers,
+            json_body={"expiresIn": SIGNED_URL_SECONDS}, timeout=20,
+        )
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Could not create a private file link.")
         result = response.json()
@@ -148,7 +146,7 @@ async def _signed_url(path: str) -> str:
         if signed.startswith("/"):
             return f"{base}/storage/v1{signed}"
         return signed
-    except httpx.HTTPError:
+    except StorageHTTPError:
         raise HTTPException(502, "Storage is temporarily unavailable.")
 
 
