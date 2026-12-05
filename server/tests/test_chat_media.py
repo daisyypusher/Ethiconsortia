@@ -27,6 +27,25 @@ class ChatMediaAuthorizationTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.conn = FakeConnection()
 
+    def test_reaction_rows_group_by_emoji_and_identify_current_user(self):
+        rows = [
+            {"emoji": "😢", "user_id": 2, "full_name": "Alex Rivera", "username": "alex"},
+            {"emoji": "😢", "user_id": 3, "full_name": "Sam Lee", "username": "sam"},
+            {"emoji": "❤️", "user_id": 2, "full_name": "Alex Rivera", "username": "alex"},
+        ]
+        result = chat_media._group_reaction_rows(rows, 2)
+        self.assertEqual([item["emoji"] for item in result], ["😢", "❤️"])
+        self.assertEqual(result[0]["count"], 2)
+        self.assertTrue(result[0]["mine"])
+        self.assertEqual(
+            result[0]["reactors"],
+            [
+                {"name": "Alex Rivera", "mine": True},
+                {"name": "Sam Lee", "mine": False},
+            ],
+        )
+        self.assertEqual(result[1]["reactors"], [{"name": "Alex Rivera", "mine": True}])
+
     async def test_room_reaction_requires_send_permission(self):
         with patch.object(
             chat_media, "_access",
