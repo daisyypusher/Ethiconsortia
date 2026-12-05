@@ -1091,27 +1091,65 @@ function build(m){
   filesBox.hidden=true;
   col.appendChild(filesBox);
 
-  var reactions=el("div","reaction-row");
   var reactionList=el("div","reaction-list");
-  reactions.appendChild(reactionList);
 
-  var picker=el("div","reaction-picker");
-  picker.hidden=true;
-  fillEmojiPicker(picker,function(emoji){
+  if(!(sub&&sub.admin_view)){
+    var reactionToolbar=el("div","reaction-toolbar");
+    var picker=el("div","reaction-picker");
+    picker.id="reaction-picker-"+m.message_id;
     picker.hidden=true;
-    toggleReaction(m,emoji,sub);
-  });
+    fillEmojiPicker(picker,function(emoji){
+      picker.hidden=true;
+      reactionTrigger.setAttribute("aria-expanded","false");
+      toggleReaction(m,emoji,sub);
+    });
 
-  var addReaction=el("button","reaction-add","+");
-  addReaction.type="button";
-  addReaction.title="Add reaction";
-  addReaction.setAttribute("aria-label","Add reaction");
-  addReaction.hidden=!!(sub&&sub.admin_view);
-  picker.hidden=true;
-  addReaction.onclick=function(){picker.hidden=!picker.hidden};
+    var reactionTrigger=el("button","reaction-trigger","☺");
+    reactionTrigger.type="button";
+    reactionTrigger.title="Add reaction";
+    reactionTrigger.setAttribute("aria-label","Choose a reaction");
+    reactionTrigger.setAttribute("aria-controls",picker.id);
+    reactionTrigger.setAttribute("aria-expanded","false");
+    reactionTrigger.onclick=function(){
+      picker.hidden=!picker.hidden;
+      reactionTrigger.setAttribute("aria-expanded",picker.hidden?"false":"true");
+    };
 
-  reactions.appendChild(addReaction);
-  reactions.appendChild(picker);
+    reactionToolbar.appendChild(reactionTrigger);
+    reactionToolbar.appendChild(picker);
+    col.appendChild(reactionToolbar);
+
+    // Touch users can press and hold a message to open the same picker.
+    var pressTimer=null,pressX=0,pressY=0;
+    function cancelReactionPress(){
+      if(pressTimer!==null){clearTimeout(pressTimer);pressTimer=null}
+    }
+    row.addEventListener("pointerdown",function(e){
+      if(e.pointerType!=="touch"||e.target.closest("button,a,video"))return;
+      pressX=e.clientX;pressY=e.clientY;
+      cancelReactionPress();
+      pressTimer=setTimeout(function(){
+        pressTimer=null;
+        picker.hidden=false;
+        reactionTrigger.setAttribute("aria-expanded","true");
+        row.dataset.reactionLongPress="true";
+      },480);
+    });
+    row.addEventListener("pointermove",function(e){
+      if(Math.abs(e.clientX-pressX)>10||Math.abs(e.clientY-pressY)>10)cancelReactionPress();
+    });
+    row.addEventListener("pointerup",cancelReactionPress);
+    row.addEventListener("pointercancel",cancelReactionPress);
+    row.addEventListener("contextmenu",function(e){
+      if(row.dataset.reactionLongPress==="true"){
+        e.preventDefault();
+        delete row.dataset.reactionLongPress;
+      }
+    });
+  }
+
+  var reactions=el("div","reaction-row");
+  reactions.appendChild(reactionList);
   col.appendChild(reactions);
 
   var meta=el("div","msg-meta");
