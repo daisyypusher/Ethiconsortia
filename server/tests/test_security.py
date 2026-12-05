@@ -55,7 +55,8 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await auth._consume_login_attempt(conn, 42))
         self.assertTrue(await auth._consume_login_attempt(conn, 42))
 
-    async def test_unknown_account_bucket_has_a_separate_limit(self):
+    async def test_unknown_account_bucket_uses_the_same_limit(self):
+        self.assertEqual(auth.UNKNOWN_LOGIN_ATTEMPT_LIMIT, auth.LOGIN_ATTEMPT_LIMIT)
         conn = FakeConnection()
         for _ in range(auth.UNKNOWN_LOGIN_ATTEMPT_LIMIT):
             self.assertFalse(await auth._consume_login_attempt(conn, None))
