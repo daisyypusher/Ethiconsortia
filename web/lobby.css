@@ -1455,3 +1455,17 @@ a:focus:not(:focus-visible) { outline: none; }
     transform: translateY(0);
   }
 }
+
+
+/* Keep the hidden state authoritative even when the picker has display:grid. */
+.emoji-picker[hidden],
+.reaction-picker[hidden] {
+  display: none !important;
+}
+
+@media (hover: none) {
+  .msg {
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+  }
+}

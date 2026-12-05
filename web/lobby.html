@@ -942,8 +942,17 @@ function insertEmoji(emoji){
 $("emoji-toggle").onclick=function(){
   var box=$("emoji-picker");
   box.hidden=!box.hidden;
+  $("emoji-toggle").setAttribute("aria-expanded",box.hidden?"false":"true");
   if(!box.hidden)fillEmojiPicker(box,insertEmoji);
 };
+
+// Dismiss on any tap outside the picker, including a tap on the message field.
+document.addEventListener("pointerdown",function(e){
+  var box=$("emoji-picker"),toggle=$("emoji-toggle");
+  if(box.hidden||box.contains(e.target)||toggle.contains(e.target))return;
+  box.hidden=true;
+  toggle.setAttribute("aria-expanded","false");
+},true);
 
 $("attach").onclick=function(){$("file-input").click()};
 
@@ -1208,16 +1217,19 @@ function build(m){
     reactionToolbar.appendChild(picker);
     col.appendChild(reactionToolbar);
 
-    // Touch users must hold the message for one full second to reveal quick reactions.
-    var pressTimer=null,pressX=0,pressY=0,longPressActivated=false;
+    // Native touch events avoid iOS pointer cancellation when its text-selection
+    // gesture starts; a real one-second hold opens the mobile quick reactions.
+    var pressTimer=null,pressX=0,pressY=0,pressTouchId=null,longPressActivated=false;
     function cancelReactionPress(){
       if(pressTimer!==null){clearTimeout(pressTimer);pressTimer=null}
+      pressTouchId=null;
     }
-    row.addEventListener("pointerdown",function(e){
-      if(e.pointerType!=="touch"||e.target.closest("button,a,video"))return;
+    row.addEventListener("touchstart",function(e){
+      if(e.touches.length!==1||e.target.closest("button,a,video,input,textarea,select"))return;
+      var touch=e.changedTouches[0];
       longPressActivated=false;
-      pressX=e.clientX;pressY=e.clientY;
-      cancelReactionPress();
+      pressX=touch.clientX;pressY=touch.clientY;pressTouchId=touch.identifier;
+      if(pressTimer!==null)clearTimeout(pressTimer);
       pressTimer=setTimeout(function(){
         pressTimer=null;
         longPressActivated=true;
@@ -1225,14 +1237,20 @@ function build(m){
           reactionToolbar,picker,reactionTrigger,reactionMore,true,false
         );
       },1000);
-    });
-    row.addEventListener("pointermove",function(e){
-      if(Math.abs(e.clientX-pressX)>10||Math.abs(e.clientY-pressY)>10)cancelReactionPress();
-    });
-    row.addEventListener("pointerup",cancelReactionPress);
-    row.addEventListener("pointercancel",cancelReactionPress);
+    },{passive:true});
+    row.addEventListener("touchmove",function(e){
+      if(pressTouchId===null)return;
+      var touch=Array.from(e.touches).find(function(item){
+        return item.identifier===pressTouchId;
+      });
+      if(!touch){cancelReactionPress();return}
+      if(Math.abs(touch.clientX-pressX)>12||Math.abs(touch.clientY-pressY)>12){
+        cancelReactionPress();
+      }
+    },{passive:true});
+    row.addEventListener("touchend",cancelReactionPress,{passive:true});
+    row.addEventListener("touchcancel",cancelReactionPress,{passive:true});
     row.addEventListener("contextmenu",function(e){
-      // Suppress the browser's native callout during an active touch hold.
       if(longPressActivated||pressTimer!==null)e.preventDefault();
     });
   }
