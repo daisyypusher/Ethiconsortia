@@ -182,34 +182,28 @@ async def delete_account(body: DeleteAccountIn, response: Response,
 
     uid = user["user_id"]
     async with pool.connection() as conn:
-        account = await _one(
-            conn,
-            "select password_hash from users where user_id = %s "
-            "and account_deleted_at is null",
-            (uid,),
-        )
-        if not account:
-            raise HTTPException(401, "This account is no longer active.")
-        try:
-            await asyncio.to_thread(ph.verify, account[0], body.password)
-        except (VerificationError, InvalidHashError):
-            raise HTTPException(400, "Your current password is incorrect.")
-
-        # Replace the credential with a fresh, unknown secret. The user row is
-        # intentionally retained so existing messages, DMs and media keep
-        # their original registered identity and attribution.
-        retired_hash = await asyncio.to_thread(ph.hash, secrets.token_urlsafe(48))
         async with conn.transaction():
+            # Lock the active account before verifying its current password,
+            # so a concurrent password change cannot race the deletion.
             locked = await _one(
                 conn,
-                "select role from users where user_id = %s "
+                "select password_hash, role from users where user_id = %s "
                 "and account_deleted_at is null for update",
                 (uid,),
             )
             if not locked:
                 raise HTTPException(401, "This account is no longer active.")
+            try:
+                await asyncio.to_thread(ph.verify, locked[0], body.password)
+            except (VerificationError, InvalidHashError):
+                raise HTTPException(400, "Your current password is incorrect.")
 
-            if locked[0] == "admin":
+            # Replace the credential with a fresh, unknown secret. The user row is
+            # intentionally retained so existing messages, DMs and media keep
+            # their original registered identity and attribution.
+            retired_hash = await asyncio.to_thread(ph.hash, secrets.token_urlsafe(48))
+
+            if locked[1] == "admin":
                 other_admin = await _one(
                     conn,
                     "select count(*) from users where role = 'admin' "
