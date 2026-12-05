@@ -1442,6 +1442,7 @@ a:focus:not(:focus-visible) { outline: none; }
     max-height: min(220px, 42dvh);
     border-radius: 14px;
   }
+  .msg:hover .reaction-toolbar:not(.is-open),
   .msg:focus-within .reaction-toolbar:not(.is-open) {
     opacity: 0;
     pointer-events: none;
