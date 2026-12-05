@@ -559,6 +559,26 @@ async def react_room(message_id: int, body: ReactionIn, user=Depends(current_use
 async def react_dm(message_id: int, body: ReactionIn, user=Depends(current_user)):
     return await _set_reaction(message_id, body, user, True)
 
+def _group_reaction_rows(rows, user_id: int):
+    grouped = {}
+    for row in rows:
+        emoji = row["emoji"]
+        reaction = grouped.setdefault(emoji, {
+            "emoji": emoji,
+            "count": 0,
+            "mine": False,
+            "reactors": [],
+        })
+        mine = row["user_id"] == user_id
+        reaction["count"] += 1
+        reaction["mine"] = reaction["mine"] or mine
+        reaction["reactors"].append({
+            "name": row["full_name"] or row["username"] or "Unknown member",
+            "mine": mine,
+        })
+    return list(grouped.values())
+
+
 async def _message_extras(message_id: int, user_id: int, is_dm: bool):
     async with pool.connection() as conn:
         if is_dm:
@@ -594,13 +614,13 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
         attachments = await cur.fetchall()
 
         cur = await conn.execute(
-            f"select emoji, count(*) as count, "
-            f"bool_or(user_id = %s) as mine "
-            f"from {reaction_table} where message_id = %s "
-            f"group by emoji order by emoji",
-            (user_id, message_id),
+            f"select r.emoji, r.user_id, u.full_name, u.username "
+            f"from {reaction_table} r join users u on u.user_id = r.user_id "
+            f"where r.message_id = %s "
+            f"order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id",
+            (message_id,),
         )
-        reactions = await cur.fetchall()
+        reactions = _group_reaction_rows(await cur.fetchall(), user_id)
 
     return {
         "attachments": [
@@ -613,14 +633,7 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
             }
             for a in attachments
         ],
-        "reactions": [
-            {
-                "emoji": r["emoji"],
-                "count": r["count"],
-                "mine": r["mine"],
-            }
-            for r in reactions
-        ],
+        "reactions": reactions,
     }
 
 
