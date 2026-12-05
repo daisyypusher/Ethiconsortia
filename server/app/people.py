@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from .auth import current_user
 from .chat import _member
 from .db import pool
+from .profile import signed_avatar_url
 
 router = APIRouter(prefix="/api/rooms", tags=["people"])
 class HostIn(BaseModel):
@@ -32,7 +33,7 @@ async def people(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         v = await _viewer(conn, room_id, user["user_id"])
         cur = await conn.execute(
-            "select u.user_id, u.full_name, u.username, u.role, u.school_department_name, "
+            "select u.user_id, u.full_name, u.username, u.role, u.school_department_name, u.bio, u.avatar_path, "
             "rm.room_role, rm.joined_at, rm.can_send_messages, rm.can_read_history, "
             "rm.can_manage_members, coalesce((select json_agg(json_build_object("
             "'role_id', rr.role_id, 'role_name', rr.role_name) order by lower(rr.role_name)) "
@@ -57,6 +58,7 @@ async def people(room_id: int, user=Depends(current_user)):
             (r["room_role"] != "host" and r["role"] != "admin") or v["admin"])
         item = {
             "user_id": r["user_id"], "name": r["full_name"] or r["username"],
+            "bio": r["bio"] or "", "avatar_url": await signed_avatar_url(r["avatar_path"]),
             "role": r["role"], "room_role": r["room_role"],
             "banned": r["banned"], "me": me,
             "can_kick": _can_kick(v, r["role"], r["room_role"], me),

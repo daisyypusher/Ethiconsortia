@@ -39,7 +39,13 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div id="adms"></div>
     <p class="empty" id="subs-note">Pick a room to see its sub-rooms.</p>
     <button class="words-btn" id="words" type="button" hidden>Filtered words</button>
-    <div class="userbar"><span id="who"></span><small id="role"></small></div>
+    <div class="userbar">
+      <div class="userbar-main">
+        <div class="profile-avatar" id="profile-avatar" aria-hidden="true"></div>
+        <div class="userbar-copy"><span id="who"></span><small id="role"></small><small id="profile-bio" hidden></small></div>
+      </div>
+      <button class="profile-edit" id="profile-open" type="button" aria-label="Edit your profile">Edit</button>
+    </div>
   </aside>
 
   <main class="main" id="main-content" tabindex="-1">
@@ -227,6 +233,33 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <button class="link" id="hclose2" type="button" hidden>Close</button>
 </dialog>
 
+<dialog id="profiledlg" class="settings-dialog" aria-labelledby="profile-title" aria-describedby="profile-description">
+  <div class="settings-head">
+    <div><h2 id="profile-title">Your profile</h2><p id="profile-description">Choose how people see you in Ethiconsortia.</p></div>
+    <button class="action-close" id="profile-close" type="button" aria-label="Close profile editor">×</button>
+  </div>
+  <div class="profile-editor">
+    <div class="profile-photo-row">
+      <div class="profile-avatar profile-preview" id="profile-preview" aria-hidden="true"></div>
+      <div class="profile-photo-actions">
+        <button class="action-secondary" id="profile-photo" type="button">Change photo</button>
+        <button class="link" id="profile-remove-photo" type="button" hidden>Remove photo</button>
+        <input id="profile-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <small>JPEG, PNG, or WebP · Up to 2 MB</small>
+      </div>
+    </div>
+    <label for="profile-name">Display name</label>
+    <input id="profile-name" maxlength="100" autocomplete="name">
+    <label for="profile-bio-input">About</label>
+    <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
+  </div>
+  <div class="status" id="profile-status" role="status" aria-live="polite"></div>
+  <div class="action-dialog-actions">
+    <button class="action-secondary" id="profile-cancel" type="button">Cancel</button>
+    <button class="btn" id="profile-save" type="button">Save profile</button>
+  </div>
+</dialog>
+
 <dialog id="rtdlg">
   <h2 id="rt-title">Room tools</h2>
   <p class="note" id="rt-note"></p>
@@ -251,7 +284,7 @@ var roomSettings=null;
 var GROUPS=[["host","Host"],["admin","Administrators"],["professor","Professors"],["student","Students"]];
 var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
-  emergency:"Emergency",wrong_sent:"Sent by mistake",other:"Other"};
+  emergency:"Emergency",other:"Other"};
 
 $("theme").onclick=function(){
   var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
@@ -268,6 +301,84 @@ async function api(path,opts){
   }
   return r.status===204?null:r.json();
 }
+
+function setProfileAvatar(node,url,name){
+  node.textContent=(Array.from((name||"?").trim())[0]||"?").toUpperCase();
+  if(url){
+    node.textContent="";
+    var img=document.createElement("img");img.src=url;img.alt="";
+    node.appendChild(img);
+  }
+}
+function applyProfile(profile){
+  if(!profile)return;
+  me.full_name=profile.full_name||profile.username;
+  me.bio=profile.bio||"";
+  me.avatar_url=profile.avatar_url||null;
+  $("who").textContent=me.full_name;
+  $("role").textContent=me.role.charAt(0).toUpperCase()+me.role.slice(1);
+  $("profile-bio").textContent=me.bio;
+  $("profile-bio").hidden=!me.bio;
+  setProfileAvatar($("profile-avatar"),me.avatar_url,me.full_name);
+  $("hello").textContent="Welcome, "+me.full_name.split(" ")[0];
+}
+async function openProfileEditor(){
+  try{
+    var profile=await api("/api/profile");
+    applyProfile(profile);
+    $("profile-name").value=profile.full_name||profile.username;
+    $("profile-bio-input").value=profile.bio||"";
+    $("profile-file").value="";
+    $("profile-status").textContent="";
+    $("profile-status").dataset.state="";
+    setProfileAvatar($("profile-preview"),profile.avatar_url,profile.full_name||profile.username);
+    $("profile-remove-photo").hidden=!profile.avatar_url;
+    $("profiledlg").showModal();
+    $("profile-name").focus();
+  }catch(err){uiAlert(err.message)}
+}
+$("profile-open").onclick=openProfileEditor;
+$("profile-close").onclick=function(){$("profiledlg").close()};
+$("profile-cancel").onclick=function(){$("profiledlg").close()};
+$("profile-photo").onclick=function(){$("profile-file").click()};
+$("profile-file").onchange=async function(){
+  var file=this.files&&this.files[0];if(!file)return;
+  var st=$("profile-status");st.dataset.state="";st.textContent="";
+  if(file.size>2*1024*1024){st.dataset.state="error";st.textContent="Profile photos must be 2 MB or smaller.";this.value="";return}
+  if(["image/jpeg","image/png","image/webp"].indexOf(file.type)<0){
+    st.dataset.state="error";st.textContent="Choose a JPEG, PNG, or WebP image.";this.value="";return;
+  }
+  try{setProfileAvatar($("profile-preview"),await readImage(file),$("profile-name").value)}
+  catch(err){st.dataset.state="error";st.textContent=err.message}
+};
+$("profile-remove-photo").onclick=async function(){
+  var st=$("profile-status");st.dataset.state="";st.textContent="Removing photo…";
+  try{
+    var profile=await api("/api/profile/avatar",{method:"DELETE"});
+    applyProfile(profile);setProfileAvatar($("profile-preview"),null,profile.full_name);
+    $("profile-file").value="";$("profile-remove-photo").hidden=true;
+    st.textContent="Profile photo removed.";
+  }catch(err){st.dataset.state="error";st.textContent=err.message}
+};
+$("profile-save").onclick=async function(){
+  var st=$("profile-status"),name=$("profile-name").value.trim(),bio=$("profile-bio-input").value.trim();
+  st.dataset.state="";st.textContent="";
+  if(!name){st.dataset.state="error";st.textContent="Display name can't be empty.";return}
+  var save=$("profile-save");save.disabled=true;save.textContent="Saving…";
+  try{
+    var profile=await api("/api/profile",{method:"PATCH",headers:JH,
+      body:JSON.stringify({full_name:name,bio:bio})});
+    applyProfile(profile);
+    var file=$("profile-file").files&&$("profile-file").files[0];
+    if(file){
+      var form=new FormData();form.append("file",file,file.name);
+      profile=await api("/api/profile/avatar",{method:"POST",body:form});
+      applyProfile(profile);
+    }
+    $("profiledlg").close();toast("Profile updated");
+  }catch(err){st.dataset.state="error";st.textContent=err.message}
+  finally{save.disabled=false;save.textContent="Save profile"}
+};
 
 // room names are user text: always textContent, never innerHTML
 function drawRail(){
@@ -1268,10 +1379,11 @@ function drawPeople(l){
         row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
       }
       var av=el("div","avatar sm",(Array.from(p.name.trim())[0]||"?").toUpperCase());
-      // Keep avatar surfaces neutral and consistent with the shared palette.
+      if(p.avatar_url)setProfileAvatar(av,p.avatar_url,p.name);
       row.appendChild(av);
       var info=el("div","person-info");
       info.appendChild(el("div","person-name",p.name+(p.me?" (you)":"")));
+      if(p.bio)info.appendChild(el("div","person-sub",p.bio));
       if(p.banned)info.appendChild(el("div","person-sub","Banned"));
       row.appendChild(info);
       var base="/api/rooms/"+current.room_id+"/members/"+p.user_id;
@@ -1371,6 +1483,21 @@ function roomTools(){
   $("rt-title").textContent=r.room_name+" tools";
   $("rt-note").textContent=roomSettings.department_id?"Department room":"Personal room";
   $("rt-status").textContent="";$("rt-status").dataset.state="";
+  if(roomSettings.invite_code){
+    var invitePanel=el("section","invite-code-panel");
+    invitePanel.appendChild(el("small","invite-code-label","Room invite code"));
+    invitePanel.appendChild(el("strong","invite-code-value",roomSettings.invite_code));
+    var copyCode=el("button","action-secondary","Copy code");copyCode.type="button";
+    copyCode.onclick=async function(){
+      try{
+        if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(roomSettings.invite_code);
+        else{var temp=el("textarea");temp.value=roomSettings.invite_code;document.body.appendChild(temp);temp.select();
+          var copied=document.execCommand("copy");temp.remove();if(!copied)throw new Error("Clipboard access is unavailable.")}
+        toast("Invite code copied");
+      }catch(err){uiAlert(err.message||"Could not copy the invite code.")}
+    };
+    invitePanel.appendChild(copyCode);box.appendChild(invitePanel);
+  }
   roomToolButton("Edit room details",async function(){
     var name=await uiPrompt("Room name",roomSettings.room_name);if(name===null)return;
     var description=await uiPrompt("Description",roomSettings.description||"");if(description===null)return;
@@ -1678,11 +1805,9 @@ $("out").onclick=async function(){
 (async function(){
   try{
     me=await api("/api/auth/me");
+    applyProfile(await api("/api/profile"));
     if(me.role==="professor")$("inbox").hidden=false;
     if(me.role==="admin"){$("departments").hidden=false;$("cdp").hidden=false;$("cdp-label").hidden=false}
-    $("who").textContent=me.full_name||me.username;
-    $("role").textContent=me.role.charAt(0).toUpperCase()+me.role.slice(1);
-    $("hello").textContent="Welcome, "+(me.full_name||me.username).split(" ")[0];
     rooms=await api("/api/rooms");
     drawRail();
     pollUnread();

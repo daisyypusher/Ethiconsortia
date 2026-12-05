@@ -9,7 +9,7 @@ from .db import pool
 router = APIRouter(prefix="/api", tags=["chat"])
 
 TAGS = {"none": "No tag", "announcement": "Announcement", "question": "Question",
-        "emergency": "Emergency", "wrong_sent": "Sent by mistake", "other": "Other"}
+        "emergency": "Emergency", "other": "Other"}
 
 
 class SendIn(BaseModel):
