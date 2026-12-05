@@ -61,6 +61,14 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Other test modules may import app.config before this module sets
+        # environment defaults, so configure the already-loaded settings too.
+        from app.config import settings
+        settings.api_proxy_secret = "test-proxy-secret"
+
     def test_api_schema_and_interactive_docs_are_disabled(self):
         from app.main import app
         self.assertIsNone(app.docs_url)
