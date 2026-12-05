@@ -43,7 +43,7 @@ async def enforce_message_rate(conn, conversation_type: str, conversation_id: in
         raise ValueError("Unsupported message conversation type.")
     table, parent_column = _MESSAGE_TABLES[conversation_type]
     lock_key = f"ethiconsortia-message-rate:{conversation_type}:{conversation_id}:{user_id}"
-    await conn.execute("select pg_advisory_xact_lock(hashtext(%s))", (lock_key,))
+    await conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (lock_key,))
     cur = await conn.execute(
         f"select count(*) as n from {table} "
         f"where {parent_column} = %s and sender_id = %s "
