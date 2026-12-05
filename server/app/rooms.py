@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from .auth import current_user
 from .db import pool
 from .room_admin import _check_logo
-from .rate_limits import clear_counter, consume_counter
+from .rate_limits import consume_counter
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no I, L, O, 0, 1
@@ -127,7 +127,7 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
     if len(code) != 8:
         raise HTTPException(400, "Enter a valid 8-character room invite code.")
     async with pool.connection() as conn:
-        bucket = await consume_counter(
+        await consume_counter(
             conn,
             f"room-join:{user['user_id']}",
             20,
@@ -192,5 +192,4 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
                             "values (%s, %s, %s, 'none', true)",
                             (target["sub_room_id"], user["user_id"],
                              f"{display_name} joined the room."))
-    await clear_counter(conn, bucket)
     return _shape(room, role)
