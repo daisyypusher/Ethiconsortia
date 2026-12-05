@@ -1046,7 +1046,7 @@ function build(m){
   addReaction.title="Add reaction";
   addReaction.setAttribute("aria-label","Add reaction");
   addReaction.hidden=!!(sub&&sub.admin_view);
-  picker.hidden=!!(sub&&sub.admin_view);
+  picker.hidden=true;
   addReaction.onclick=function(){picker.hidden=!picker.hidden};
 
   reactions.appendChild(addReaction);
