@@ -1400,6 +1400,7 @@ a:focus:not(:focus-visible) { outline: none; }
 }
 
 /* Touch reaction controls: recent account-synced emojis plus a separate full-picker action. */
+.reaction-actions { display: none; }
 .reaction-quick,
 .reaction-more { display: none; }
 .reaction-trigger,

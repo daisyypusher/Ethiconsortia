@@ -1354,13 +1354,14 @@ function build(m){
 
 // Dismiss an open message-actions menu when the user taps outside its toolbar.
 document.addEventListener("pointerdown",function(e){
-  if(e.target.closest(".reaction-toolbar"))return;
+  var targetToolbar=e.target.closest(".reaction-toolbar");
   document.querySelectorAll(".reaction-actions-menu:not([hidden])").forEach(function(menu){
+    var toolbar=menu.closest(".reaction-toolbar");
+    if(toolbar===targetToolbar)return;
     menu.hidden=true;
     var wrapper=menu.closest(".reaction-actions");
     var trigger=wrapper&&wrapper.querySelector(".reaction-actions-trigger");
     if(trigger)trigger.setAttribute("aria-expanded","false");
-    var toolbar=menu.closest(".reaction-toolbar");
     if(toolbar&&!toolbar.classList.contains("picker-open"))toolbar.classList.remove("is-open");
   });
 },true);
