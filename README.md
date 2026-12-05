@@ -52,7 +52,7 @@ Some rooms may have restricted sub-rooms. If you cannot see or participate in on
 4. To attach images or videos, use the attachment button, choose the files, review the attachments, and send your message.
 5. Use the emoji button to insert an emoji into your message.
 
-You can attach more than one file to a message. Upload availability and file limits are enforced by the app.
+You can attach up to five files to a message. Images are limited to 10 MB each, videos to 50 MB each, and combined attachments to 100 MB per message. Upload availability and limits are enforced by the app.
 
 ### Message actions
 
