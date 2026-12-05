@@ -41,11 +41,11 @@ def _request_sync(
     opener = build_opener(_NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:
-            return StorageResponse(response.status, response.read())
+            return StorageResponse(response.status, response.read(1024 * 1024 + 1))
     except HTTPError as response:
         # HTTP status failures are returned to the caller for endpoint-specific handling.
         try:
-            return StorageResponse(response.code, response.read())
+            return StorageResponse(response.code, response.read(1024 * 1024 + 1))
         finally:
             response.close()
     except (URLError, TimeoutError, OSError) as exc:
