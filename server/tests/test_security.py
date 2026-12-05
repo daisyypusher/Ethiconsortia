@@ -42,25 +42,18 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             auth.LoginIn(username="student", password="p" * 129)
 
-    def test_rate_limit_bucket_is_a_non_reversible_account_digest(self):
-        bucket = auth._login_bucket(42)
+    def test_rate_limit_bucket_is_a_non_reversible_username_digest(self):
+        bucket = auth._login_bucket("Student")
         self.assertEqual(len(bucket), 64)
-        self.assertNotEqual(bucket, "login:42")
-        self.assertEqual(bucket, auth._login_bucket(42))
-        self.assertNotEqual(bucket, auth._login_bucket(43))
+        self.assertNotEqual(bucket, "login:student")
+        self.assertEqual(bucket, auth._login_bucket(" student "))
+        self.assertNotEqual(bucket, auth._login_bucket("another-student"))
 
-    async def test_known_account_is_throttled_after_twenty_attempts(self):
+    async def test_login_attempts_are_throttled_without_account_lookup(self):
         conn = FakeConnection()
         for _ in range(auth.LOGIN_ATTEMPT_LIMIT):
-            self.assertFalse(await auth._consume_login_attempt(conn, 42))
-        self.assertTrue(await auth._consume_login_attempt(conn, 42))
-
-    async def test_unknown_account_bucket_uses_the_same_limit(self):
-        self.assertEqual(auth.UNKNOWN_LOGIN_ATTEMPT_LIMIT, auth.LOGIN_ATTEMPT_LIMIT)
-        conn = FakeConnection()
-        for _ in range(auth.UNKNOWN_LOGIN_ATTEMPT_LIMIT):
-            self.assertFalse(await auth._consume_login_attempt(conn, None))
-        self.assertTrue(await auth._consume_login_attempt(conn, None))
+            self.assertFalse(await auth._consume_login_attempt(conn, "student"))
+        self.assertTrue(await auth._consume_login_attempt(conn, "student"))
 
 
 class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
