@@ -1232,7 +1232,8 @@ function build(m){
     row.addEventListener("pointerup",cancelReactionPress);
     row.addEventListener("pointercancel",cancelReactionPress);
     row.addEventListener("contextmenu",function(e){
-      if(longPressActivated)e.preventDefault();
+      // Suppress the browser's native callout during an active touch hold.
+      if(longPressActivated||pressTimer!==null)e.preventDefault();
     });
   }
 
