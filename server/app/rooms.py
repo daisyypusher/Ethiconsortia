@@ -140,15 +140,46 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
             (room["department_id"], user["user_id"]))
         if room["department_id"] and await cur.fetchone():
             raise HTTPException(403, "You are banned from this department.")
-        await conn.execute(
-            "insert into room_members (room_id, user_id) values (%s, %s) "
-            "on conflict do nothing", (room["room_id"], user["user_id"]))
-        if user["role"] == "admin" and room["department_id"]:
-            await conn.execute(
-                "insert into admin_departments (user_id, department_id) values (%s, %s) "
-                "on conflict do nothing", (user["user_id"], room["department_id"]))
-        cur = await conn.execute(
-            "select room_role from room_members where room_id = %s and user_id = %s",
-            (room["room_id"], user["user_id"]))
-        role = (await cur.fetchone())["room_role"]
+        async with conn.transaction():
+            cur = await conn.execute(
+                "insert into room_members (room_id, user_id) values (%s, %s) "
+                "on conflict do nothing returning user_id",
+                (room["room_id"], user["user_id"]))
+            first_membership = await cur.fetchone() is not None
+
+            if user["role"] == "admin" and room["department_id"]:
+                await conn.execute(
+                    "insert into admin_departments (user_id, department_id) values (%s, %s) "
+                    "on conflict do nothing", (user["user_id"], room["department_id"]))
+
+            cur = await conn.execute(
+                "select room_role from room_members where room_id = %s and user_id = %s",
+                (room["room_id"], user["user_id"]))
+            role = (await cur.fetchone())["room_role"]
+
+            if first_membership:
+                cur = await conn.execute(
+                    "select sub_room_id from sub_rooms where room_id = %s "
+                    "and visibility = 'public' and not is_deleted "
+                    "order by case when name = 'General' and kind = 'text' then 0 "
+                    "when kind = 'text' then 1 else 2 end, position, sub_room_id limit 1",
+                    (room["room_id"],))
+                target = await cur.fetchone()
+                if target:
+                    cur = await conn.execute(
+                        "insert into room_join_announcements (room_id, user_id) "
+                        "values (%s, %s) on conflict do nothing returning user_id",
+                        (room["room_id"], user["user_id"]))
+                    first_ever_join = await cur.fetchone() is not None
+                    if first_ever_join:
+                        cur = await conn.execute(
+                            "select coalesce(nullif(full_name, ''), username) as display_name "
+                            "from users where user_id = %s", (user["user_id"],))
+                        display_name = (await cur.fetchone())["display_name"]
+                        await conn.execute(
+                            "insert into messages "
+                            "(sub_room_id, sender_id, content, tag, is_system) "
+                            "values (%s, %s, %s, 'none', true)",
+                            (target["sub_room_id"], user["user_id"],
+                             f"{display_name} joined the room."))
     return _shape(room, role)
