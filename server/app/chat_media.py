@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api", tags=["chat media"])
 IMAGE_LIMIT = 10 * 1024 * 1024
 VIDEO_LIMIT = 50 * 1024 * 1024
 MESSAGE_FILE_LIMIT = 5
+MESSAGE_TOTAL_LIMIT = 100 * 1024 * 1024
 SIGNED_URL_SECONDS = 60 * 60
 
 ALLOWED_TYPES = {
@@ -41,6 +42,11 @@ def _storage_config():
         settings.supabase_service_role_key,
         settings.chat_storage_bucket,
     )
+
+
+def _check_message_total_size(current_size: int, additional_size: int):
+    if current_size + additional_size > MESSAGE_TOTAL_LIMIT:
+        raise HTTPException(413, "Combined attachments must be 100 MB or smaller.")
 
 
 def _check_file(data: bytes, content_type: str):
@@ -159,9 +165,6 @@ async def _upload_for_message(
     if content_type not in ALLOWED_TYPES:
         raise HTTPException(415, "Only JPG, PNG, WEBP, GIF, MP4, and WebM files are allowed.")
 
-    data = await file.read(VIDEO_LIMIT + 1)
-    _check_file(data, content_type)
-
     safe_name = _safe_filename(file.filename or "upload")
     moderation_name = _moderation_filename(safe_name)
 
@@ -192,11 +195,17 @@ async def _upload_for_message(
             await screen(conn, user_id, [("file name", moderation_name)], thread_id=parent_id)
 
         cur = await conn.execute(
-            f"select count(*) as n from {attachment_table} where message_id = %s",
+            f"select count(*) as n, coalesce(sum(file_size), 0) as total_size "
+            f"from {attachment_table} where message_id = %s",
             (message_id,),
         )
-        if (await cur.fetchone())["n"] >= MESSAGE_FILE_LIMIT:
+        stats = await cur.fetchone()
+        if stats["n"] >= MESSAGE_FILE_LIMIT:
             raise HTTPException(400, "A message can have at most 5 attachments.")
+
+        data = await file.read(ALLOWED_TYPES[content_type] + 1)
+        _check_file(data, content_type)
+        _check_message_total_size(int(stats["total_size"] or 0), len(data))
 
         path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
 
@@ -280,6 +289,7 @@ async def _create_message_with_files(
 
     uploaded_paths = []
     attachment_data = []
+    total_size = 0
 
     # Upload every file before creating the message.
     try:
@@ -294,8 +304,10 @@ async def _create_message_with_files(
                     "Only JPG, PNG, WEBP, GIF, MP4, and WebM files are allowed.",
                 )
 
-            data = await file.read(VIDEO_LIMIT + 1)
+            data = await file.read(ALLOWED_TYPES[content_type] + 1)
             _check_file(data, content_type)
+            total_size += len(data)
+            _check_message_total_size(0, total_size)
 
             path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
 
