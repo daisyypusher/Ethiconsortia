@@ -877,6 +877,20 @@ async function toggleReaction(m,emoji,chat){
 
 // yours: right, blue, no name or avatar. Others: left, gray, avatar and name.
 function build(m){
+  if(m.is_system){
+    var systemRow=el("div","msg system-msg");
+    var systemCol=el("div","msg-col system-msg-col");
+    systemCol.appendChild(el("div","system-notice",m.content));
+    var systemFiles=el("div","attachment-list");systemFiles.hidden=true;
+    systemCol.appendChild(systemFiles);
+    var systemReactions=el("div","reaction-list");systemReactions.hidden=true;
+    systemCol.appendChild(systemReactions);
+    var systemMeta=el("div","msg-meta");
+    var systemTime=el("time","msg-time",fmt(m.created_at));
+    systemTime.dateTime=m.created_at;systemMeta.appendChild(systemTime);
+    systemCol.appendChild(systemMeta);systemRow.appendChild(systemCol);
+    return systemRow;
+  }
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
 
   if(!m.mine){
