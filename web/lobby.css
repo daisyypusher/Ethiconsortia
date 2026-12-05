@@ -134,6 +134,11 @@ input:disabled,select:disabled{opacity:.5}
 :root{--bubble:#e9e9eb}
 :root[data-theme="dark"]{--bubble:#2c2c2e}
 .msg{align-items:flex-end}
+.system-msg{justify-content:center;align-items:center}
+.system-msg .system-msg-col{align-items:center;max-width:100%}
+.system-notice{max-width:100%;padding:7px 13px;border-radius:999px;background:var(--chip);
+  color:var(--muted);font-size:13px;line-height:1.4;text-align:center;overflow-wrap:anywhere}
+.system-msg .msg-meta{justify-content:center}
 .msg.mine{justify-content:flex-end}
 .msg-col{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:70%;min-width:0}
 .msg.mine .msg-col{align-items:flex-end}
