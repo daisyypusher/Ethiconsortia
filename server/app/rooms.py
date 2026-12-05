@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from .auth import current_user
 from .db import pool
 from .room_admin import _check_logo
+from .rate_limits import clear_counter, consume_counter
 
 router = APIRouter(prefix="/api/rooms", tags=["rooms"])
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # no I, L, O, 0, 1
@@ -20,7 +21,7 @@ class RoomIn(BaseModel):
 
 
 class JoinIn(BaseModel):
-    code: str = Field(min_length=1, max_length=20)
+    code: str = Field(min_length=8, max_length=20)
 
 
 def _code() -> str:
@@ -123,7 +124,16 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
 @router.post("/join")
 async def join_room(body: JoinIn, user=Depends(current_user)):
     code = "".join(ch for ch in body.code.upper() if ch.isalnum())
+    if len(code) != 8:
+        raise HTTPException(400, "Enter a valid 8-character room invite code.")
     async with pool.connection() as conn:
+        bucket = await consume_counter(
+            conn,
+            f"room-join:{user['user_id']}",
+            20,
+            600,
+            "Too many room invite attempts. Please try again in 10 minutes.",
+        )
         cur = await conn.execute(
             "select room_id, room_name, description, invite_code, department_id, "
             "department_name, logo, is_archived from rooms where invite_code = %s", (code,))
@@ -182,4 +192,5 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
                             "values (%s, %s, %s, 'none', true)",
                             (target["sub_room_id"], user["user_id"],
                              f"{display_name} joined the room."))
+    await clear_counter(conn, bucket)
     return _shape(room, role)
