@@ -1099,8 +1099,7 @@ function build(m){
     picker.id="reaction-picker-"+m.message_id;
     picker.hidden=true;
     fillEmojiPicker(picker,function(emoji){
-      picker.hidden=true;
-      reactionTrigger.setAttribute("aria-expanded","false");
+      setReactionPicker(false);
       toggleReaction(m,emoji,sub);
     });
 
@@ -1110,10 +1109,12 @@ function build(m){
     reactionTrigger.setAttribute("aria-label","Choose a reaction");
     reactionTrigger.setAttribute("aria-controls",picker.id);
     reactionTrigger.setAttribute("aria-expanded","false");
-    reactionTrigger.onclick=function(){
-      picker.hidden=!picker.hidden;
-      reactionTrigger.setAttribute("aria-expanded",picker.hidden?"false":"true");
-    };
+    function setReactionPicker(open){
+      picker.hidden=!open;
+      reactionToolbar.classList.toggle("is-open",open);
+      reactionTrigger.setAttribute("aria-expanded",open?"true":"false");
+    }
+    reactionTrigger.onclick=function(){setReactionPicker(picker.hidden)};
 
     reactionToolbar.appendChild(reactionTrigger);
     reactionToolbar.appendChild(picker);
@@ -1130,9 +1131,7 @@ function build(m){
       cancelReactionPress();
       pressTimer=setTimeout(function(){
         pressTimer=null;
-        picker.hidden=false;
-        reactionTrigger.setAttribute("aria-expanded","true");
-        row.dataset.reactionLongPress="true";
+        setReactionPicker(true);
       },480);
     });
     row.addEventListener("pointermove",function(e){
@@ -1141,10 +1140,7 @@ function build(m){
     row.addEventListener("pointerup",cancelReactionPress);
     row.addEventListener("pointercancel",cancelReactionPress);
     row.addEventListener("contextmenu",function(e){
-      if(row.dataset.reactionLongPress==="true"){
-        e.preventDefault();
-        delete row.dataset.reactionLongPress;
-      }
+      if(!picker.hidden)e.preventDefault();
     });
   }
 
