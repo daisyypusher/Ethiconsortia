@@ -301,6 +301,7 @@ var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUplo
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
+var reactionQueues={},reactionFailures={};
 var lastDm=null,alertN=null;
 var adms=[];
 var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null;
@@ -1073,10 +1074,10 @@ $("file-input").onchange=function(){
   this.value="";
 };
 
-function showReactionPeople(m,reaction,chat,node,chip){
+function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
   var popover=node.querySelector(".reaction-people-popover");
   if(!popover)return;
-  var alreadyOpen=!popover.hidden&&popover.dataset.emoji===reaction.emoji;
+  var alreadyOpen=!forceOpen&&!popover.hidden&&popover.dataset.emoji===reaction.emoji;
   document.querySelectorAll(".reaction-people-popover:not([hidden])").forEach(function(other){
     if(other===popover)return;
     other.hidden=true;
@@ -1105,8 +1106,6 @@ function showReactionPeople(m,reaction,chat,node,chip){
       remove.type="button";
       remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
       remove.onclick=function(){
-        popover.hidden=true;
-        chip.setAttribute("aria-expanded","false");
         toggleReaction(m,reaction.emoji,chat);
       };
       item.appendChild(remove);
@@ -1118,10 +1117,45 @@ function showReactionPeople(m,reaction,chat,node,chip){
   chip.setAttribute("aria-expanded","true");
 }
 
+function renderReactionState(m,node,chat){
+  var reactionList=node.querySelector(".reaction-list");
+  var popover=node.querySelector(".reaction-people-popover");
+  if(!reactionList)return;
+  var openEmoji=popover&&!popover.hidden?popover.dataset.emoji:null;
+  reactionList.textContent="";
+  var reactions=Array.isArray(node._reactionState)?node._reactionState:[];
+  reactions.forEach(function(r){
+    var cls="reaction-chip"+(r.mine?" mine-reaction":"");
+    var b=chat.admin_view?el("span",cls,r.emoji+" "+r.count):el("button",cls,r.emoji+" "+r.count);
+    if(!chat.admin_view){
+      b.type="button";
+      b.dataset.emoji=r.emoji;
+      b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total. Show who reacted.");
+      b.setAttribute("aria-pressed",r.mine?"true":"false");
+      b.setAttribute("aria-expanded","false");
+      b.onclick=function(){showReactionPeople(m,r,chat,node,b)};
+    }
+    reactionList.appendChild(b);
+  });
+  if(openEmoji&&popover){
+    var current=reactions.find(function(r){return r.emoji===openEmoji});
+    var chip=Array.from(reactionList.querySelectorAll(".reaction-chip")).find(function(b){
+      return b.dataset.emoji===openEmoji;
+    });
+    if(current&&chip)showReactionPeople(m,current,chat,node,chip,true);
+    else popover.hidden=true;
+  }
+}
+
 async function loadMessageExtras(m,node,chat){
   try{
+    var reactionVersion=node._reactionVersion||0;
     var extras=await api(extrasUrl(m,chat));
     if(sub!==chat||seen[m.message_id]!==node)return;
+    if((node._reactionVersion||0)===reactionVersion){
+      node._reactionState=extras.reactions||[];
+      renderReactionState(m,node,chat);
+    }
 
     var filesBox=node.querySelector(".attachment-list");
     filesBox.textContent="";
@@ -1164,44 +1198,67 @@ async function loadMessageExtras(m,node,chat){
 
     filesBox.hidden=!extras.attachments.length;
 
-    var reactionList=node.querySelector(".reaction-list");
-    var peoplePopover=node.querySelector(".reaction-people-popover");
-    if(peoplePopover)peoplePopover.hidden=true;
-    reactionList.textContent="";
 
-    extras.reactions.forEach(function(r){
-      var cls="reaction-chip"+(r.mine?" mine-reaction":"");
-      var b=chat.admin_view?el("span",cls,r.emoji+" "+r.count):el("button",cls,r.emoji+" "+r.count);
-      if(!chat.admin_view){
-        b.type="button";
-        b.dataset.emoji=r.emoji;
-        b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total. Show who reacted.");
-        b.setAttribute("aria-pressed",r.mine?"true":"false");
-        b.setAttribute("aria-expanded","false");
-        b.onclick=function(){showReactionPeople(m,r,chat,node,b)};
-      }
-      reactionList.appendChild(b);
-    });
 
   }catch(err){
     // The next message update or poll can retry loading extras.
   }
 }
 
-async function toggleReaction(m,emoji,chat){
-  try{
-    var result=await api(reactionUrl(m,chat),{
+function toggleReaction(m,emoji,chat){
+  var node=seen[m.message_id];
+  var canOptimise=node&&sub===chat;
+  var id=String(m.message_id);
+  if(canOptimise){
+    var reactions=Array.isArray(node._reactionState)?node._reactionState:[];
+    var current=reactions.find(function(r){return r.emoji===emoji});
+    var ownName=me&&(me.full_name||me.username)||"You";
+    if(current&&current.mine){
+      current.reactors=(current.reactors||[]).filter(function(person){return !person.mine});
+      current.count=Math.max(0,(current.count||0)-1);
+      current.mine=false;
+      if(!current.count)node._reactionState=reactions.filter(function(r){return r!==current});
+    }else if(current){
+      current.reactors=current.reactors||[];
+      current.reactors.push({name:ownName,mine:true});
+      current.count=(current.count||0)+1;
+      current.mine=true;
+    }else{
+      reactions.push({emoji:emoji,count:1,mine:true,reactors:[{name:ownName,mine:true}]});
+      node._reactionState=reactions;
+    }
+    node._reactionVersion=(node._reactionVersion||0)+1;
+    renderReactionState(m,node,chat);
+  }
+
+  var previous=reactionQueues[id]||Promise.resolve();
+  var task=previous.catch(function(){}).then(function(){
+    return api(reactionUrl(m,chat),{
       method:"POST",
       headers:JH,
       body:JSON.stringify({emoji:emoji})
     });
-
+  });
+  reactionQueues[id]=task;
+  task.then(function(result){
     if(result&&result.added)rememberRecentReactionEmoji(emoji);
-    var node=seen[m.message_id];
-    if(node&&sub===chat)await loadMessageExtras(m,node,chat);
-  }catch(err){
+  },function(err){
+    reactionFailures[id]=true;
     toast("Couldn't update reaction: "+err.message);
-  }
+  }).then(async function(){
+    if(reactionQueues[id]!==task)return;
+    delete reactionQueues[id];
+    if(!reactionFailures[id]||!canOptimise)return;
+    delete reactionFailures[id];
+    try{
+      var extras=await api(extrasUrl(m,chat));
+      if(sub===chat&&seen[m.message_id]===node){
+        node._reactionState=extras.reactions||[];
+        node._reactionVersion=(node._reactionVersion||0)+1;
+        renderReactionState(m,node,chat);
+      }
+    }catch(err){}
+  });
 }
 
 // yours: right, blue, no name or avatar. Others: left, gray, avatar and name.
@@ -1221,6 +1278,8 @@ function build(m){
     return systemRow;
   }
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
+  row._reactionState=[];
+  row._reactionVersion=0;
 
   if(!m.mine){
     var av=el("div","avatar",(Array.from(m.name.trim())[0]||"?").toUpperCase());
