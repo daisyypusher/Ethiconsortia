@@ -1,0 +1,112 @@
+import os
+import unittest
+
+os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
+
+from pydantic import ValidationError
+
+from app import auth
+from app.main import SecurityMiddleware
+
+
+class FakeCursor:
+    def __init__(self, connection):
+        self.connection = connection
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def execute(self, query, params=()):
+        self.connection.attempts += 1
+
+    async def fetchone(self):
+        return (self.connection.attempts,)
+
+
+class FakeConnection:
+    def __init__(self):
+        self.attempts = 0
+
+    def cursor(self, row_factory=None):
+        return FakeCursor(self)
+
+
+class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
+    def test_login_payload_has_strict_length_bounds(self):
+        with self.assertRaises(ValidationError):
+            auth.LoginIn(username="u" * 51, password="valid-password")
+        with self.assertRaises(ValidationError):
+            auth.LoginIn(username="student", password="p" * 129)
+
+    def test_rate_limit_bucket_is_a_non_reversible_account_digest(self):
+        bucket = auth._login_bucket(42)
+        self.assertEqual(len(bucket), 64)
+        self.assertNotIn("42", bucket)
+        self.assertEqual(bucket, auth._login_bucket(42))
+        self.assertNotEqual(bucket, auth._login_bucket(43))
+
+    async def test_known_account_is_throttled_after_twenty_attempts(self):
+        conn = FakeConnection()
+        for _ in range(auth.LOGIN_ATTEMPT_LIMIT):
+            self.assertFalse(await auth._consume_login_attempt(conn, 42))
+        self.assertTrue(await auth._consume_login_attempt(conn, 42))
+
+    async def test_unknown_account_bucket_has_a_separate_limit(self):
+        conn = FakeConnection()
+        for _ in range(auth.UNKNOWN_LOGIN_ATTEMPT_LIMIT):
+            self.assertFalse(await auth._consume_login_attempt(conn, None))
+        self.assertTrue(await auth._consume_login_attempt(conn, None))
+
+
+class SecurityMiddlewareTests(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, path, body=b"", content_length=None):
+        sent = []
+        headers = []
+        if content_length is not None:
+            headers.append((b"content-length", str(content_length).encode()))
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "https",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": b"",
+            "headers": headers,
+            "server": ("test", 443),
+            "client": ("127.0.0.1", 12345),
+        }
+
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        async def app(scope, receive, send):
+            await receive()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        await SecurityMiddleware(app)(scope, receive, send)
+        return sent
+
+    async def test_api_responses_receive_security_and_no_store_headers(self):
+        sent = await self._run("/api/profile")
+        headers = dict(sent[0]["headers"])
+        self.assertEqual(headers[b"x-content-type-options"], b"nosniff")
+        self.assertEqual(headers[b"x-frame-options"], b"DENY")
+        self.assertEqual(headers[b"cache-control"], b"no-store")
+        self.assertEqual(headers[b"referrer-policy"], b"strict-origin-when-cross-origin")
+
+    async def test_oversized_api_body_is_rejected(self):
+        sent = await self._run("/api/test", body=b"x" * (1024 * 1024 + 1))
+        self.assertEqual(sent[0]["status"], 413)
+
+
+if __name__ == "__main__":
+    unittest.main()
