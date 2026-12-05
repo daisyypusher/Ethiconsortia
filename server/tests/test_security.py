@@ -13,6 +13,7 @@ from app.main import SecurityMiddleware
 class FakeCursor:
     def __init__(self, connection):
         self.connection = connection
+        self.bucket = None
 
     async def __aenter__(self):
         return self
@@ -21,15 +22,17 @@ class FakeCursor:
         return False
 
     async def execute(self, query, params=()):
-        self.connection.attempts += 1
+        if "returning attempts" in query:
+            self.bucket = params[0]
+            self.connection.attempts[self.bucket] = self.connection.attempts.get(self.bucket, 0) + 1
 
     async def fetchone(self):
-        return (self.connection.attempts,)
+        return (self.connection.attempts[self.bucket],)
 
 
 class FakeConnection:
     def __init__(self):
-        self.attempts = 0
+        self.attempts = {}
 
     def cursor(self, row_factory=None):
         return FakeCursor(self)
