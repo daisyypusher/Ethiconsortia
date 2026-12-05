@@ -44,7 +44,7 @@ def _tag_text(tag: str, label: str | None) -> str:
 
 
 _SELECT = (
-    "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, "
+    "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, m.is_system, "
     "m.edited_at, m.created_at, u.full_name, u.username, u.role "
     "from messages m join users u on u.user_id = m.sender_id ")
 
@@ -54,7 +54,8 @@ def _msg(r: dict, me: int) -> dict:
         "message_id": r["message_id"], "sender_id": r["sender_id"],
         "name": r["full_name"] or r["username"], "role": r["role"],
         "content": r["content"], "tag": r["tag"], "tag_label": r["tag_label"],
-        "is_edited": r["is_edited"], "created_at": r["created_at"],
+        "is_edited": r["is_edited"], "is_system": bool(r.get("is_system", False)),
+        "created_at": r["created_at"],
         "mine": r["sender_id"] == me,
     }
 
@@ -222,11 +223,13 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
 async def _own_message(conn, message_id: int, user_id: int):
     """Locks the row. Only the sender may change it, and only while allowed to post."""
     cur = await conn.execute(
-        "select sub_room_id, sender_id, content, tag, tag_label from messages "
+        "select sub_room_id, sender_id, content, tag, tag_label, is_system from messages "
         "where message_id = %s for update", (message_id,))
     m = await cur.fetchone()
     if not m:
         raise HTTPException(404, "No such message.")
+    if m["is_system"]:
+        raise HTTPException(403, "System announcements can't be changed.")
     if m["sender_id"] != user_id:
         raise HTTPException(403, "You can only change your own messages.")
     a = await _access(conn, m["sub_room_id"], user_id)
@@ -238,11 +241,13 @@ async def _own_message(conn, message_id: int, user_id: int):
 async def _assert_message_edit_access(conn, message_id: int, user_id: int):
     """Authorize an edit before moderation can create warnings or alerts."""
     cur = await conn.execute(
-        "select sub_room_id, sender_id from messages where message_id = %s",
+        "select sub_room_id, sender_id, is_system from messages where message_id = %s",
         (message_id,))
     message = await cur.fetchone()
     if not message:
         raise HTTPException(404, "No such message.")
+    if message["is_system"]:
+        raise HTTPException(403, "System announcements can't be changed.")
     if message["sender_id"] != user_id:
         raise HTTPException(403, "You can only change your own messages.")
     access = await _access(conn, message["sub_room_id"], user_id)
