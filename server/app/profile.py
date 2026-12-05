@@ -4,7 +4,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .auth import current_user
 from .config import settings
@@ -20,6 +20,35 @@ _URL_CACHE: dict[str, tuple[float, str]] = {}
 class ProfileIn(BaseModel):
     model_config = {"extra": "forbid"}
     bio: str | None = Field(default=None, max_length=160)
+
+
+class RecentReactionIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    emoji: str = Field(min_length=1, max_length=16)
+
+    @field_validator("emoji")
+    @classmethod
+    def emoji_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Emoji can't be empty.")
+        return value
+
+
+def _clean_recent_emojis(values) -> list[str]:
+    result = []
+    for value in values or []:
+        if (isinstance(value, str) and value.strip() and len(value) <= 16
+                and value not in result):
+            result.append(value)
+        if len(result) == 3:
+            break
+    return result
+
+
+def _prepend_recent_emoji(emoji: str, recent) -> list[str]:
+    return [emoji] + [
+        value for value in _clean_recent_emojis(recent) if value != emoji
+    ][:2]
 
 
 def _storage_config():
@@ -94,6 +123,41 @@ async def _delete_storage_object(path: str | None):
 @router.get("/profile")
 async def get_profile(user=Depends(current_user)):
     return await _profile(user["user_id"])
+
+
+@router.get("/profile/recent-reactions")
+async def get_recent_reactions(user=Depends(current_user)):
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "select recent_emojis from user_reaction_preferences where user_id = %s",
+            (user["user_id"],))
+        row = await cur.fetchone()
+    return {"recent_emojis": _clean_recent_emojis(row["recent_emojis"] if row else [])}
+
+
+@router.post("/profile/recent-reactions")
+async def save_recent_reaction(body: RecentReactionIn, user=Depends(current_user)):
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            # Lock the owning user row so first-time preference creation is race-safe.
+            cur = await conn.execute(
+                "select user_id from users where user_id = %s "
+                "and account_deleted_at is null for update",
+                (user["user_id"],))
+            if not await cur.fetchone():
+                raise HTTPException(404, "Profile not found.")
+            cur = await conn.execute(
+                "select recent_emojis from user_reaction_preferences where user_id = %s",
+                (user["user_id"],))
+            row = await cur.fetchone()
+            recent = _prepend_recent_emoji(
+                body.emoji, row["recent_emojis"] if row else [])
+            await conn.execute(
+                "insert into user_reaction_preferences (user_id, recent_emojis) "
+                "values (%s, %s) on conflict (user_id) do update set "
+                "recent_emojis = excluded.recent_emojis, updated_at = now()",
+                (user["user_id"], recent))
+    return {"recent_emojis": recent}
 
 
 @router.patch("/profile")

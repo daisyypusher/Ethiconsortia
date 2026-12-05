@@ -1398,3 +1398,58 @@ a:focus:not(:focus-visible) { outline: none; }
   .account-danger-zone { align-items: flex-start; flex-direction: column; }
   .account-delete-button { align-self: flex-start; }
 }
+
+/* Touch reaction controls: recent account-synced emojis plus a separate full-picker action. */
+.reaction-quick,
+.reaction-more { display: none; }
+.reaction-trigger,
+.reaction-more,
+.reaction-quick-button { box-shadow: none; }
+
+@media (hover: none) {
+  .reaction-toolbar { top: -22px; gap: 4px; }
+  .reaction-trigger { display: none; }
+  .reaction-quick {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .reaction-quick-button,
+  .reaction-more {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 9999px;
+    background: var(--card);
+    color: var(--ink);
+    font: 400 21px/1 var(--text);
+    cursor: pointer;
+  }
+  .reaction-more {
+    color: var(--primary);
+    font-size: 24px;
+  }
+  .reaction-quick-button:active,
+  .reaction-more:active { transform: scale(.95); }
+  .reaction-toolbar.picker-open .reaction-quick { display: none; }
+  .reaction-picker {
+    right: 0;
+    width: min(264px, calc(100vw - 32px));
+    max-height: min(220px, 42dvh);
+    border-radius: 14px;
+  }
+  .msg:focus-within .reaction-toolbar:not(.is-open) {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(3px);
+  }
+  .reaction-toolbar.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+}

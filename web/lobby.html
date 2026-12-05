@@ -300,6 +300,7 @@ var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUplo
     draftFilesMissingCount=0,allowMissingFiles=false;
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
+var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var lastDm=null,alertN=null;
 var adms=[];
 var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null;
@@ -778,7 +779,7 @@ function setConnectionStatus(message){
 
 async function openChat(c){
   if(sub)saveDraft(sub);
-  stopPoll();selectedFiles=[];sub=c;lastId=0;since=null;seen={};busy=false;
+  stopPoll();selectedFiles=[];sub=c;lastId=0;since=null;seen={};messageData={};busy=false;
   restoreDraft(c);
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
@@ -821,6 +822,7 @@ async function poll(first){
 
 function upsert(m){
   if(m.message_id>lastId)lastId=m.message_id;
+  messageData[m.message_id]=m;
   var node=build(m),old=seen[m.message_id];
   if(old)old.replaceWith(node);else $("feed").appendChild(node);
   seen[m.message_id]=node;
@@ -858,6 +860,72 @@ function fillEmojiPicker(box,onPick){
     b.onclick=function(){onPick(emoji)};
     box.appendChild(b);
   });
+}
+
+function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
+  picker.hidden=!pickerOpen;
+  toolbar.classList.toggle("is-open",open);
+  toolbar.classList.toggle("picker-open",pickerOpen);
+  [trigger,more].forEach(function(button){
+    button.setAttribute("aria-expanded",pickerOpen?"true":"false");
+  });
+}
+
+function renderQuickReactionButtons(box,m,chat,toolbar,picker,trigger,more){
+  box.textContent="";
+  recentReactionEmojis.slice(0,3).forEach(function(emoji){
+    var button=el("button","reaction-quick-button",emoji);
+    button.type="button";
+    button.setAttribute("aria-label","React with "+emoji);
+    button.onclick=function(){
+      setReactionControls(toolbar,picker,trigger,more,false,false);
+      toggleReaction(m,emoji,chat);
+    };
+    box.appendChild(button);
+  });
+}
+
+function refreshQuickReactionRows(){
+  Object.keys(seen).forEach(function(id){
+    var node=seen[id],message=messageData[id];
+    var quick=node&&node.querySelector(".reaction-quick");
+    if(!quick||!message)return;
+    var toolbar=node.querySelector(".reaction-toolbar");
+    renderQuickReactionButtons(
+      quick,message,sub,toolbar,
+      toolbar.querySelector(".reaction-picker"),
+      toolbar.querySelector(".reaction-trigger"),
+      toolbar.querySelector(".reaction-more")
+    );
+  });
+}
+
+async function loadRecentReactionEmojis(){
+  try{
+    var result=await api("/api/profile/recent-reactions");
+    recentReactionEmojis=Array.isArray(result.recent_emojis)
+      ?result.recent_emojis.slice(0,3):[];
+  }catch(err){
+    recentReactionEmojis=[];
+  }
+}
+
+function rememberRecentReactionEmoji(emoji){
+  recentReactionEmojis=[emoji].concat(
+    recentReactionEmojis.filter(function(item){return item!==emoji})
+  ).slice(0,3);
+  refreshQuickReactionRows();
+  recentReactionSave=recentReactionSave.then(async function(){
+    var result=await api("/api/profile/recent-reactions",{
+      method:"POST",
+      headers:JH,
+      body:JSON.stringify({emoji:emoji})
+    });
+    recentReactionEmojis=Array.isArray(result.recent_emojis)
+      ?result.recent_emojis.slice(0,3):recentReactionEmojis;
+    refreshQuickReactionRows();
+  }).catch(function(){});
+  return recentReactionSave;
 }
 
 function insertEmoji(emoji){
@@ -1037,12 +1105,13 @@ async function loadMessageExtras(m,node,chat){
 
 async function toggleReaction(m,emoji,chat){
   try{
-    await api(reactionUrl(m,chat),{
+    var result=await api(reactionUrl(m,chat),{
       method:"POST",
       headers:JH,
       body:JSON.stringify({emoji:emoji})
     });
 
+    if(result&&result.added)rememberRecentReactionEmoji(emoji);
     var node=seen[m.message_id];
     if(node&&sub===chat)await loadMessageExtras(m,node,chat);
   }catch(err){
@@ -1095,13 +1164,10 @@ function build(m){
 
   if(!(sub&&sub.admin_view)){
     var reactionToolbar=el("div","reaction-toolbar");
+    var quickReactions=el("div","reaction-quick");
     var picker=el("div","reaction-picker");
     picker.id="reaction-picker-"+m.message_id;
     picker.hidden=true;
-    fillEmojiPicker(picker,function(emoji){
-      setReactionPicker(false);
-      toggleReaction(m,emoji,sub);
-    });
 
     var reactionTrigger=el("button","reaction-trigger","☺");
     reactionTrigger.type="button";
@@ -1109,30 +1175,56 @@ function build(m){
     reactionTrigger.setAttribute("aria-label","Choose a reaction");
     reactionTrigger.setAttribute("aria-controls",picker.id);
     reactionTrigger.setAttribute("aria-expanded","false");
-    function setReactionPicker(open){
-      picker.hidden=!open;
-      reactionToolbar.classList.toggle("is-open",open);
-      reactionTrigger.setAttribute("aria-expanded",open?"true":"false");
-    }
-    reactionTrigger.onclick=function(){setReactionPicker(picker.hidden)};
 
+    var reactionMore=el("button","reaction-more","＋");
+    reactionMore.type="button";
+    reactionMore.title="More reactions";
+    reactionMore.setAttribute("aria-label","Choose another reaction");
+    reactionMore.setAttribute("aria-controls",picker.id);
+    reactionMore.setAttribute("aria-expanded","false");
+
+    fillEmojiPicker(picker,function(emoji){
+      setReactionControls(reactionToolbar,picker,reactionTrigger,reactionMore,false,false);
+      toggleReaction(m,emoji,sub);
+    });
+    renderQuickReactionButtons(
+      quickReactions,m,sub,reactionToolbar,picker,reactionTrigger,reactionMore
+    );
+
+    reactionTrigger.onclick=function(){
+      setReactionControls(
+        reactionToolbar,picker,reactionTrigger,reactionMore,true,picker.hidden
+      );
+    };
+    reactionMore.onclick=function(){
+      setReactionControls(
+        reactionToolbar,picker,reactionTrigger,reactionMore,true,picker.hidden
+      );
+    };
+
+    reactionToolbar.appendChild(quickReactions);
     reactionToolbar.appendChild(reactionTrigger);
+    reactionToolbar.appendChild(reactionMore);
     reactionToolbar.appendChild(picker);
     col.appendChild(reactionToolbar);
 
-    // Touch users can press and hold a message to open the same picker.
-    var pressTimer=null,pressX=0,pressY=0;
+    // Touch users must hold the message for one full second to reveal quick reactions.
+    var pressTimer=null,pressX=0,pressY=0,longPressActivated=false;
     function cancelReactionPress(){
       if(pressTimer!==null){clearTimeout(pressTimer);pressTimer=null}
     }
     row.addEventListener("pointerdown",function(e){
       if(e.pointerType!=="touch"||e.target.closest("button,a,video"))return;
+      longPressActivated=false;
       pressX=e.clientX;pressY=e.clientY;
       cancelReactionPress();
       pressTimer=setTimeout(function(){
         pressTimer=null;
-        setReactionPicker(true);
-      },480);
+        longPressActivated=true;
+        setReactionControls(
+          reactionToolbar,picker,reactionTrigger,reactionMore,true,false
+        );
+      },1000);
     });
     row.addEventListener("pointermove",function(e){
       if(Math.abs(e.clientX-pressX)>10||Math.abs(e.clientY-pressY)>10)cancelReactionPress();
@@ -1140,7 +1232,7 @@ function build(m){
     row.addEventListener("pointerup",cancelReactionPress);
     row.addEventListener("pointercancel",cancelReactionPress);
     row.addEventListener("contextmenu",function(e){
-      if(!picker.hidden)e.preventDefault();
+      if(longPressActivated)e.preventDefault();
     });
   }
 
@@ -1908,6 +2000,7 @@ $("out").onclick=async function(){
   try{
     me=await api("/api/auth/me");
     applyProfile(await api("/api/profile"));
+    await loadRecentReactionEmojis();
     if(me.role==="professor")$("inbox").hidden=false;
     if(me.role==="admin"){$("departments").hidden=false;$("cdp").hidden=false;$("cdp-label").hidden=false}
     rooms=await api("/api/rooms");
