@@ -12,6 +12,7 @@ from .config import settings
 from .db import pool
 from .dm import _thread
 from .moderation import screen
+from .rate_limits import enforce_message_rate
 router = APIRouter(prefix="/api", tags=["chat media"])
 
 IMAGE_LIMIT = 10 * 1024 * 1024
@@ -361,6 +362,10 @@ async def _create_message_with_files(
                     raise HTTPException(
                         403, "You can't send messages here."
                     )
+
+                await enforce_message_rate(
+                    conn, "dm" if is_dm else "room", parent_id, user_id
+                )
 
                 if is_dm:
                     cur = await conn.execute(
