@@ -37,13 +37,6 @@ async def consume_counter(conn, bucket: str, limit: int, window_seconds: int, de
     return bucket_hash
 
 
-async def clear_counter(conn, bucket_hash: str):
-    await conn.execute(
-        "delete from auth_rate_limits where bucket_hash = %s",
-        (bucket_hash,),
-    )
-
-
 async def enforce_message_rate(conn, conversation_type: str, conversation_id: int, user_id: int):
     """Must be called inside a transaction; the advisory lock makes the count+insert atomic."""
     if conversation_type not in _MESSAGE_TABLES:
