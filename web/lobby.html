@@ -587,7 +587,7 @@ function drawAdms(){
   var box=$("adms");box.textContent="";
   $("adms-head").hidden=!adms.length;
   adms.forEach(function(d){
-    var b=el("button","sub-row","👁 "+d.name);
+    var b=el("button","sub-row","👁 "+d.name+(d.room_name?" · "+d.room_name:""));
     b.type="button";
     if(sub&&sub.admin_view&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
     b.onclick=function(){openChat(d)};
@@ -722,7 +722,7 @@ async function openChat(c){
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
-  $("chat-title").textContent=c.thread_id?"🔒 "+c.name:
+  $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
     (c.kind==="announcement"?"📢 ":"# ")+c.name;
   $("feed").textContent="";
   $("cst").dataset.state="";
@@ -732,8 +732,8 @@ async function openChat(c){
   setComposer(c.admin_view?false:(c.thread_id?true:c.can_send),c.can_upload);
   var note=$("dm-note");
   note.hidden=!c.thread_id;
-  note.textContent=c.admin_view?"👁 Admin view. Read-only."
-    :"🔒 Only the two people here and administrators can see this conversation.";
+  note.textContent=c.admin_view?"👁 Department admin view. Read-only."
+    :"🔒 Only the two participants and their department administrators can see this conversation.";
   await poll(true);
   if(sub===c)timer=setInterval(function(){if(!document.hidden)poll()},2000);
 }
@@ -958,11 +958,14 @@ async function loadMessageExtras(m,node,chat){
     reactionList.textContent="";
 
     extras.reactions.forEach(function(r){
-      var b=el("button","reaction-chip"+(r.mine?" mine-reaction":""),r.emoji+" "+r.count);
-      b.type="button";
-      b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total");
-      b.setAttribute("aria-pressed",r.mine?"true":"false");
-      b.onclick=function(){toggleReaction(m,r.emoji,chat)};
+      var cls="reaction-chip"+(r.mine?" mine-reaction":"");
+      var b=chat.admin_view?el("span",cls,r.emoji+" "+r.count):el("button",cls,r.emoji+" "+r.count);
+      if(!chat.admin_view){
+        b.type="button";
+        b.setAttribute("aria-label",r.emoji+" reaction, "+r.count+" total");
+        b.setAttribute("aria-pressed",r.mine?"true":"false");
+        b.onclick=function(){toggleReaction(m,r.emoji,chat)};
+      }
       reactionList.appendChild(b);
     });
 
@@ -1042,6 +1045,8 @@ function build(m){
   addReaction.type="button";
   addReaction.title="Add reaction";
   addReaction.setAttribute("aria-label","Add reaction");
+  addReaction.hidden=!!(sub&&sub.admin_view);
+  picker.hidden=!!(sub&&sub.admin_view);
   addReaction.onclick=function(){picker.hidden=!picker.hidden};
 
   reactions.appendChild(addReaction);
