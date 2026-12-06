@@ -38,6 +38,7 @@ A room host can share the room's invite code with people they want to invite. Ke
 A room can contain separate sub-rooms for different topics.
 
 - Select a sub-room to open its conversation.
+- Room and sub-room names can include emoji.
 - Text sub-rooms are for regular discussion.
 - Announcement sub-rooms are intended for important updates.
 - Use the room and sub-room navigation controls to browse available spaces.
@@ -83,7 +84,7 @@ Direct Messages keep their own message history and follow the room's existing me
 
 - Select **Members** in a conversation to view members of the selected room.
 - Use **Search room members** to find a member in that room. Members with Offline status remain in search results.
-- Profile pictures show a presence indicator: green for Online, 💤 for Idle, 🔕 for Do Not Disturb, and gray for Offline.
+- Profile pictures show a bottom-right presence indicator: green for Online, 💤 for Idle, 🔕 for Do Not Disturb, and gray for Offline.
 - The room rail shows unread message counts on each room icon. Counts are abbreviated for large totals.
 - Do Not Disturb suppresses notification alerts and pop-ups while preserving unread messages and room counts.
 - The flagged-messages control, when available to your account, opens messages that have been flagged for review.
