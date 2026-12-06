@@ -34,6 +34,17 @@ class RecentReactionIn(BaseModel):
             raise ValueError("Emoji can't be empty.")
         return value
 
+class EmojiUsageIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    emoji: str = Field(min_length=1, max_length=16)
+
+    @field_validator("emoji")
+    @classmethod
+    def emoji_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Emoji can't be empty.")
+        return value
+
 
 def _clean_recent_emojis(values) -> list[str]:
     result = []
@@ -165,6 +176,38 @@ async def save_recent_reaction(body: RecentReactionIn, user=Depends(current_user
                 "recent_emojis = excluded.recent_emojis, updated_at = now()",
                 (user["user_id"], recent))
     return {"recent_emojis": recent}
+
+
+@router.get("/profile/emoji-usage")
+async def get_emoji_usage(user=Depends(current_user)):
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "select emoji from user_emoji_usage where user_id = %s "
+            "order by usage_count desc, last_used_at desc, emoji limit 48",
+            (user["user_id"],))
+        rows = await cur.fetchall()
+    return {"frequent_emojis": [row["emoji"] for row in rows]}
+
+
+@router.post("/profile/emoji-usage")
+async def save_emoji_usage(body: EmojiUsageIn, user=Depends(current_user)):
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "insert into user_emoji_usage (user_id, emoji, usage_count, last_used_at) "
+            "select user_id, %s, 1, now() from users "
+            "where user_id = %s and account_deleted_at is null "
+            "on conflict (user_id, emoji) do update set "
+            "usage_count = least(user_emoji_usage.usage_count + 1, 1000000), "
+            "last_used_at = now() returning emoji",
+            (body.emoji, user["user_id"]))
+        if not await cur.fetchone():
+            raise HTTPException(404, "Profile not found.")
+        cur = await conn.execute(
+            "select emoji from user_emoji_usage where user_id = %s "
+            "order by usage_count desc, last_used_at desc, emoji limit 48",
+            (user["user_id"],))
+        rows = await cur.fetchall()
+    return {"frequent_emojis": [row["emoji"] for row in rows]}
 
 
 @router.patch("/profile")
