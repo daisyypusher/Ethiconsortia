@@ -3,9 +3,17 @@ import hashlib
 from fastapi import HTTPException
 
 
-_MESSAGE_TABLES = {
-    "room": ("messages", "sub_room_id"),
-    "dm": ("dm_messages", "thread_id"),
+_MESSAGE_RATE_QUERIES = {
+    "room": (
+        "select count(*) as n from messages "
+        "where sub_room_id = %s and sender_id = %s "
+        "and created_at > now() - make_interval(secs => %s)"
+    ),
+    "dm": (
+        "select count(*) as n from dm_messages "
+        "where thread_id = %s and sender_id = %s "
+        "and created_at > now() - make_interval(secs => %s)"
+    ),
 }
 MESSAGE_LIMIT = 10
 MESSAGE_WINDOW_SECONDS = 10
@@ -39,15 +47,13 @@ async def consume_counter(conn, bucket: str, limit: int, window_seconds: int, de
 
 async def enforce_message_rate(conn, conversation_type: str, conversation_id: int, user_id: int):
     """Must be called inside a transaction; the advisory lock makes the count+insert atomic."""
-    if conversation_type not in _MESSAGE_TABLES:
+    query = _MESSAGE_RATE_QUERIES.get(conversation_type)
+    if query is None:
         raise ValueError("Unsupported message conversation type.")
-    table, parent_column = _MESSAGE_TABLES[conversation_type]
     lock_key = f"ethiconsortia-message-rate:{conversation_type}:{conversation_id}:{user_id}"
     await conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))", (lock_key,))
     cur = await conn.execute(
-        f"select count(*) as n from {table} "
-        f"where {parent_column} = %s and sender_id = %s "
-        "and created_at > now() - make_interval(secs => %s)",
+        query,
         (conversation_id, user_id, MESSAGE_WINDOW_SECONDS),
     )
     row = await cur.fetchone()

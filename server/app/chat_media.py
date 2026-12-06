@@ -155,9 +155,7 @@ async def _upload_for_message(
     message_id: int,
     user_id: int,
     file: UploadFile,
-    table: str,
-    attachment_table: str,
-    parent_column: str,
+    is_dm: bool,
     parent_id: int,
 ):
     content_type = (file.content_type or "").lower().split(";")[0].strip()
@@ -166,13 +164,38 @@ async def _upload_for_message(
 
     safe_name = _safe_filename(file.filename or "upload")
     moderation_name = _moderation_filename(safe_name)
+    parent_column = "thread_id" if is_dm else "sub_room_id"
+    folder = "dms" if is_dm else "rooms"
+    message_lookup_sql = (
+        "select thread_id, sender_id from dm_messages where message_id = %s"
+        if is_dm else
+        "select sub_room_id, sender_id from messages where message_id = %s"
+    )
+    message_lock_sql = (
+        "select thread_id, sender_id from dm_messages where message_id = %s for update"
+        if is_dm else
+        "select sub_room_id, sender_id from messages where message_id = %s for update"
+    )
+    attachment_count_sql = (
+        "select count(*) as n, coalesce(sum(file_size), 0) as total_size "
+        "from dm_message_attachments where message_id = %s"
+        if is_dm else
+        "select count(*) as n, coalesce(sum(file_size), 0) as total_size "
+        "from message_attachments where message_id = %s"
+    )
+    attachment_insert_sql = (
+        "insert into dm_message_attachments "
+        "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+        "values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at"
+        if is_dm else
+        "insert into message_attachments "
+        "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+        "values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at"
+    )
 
     # Authorize before reading file bytes or sending anything to object storage.
     async with pool.connection() as conn:
-        cur = await conn.execute(
-            f"select {parent_column}, sender_id from {table} where message_id = %s",
-            (message_id,),
-        )
+        cur = await conn.execute(message_lookup_sql, (message_id,))
         message = await cur.fetchone()
         if not message or message[parent_column] != parent_id:
             raise HTTPException(404, "No such message.")
@@ -180,21 +203,21 @@ async def _upload_for_message(
             raise HTTPException(403, "You can only attach files to your own messages.")
 
         access = (
-            await _access(conn, parent_id, user_id)
-            if table == "messages"
-            else await _thread(conn, parent_id, user_id)
+            await _thread(conn, parent_id, user_id)
+            if is_dm
+            else await _access(conn, parent_id, user_id)
         )
         if not access["can_send"] or not access["can_upload"]:
             raise HTTPException(403, "You can't attach files in this conversation.")
 
-        if table == "messages":
-            await screen(conn, user_id, [("file name", moderation_name)], sub_room_id=parent_id)
-        else:
+        if is_dm:
             await screen(conn, user_id, [("file name", moderation_name)], thread_id=parent_id)
+        else:
+            await screen(conn, user_id, [("file name", moderation_name)], sub_room_id=parent_id)
 
     data = await file.read(ALLOWED_TYPES[content_type] + 1)
     _check_file(data, content_type)
-    path = f"{'rooms' if table == 'messages' else 'dms'}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
+    path = f"{folder}/{parent_id}/{message_id}/{uuid.uuid4().hex}"
     await _storage_upload(path, data, content_type)
 
     try:
@@ -202,11 +225,7 @@ async def _upload_for_message(
         # the five-file and 100 MB caps hold even for concurrent upload requests.
         async with pool.connection() as conn:
             async with conn.transaction():
-                cur = await conn.execute(
-                    f"select {parent_column}, sender_id from {table} "
-                    "where message_id = %s for update",
-                    (message_id,),
-                )
+                cur = await conn.execute(message_lock_sql, (message_id,))
                 message = await cur.fetchone()
                 if not message or message[parent_column] != parent_id:
                     raise HTTPException(404, "No such message.")
@@ -214,27 +233,21 @@ async def _upload_for_message(
                     raise HTTPException(403, "You can only attach files to your own messages.")
 
                 access = (
-                    await _access(conn, parent_id, user_id)
-                    if table == "messages"
-                    else await _thread(conn, parent_id, user_id)
+                    await _thread(conn, parent_id, user_id)
+                    if is_dm
+                    else await _access(conn, parent_id, user_id)
                 )
                 if not access["can_send"] or not access["can_upload"]:
                     raise HTTPException(403, "You can't attach files in this conversation.")
 
-                cur = await conn.execute(
-                    f"select count(*) as n, coalesce(sum(file_size), 0) as total_size "
-                    f"from {attachment_table} where message_id = %s",
-                    (message_id,),
-                )
+                cur = await conn.execute(attachment_count_sql, (message_id,))
                 stats = await cur.fetchone()
                 if stats["n"] >= MESSAGE_FILE_LIMIT:
                     raise HTTPException(400, "A message can have at most 5 attachments.")
                 _check_message_total_size(int(stats["total_size"] or 0), len(data))
 
                 cur = await conn.execute(
-                    f"insert into {attachment_table} "
-                    "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
-                    "values (%s, %s, %s, %s, %s, %s) returning attachment_id, created_at",
+                    attachment_insert_sql,
                     (message_id, user_id, safe_name, path, content_type, len(data)),
                 )
                 row = await cur.fetchone()
@@ -274,12 +287,27 @@ async def _create_message_with_files(
 
     tag, label = _tag(tag, tag_label)
 
-    table = "dm_messages" if is_dm else "messages"
-    attachment_table = (
-        "dm_message_attachments" if is_dm else "message_attachments"
-    )
-    parent_column = "thread_id" if is_dm else "sub_room_id"
     folder = "dms" if is_dm else "rooms"
+    attachment_insert_sql = (
+        "insert into dm_message_attachments "
+        "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+        "values (%s, %s, %s, %s, %s, %s)"
+        if is_dm else
+        "insert into message_attachments "
+        "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+        "values (%s, %s, %s, %s, %s, %s)"
+    )
+    message_select_sql = (
+        "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, "
+        "m.is_edited, m.edited_at, m.created_at, u.full_name, u.username, u.role "
+        "from dm_messages m join users u on u.user_id = m.sender_id "
+        "where m.message_id = %s"
+        if is_dm else
+        "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, "
+        "m.is_edited, m.edited_at, m.created_at, u.full_name, u.username, u.role "
+        "from messages m join users u on u.user_id = m.sender_id "
+        "where m.message_id = %s"
+    )
 
     safe_names = [_safe_filename(file.filename or "upload") for file in files]
     moderation_texts = [("", content), ("tag label", label)]
@@ -386,10 +414,7 @@ async def _create_message_with_files(
 
                 for attachment in attachment_data:
                     await conn.execute(
-                        f"insert into {attachment_table} "
-                        "(message_id, uploader_id, original_name, "
-                        "storage_path, mime_type, file_size) "
-                        "values (%s, %s, %s, %s, %s, %s)",
+                        attachment_insert_sql,
                         (
                             message_id,
                             user_id,
@@ -400,15 +425,7 @@ async def _create_message_with_files(
                         ),
                     )
 
-                cur = await conn.execute(
-                    f"select m.message_id, m.sender_id, m.content, "
-                    f"m.tag, m.tag_label, m.is_edited, m.edited_at, "
-                    f"m.created_at, u.full_name, u.username, u.role "
-                    f"from {table} m "
-                    f"join users u on u.user_id = m.sender_id "
-                    f"where m.message_id = %s",
-                    (message_id,),
-                )
+                cur = await conn.execute(message_select_sql, (message_id,))
                 message = await cur.fetchone()
 
         return _msg(message, user_id)
@@ -470,9 +487,7 @@ async def upload_room_attachment(
         message_id=message_id,
         user_id=user["user_id"],
         file=file,
-        table="messages",
-        attachment_table="message_attachments",
-        parent_column="sub_room_id",
+        is_dm=False,
         parent_id=sub_room_id,
     )
 
@@ -488,9 +503,7 @@ async def upload_dm_attachment(
         message_id=message_id,
         user_id=user["user_id"],
         file=file,
-        table="dm_messages",
-        attachment_table="dm_message_attachments",
-        parent_column="thread_id",
+        is_dm=True,
         parent_id=thread_id,
     )
 
@@ -557,28 +570,53 @@ async def _set_reaction(message_id: int, body: ReactionIn, user, is_dm: bool):
         async with conn.transaction():
             # Serialize toggles on one message so concurrent clicks cannot race
             # into duplicate rows or an incorrect final on/off state.
-            message_table = "dm_messages" if is_dm else "messages"
-            cur = await conn.execute(
-                f"select message_id from {message_table} where message_id = %s for update",
-                (message_id,),
-            )
+            if is_dm:
+                message_lock_sql = "select message_id from dm_messages where message_id = %s for update"
+                reaction_exists_sql = (
+                    "select 1 from dm_message_reactions "
+                    "where message_id = %s and user_id = %s and emoji = %s"
+                )
+                reaction_delete_sql = (
+                    "delete from dm_message_reactions "
+                    "where message_id = %s and user_id = %s and emoji = %s"
+                )
+                reaction_insert_sql = (
+                    "insert into dm_message_reactions (message_id, user_id, emoji) "
+                    "values (%s, %s, %s)"
+                )
+            else:
+                message_lock_sql = "select message_id from messages where message_id = %s for update"
+                reaction_exists_sql = (
+                    "select 1 from message_reactions "
+                    "where message_id = %s and user_id = %s and emoji = %s"
+                )
+                reaction_delete_sql = (
+                    "delete from message_reactions "
+                    "where message_id = %s and user_id = %s and emoji = %s"
+                )
+                reaction_insert_sql = (
+                    "insert into message_reactions (message_id, user_id, emoji) "
+                    "values (%s, %s, %s)"
+                )
+
+            cur = await conn.execute(message_lock_sql, (message_id,))
             if not await cur.fetchone():
                 raise HTTPException(404, "No such message.")
-            table = await _reaction_access(conn, message_id, user["user_id"], is_dm)
+            await _reaction_access(conn, message_id, user["user_id"], is_dm)
             cur = await conn.execute(
-                f"select 1 from {table} where message_id = %s and user_id = %s and emoji = %s",
+                reaction_exists_sql,
                 (message_id, user["user_id"], body.emoji),
             )
             exists = await cur.fetchone()
             if exists:
                 await conn.execute(
-                    f"delete from {table} where message_id = %s and user_id = %s and emoji = %s",
+                    reaction_delete_sql,
                     (message_id, user["user_id"], body.emoji),
                 )
                 added = False
             else:
                 await conn.execute(
-                    f"insert into {table} (message_id, user_id, emoji) values (%s, %s, %s)",
+                    reaction_insert_sql,
                     (message_id, user["user_id"], body.emoji),
                 )
                 added = True
@@ -625,8 +663,16 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
             if not parent:
                 raise HTTPException(404, "No such message.")
             await _thread(conn, parent["thread_id"], user_id)
-            attachment_table = "dm_message_attachments"
-            reaction_table = "dm_message_reactions"
+            attachment_query = (
+                "select attachment_id, original_name, mime_type, file_size, created_at "
+                "from dm_message_attachments where message_id = %s order by attachment_id"
+            )
+            reaction_query = (
+                "select r.emoji, r.user_id, u.full_name, u.username "
+                "from dm_message_reactions r join users u on u.user_id = r.user_id "
+                "where r.message_id = %s "
+                "order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id"
+            )
         else:
             cur = await conn.execute(
                 "select sub_room_id from messages where message_id = %s",
@@ -638,23 +684,21 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
             access = await _access(conn, parent["sub_room_id"], user_id)
             if not access["can_read"]:
                 raise HTTPException(403, "You can't view this message.")
-            attachment_table = "message_attachments"
-            reaction_table = "message_reactions"
+            attachment_query = (
+                "select attachment_id, original_name, mime_type, file_size, created_at "
+                "from message_attachments where message_id = %s order by attachment_id"
+            )
+            reaction_query = (
+                "select r.emoji, r.user_id, u.full_name, u.username "
+                "from message_reactions r join users u on u.user_id = r.user_id "
+                "where r.message_id = %s "
+                "order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id"
+            )
 
-        cur = await conn.execute(
-            f"select attachment_id, original_name, mime_type, file_size, created_at "
-            f"from {attachment_table} where message_id = %s order by attachment_id",
-            (message_id,),
-        )
+        cur = await conn.execute(attachment_query, (message_id,))
         attachments = await cur.fetchall()
 
-        cur = await conn.execute(
-            f"select r.emoji, r.user_id, u.full_name, u.username "
-            f"from {reaction_table} r join users u on u.user_id = r.user_id "
-            f"where r.message_id = %s "
-            f"order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id",
-            (message_id,),
-        )
+        cur = await conn.execute(reaction_query, (message_id,))
         reactions = _group_reaction_rows(await cur.fetchall(), user_id)
 
     return {

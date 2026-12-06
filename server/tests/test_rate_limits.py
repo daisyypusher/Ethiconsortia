@@ -69,6 +69,20 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await enforce_message_rate(FakeConnection(), "other", 9, 42)
 
+    async def test_sql_injection_payload_in_selector_is_rejected_before_query(self):
+        conn = FakeConnection()
+        with self.assertRaises(ValueError):
+            await enforce_message_rate(conn, "room; DROP TABLE messages; --", 9, 42)
+        self.assertEqual(conn.queries, [])
+
+    async def test_sql_injection_payloads_remain_bound_parameters(self):
+        payload = "9); DROP TABLE messages; --"
+        conn = FakeConnection()
+        await enforce_message_rate(conn, "room", payload, payload)
+        query, params = conn.queries[1]
+        self.assertNotIn(payload, query)
+        self.assertEqual(params, (payload, payload, MESSAGE_WINDOW_SECONDS))
+
 
 if __name__ == "__main__":
     unittest.main()

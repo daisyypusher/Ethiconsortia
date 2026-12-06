@@ -185,7 +185,7 @@ async def messages(sub_room_id: int, after: int | None = None,
             raise HTTPException(403, "You can't read this sub-room.")
         if after is None:
             cur = await conn.execute(
-                f"select * from ({_SELECT} where m.sub_room_id = %s "
+                "select * from (" + _SELECT + " where m.sub_room_id = %s "
                 "order by m.message_id desc limit 50) t order by message_id", (sub_room_id,))
         else:
             cur = await conn.execute(

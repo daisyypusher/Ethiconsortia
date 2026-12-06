@@ -191,12 +191,20 @@ async def update_room(room_id: int, body: RoomUpdateIn, user=Depends(current_use
         raise HTTPException(400, "Unsupported room setting.")
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
-        updates = ", ".join(f"{key} = %s" for key in fields)
         cur = await conn.execute(
-            f"update rooms set {updates} where room_id = %s "
+            "update rooms set "
+            "room_name = case when %s then %s else room_name end, "
+            "description = case when %s then %s else description end, "
+            "logo = case when %s then %s else logo end "
+            "where room_id = %s "
             "returning room_id, room_name, description, invite_code, department_id, "
             "department_name, logo, is_archived, archived_at",
-            (*fields.values(), room_id),
+            (
+                "room_name" in fields, fields.get("room_name"),
+                "description" in fields, fields.get("description"),
+                "logo" in fields, fields.get("logo"),
+                room_id,
+            ),
         )
         row = await cur.fetchone()
         if not v["host"]:

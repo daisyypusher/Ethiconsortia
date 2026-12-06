@@ -194,7 +194,7 @@ async def thread_messages(thread_id: int, after: int | None = None,
         a = await _thread(conn, thread_id, uid)
         if after is None:
             cur = await conn.execute(
-                f"select * from ({_SELECT} where m.thread_id = %s "
+                "select * from (" + _SELECT + " where m.thread_id = %s "
                 "order by m.message_id desc limit 50) t order by message_id", (thread_id,))
         else:
             cur = await conn.execute(
