@@ -274,7 +274,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         </select>
         <button class="action-secondary" id="presence-save" type="button">Save presence</button>
       </div>
-      <p class="note">Online changes to Idle after 10 minutes without activity. Do Not Disturb silences alerts but keeps unread counts.</p>
+      <p class="note">Online changes to Idle after 10 minutes without activity. Do Not Disturb silences alerts but keeps unread counts. Offline hides your presence from other members, but you remain in the room and searchable in member lists.</p>
     </section>
     <label for="profile-bio-input">About</label>
     <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
@@ -300,6 +300,38 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <div class="tool-actions" id="rt-actions"></div>
   <div class="status" id="rt-status" role="status" aria-live="polite"></div>
   <button class="link" id="rt-close" type="button">Close</button>
+</dialog>
+
+<dialog id="subroomdlg" class="settings-dialog" aria-labelledby="subroom-title" aria-describedby="subroom-description">
+  <div class="settings-head">
+    <div>
+      <h2 id="subroom-title">Customize sub-room</h2>
+      <p id="subroom-description">Choose a name, channel symbol, and optional emoji.</p>
+    </div>
+    <button class="action-close" id="subroom-close" type="button" aria-label="Close sub-room editor">×</button>
+  </div>
+  <form id="subroom-form" class="subroom-fields" novalidate>
+    <label for="subroom-name">Sub-room name</label>
+    <input id="subroom-name" maxlength="50" autocomplete="off" required>
+    <label for="subroom-kind">Channel type</label>
+    <select id="subroom-kind">
+      <option value="text">Text</option>
+      <option value="announcement">Announcements</option>
+    </select>
+    <p class="note" id="subroom-kind-note">Channel type is fixed after the sub-room is created.</p>
+    <label for="subroom-symbol">Channel symbol</label>
+    <input id="subroom-symbol" maxlength="16" autocomplete="off" placeholder="# or 📣">
+    <p class="note">Shown before the name. Leave blank to use the default symbol for this channel type.</p>
+    <label for="subroom-emoji">Emoji (optional)</label>
+    <input id="subroom-emoji" maxlength="16" autocomplete="off" placeholder="e.g. 💬">
+    <p class="note">Adds a small accent beside the channel symbol.</p>
+    <div class="status" id="subroom-status" role="status" aria-live="polite"></div>
+    <div class="action-dialog-actions subroom-actions">
+      <button class="action-secondary danger" id="subroom-delete" type="button" hidden>Delete sub-room</button>
+      <button class="action-secondary" id="subroom-cancel" type="button">Cancel</button>
+      <button class="btn" id="subroom-save" type="submit">Save changes</button>
+    </div>
+  </form>
 </dialog>
 
 <script>
@@ -663,10 +695,15 @@ async function loadDms(){
   }
 }
 
+function subRoomLabel(s){
+  var symbol=(s.channel_symbol||"").trim()||(s.kind==="announcement"?"📢":"#");
+  var parts=[symbol,(s.emoji||"").trim(),s.name].filter(Boolean);
+  return parts.join(" ");
+}
 function drawSubs(){
   var box=$("subs");box.textContent="";
   subs.forEach(function(s){
-    var b=el("button","sub-row",(s.kind==="announcement"?"📢 ":"# ")+s.name);
+    var b=el("button","sub-row",subRoomLabel(s));
     b.type="button";
     if(!s.can_read){
       b.classList.add("unavailable");
@@ -834,7 +871,7 @@ async function openChat(c){
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
-    (c.kind==="announcement"?"📢 ":"# ")+c.name;
+    subRoomLabel(c);
   $("feed").textContent="";
   $("cst").dataset.state="";
   $("cst").textContent="";
@@ -2022,25 +2059,15 @@ function roomTools(){
     r.logo=null;drawRail();toast("Room image removed");
   },true);
   roomToolButton("Create sub-room",async function(){
-    var name=await roomToolPrompt("Sub-room name");if(name===null||!name.trim())return;
-    var kind=await roomToolConfirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
-    await api("/api/rooms/"+r.room_id+"/sub-rooms",{method:"POST",headers:JH,
-      body:JSON.stringify({name:name,kind:kind})});
-    await refreshRoomFromTools(r);
+    openSubRoomEditor(null);
   });
   roomToolButton("Manage sub-rooms",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
-    var manageable=list;
-    if(!manageable.length){roomToolAlert("There are no sub-rooms to manage.");return}
-    var names=manageable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-    var n=Number(await roomToolPrompt("Enter a sub-room number to rename or delete:\n"+names));
-    if(!n||!manageable[n-1])return;
-    var ch=manageable[n-1],next=await roomToolPrompt("New name (leave blank to delete)",ch.name);
-    if(next===null)return;
-    if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
-      {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
-    else if(await roomToolConfirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
-    await refreshRoomFromTools(r);
+    if(!list.length){roomToolAlert("There are no sub-rooms to manage.");return}
+    var names=list.map(function(x,i){return (i+1)+". "+subRoomLabel(x)}).join("\n");
+    var n=Number(await roomToolPrompt("Choose a sub-room to customize:\n"+names));
+    if(!n||!list[n-1])return;
+    openSubRoomEditor(list[n-1]);
   });
   roomToolButton("Set sub-room access",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
@@ -2107,6 +2134,62 @@ function roomTools(){
     rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("rtdlg").close();
   },true);
 }
+var editingSubRoom=null;
+function openSubRoomEditor(channel){
+  editingSubRoom=channel||null;
+  var tools=$("rtdlg");if(tools&&tools.open)tools.close();
+  $("subroom-title").textContent=channel?"Customize sub-room":"Create sub-room";
+  $("subroom-description").textContent=channel
+    ?"Update the name, channel symbol, or optional emoji. This also works for General and Announcements."
+    :"Choose the channel type, name, symbol, and optional emoji.";
+  $("subroom-name").value=channel?channel.name:"";
+  $("subroom-kind").value=channel?channel.kind:"text";
+  $("subroom-kind").disabled=!!channel;
+  $("subroom-kind-note").hidden=!!channel;
+  $("subroom-symbol").value=channel?channel.channel_symbol||"":"";
+  $("subroom-emoji").value=channel?channel.emoji||"":"";
+  $("subroom-delete").hidden=!channel;
+  $("subroom-status").textContent="";
+  $("subroom-status").dataset.state="";
+  $("subroom-save").disabled=false;
+  $("subroom-save").textContent=channel?"Save changes":"Create sub-room";
+  $("subroomdlg").showModal();
+  $("subroom-name").focus();
+}
+$("subroom-close").onclick=function(){$("subroomdlg").close()};
+$("subroom-cancel").onclick=function(){$("subroomdlg").close()};
+$("subroom-form").onsubmit=async function(event){
+  event.preventDefault();
+  var name=$("subroom-name").value.trim(),status=$("subroom-status"),
+      button=$("subroom-save"),channel=editingSubRoom;
+  if(!name){status.dataset.state="error";status.textContent="Enter a sub-room name.";return}
+  var body={name:name,channel_symbol:$("subroom-symbol").value.trim(),emoji:$("subroom-emoji").value.trim()};
+  var path="/api/rooms/"+current.room_id+"/sub-rooms";
+  if(channel)path+="/"+channel.sub_room_id;
+  else body.kind=$("subroom-kind").value;
+  button.disabled=true;button.textContent="Saving…";
+  status.dataset.state="";status.textContent="";
+  try{
+    await api(path,{method:channel?"PATCH":"POST",headers:JH,body:JSON.stringify(body)});
+    $("subroomdlg").close();
+    await pick(current);
+    toast(channel?"Sub-room updated":"Sub-room created");
+  }catch(err){
+    status.dataset.state="error";status.textContent=err.message;
+  }finally{
+    button.disabled=false;
+    button.textContent=channel?"Save changes":"Create sub-room";
+  }
+};
+$("subroom-delete").onclick=async function(){
+  var channel=editingSubRoom;if(!channel||!current)return;
+  $("subroomdlg").close();
+  if(!await uiConfirm("Delete "+channel.name+"? This removes the sub-room and its conversation."))return;
+  try{
+    await api("/api/rooms/"+current.room_id+"/sub-rooms/"+channel.sub_room_id,{method:"DELETE"});
+    await pick(current);toast("Sub-room deleted");
+  }catch(err){uiAlert(err.message)}
+};
 $("room-tools").onclick=function(){roomTools();$("rtdlg").showModal()};
 $("rt-close").onclick=function(){$("rtdlg").close()};
 function readImage(file){return new Promise(function(resolve,reject){

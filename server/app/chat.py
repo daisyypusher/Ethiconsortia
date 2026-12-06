@@ -153,7 +153,7 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         m, banned = await _member(conn, room_id, user["user_id"])
         cur = await conn.execute(
-            "select sub_room_id, name, kind, everyone_read, everyone_send, everyone_upload "
+            "select sub_room_id, name, kind, channel_symbol, emoji, everyone_read, everyone_send, everyone_upload "
             "from sub_rooms where room_id = %s and visibility = 'public' and not is_deleted "
             "order by position, sub_room_id", (room_id,))
         rows = await cur.fetchall()
@@ -171,6 +171,7 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
     for r in rows:
         can_read, can_send, can_upload = _perms(m, banned, r, role_flags.get(r["sub_room_id"], ()))
         item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
+                "channel_symbol": r["channel_symbol"], "emoji": r["emoji"],
                 "can_read": can_read, "can_send": can_send, "can_upload": can_upload}
         if manager:
             item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],

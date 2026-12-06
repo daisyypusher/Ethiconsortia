@@ -1622,3 +1622,22 @@ a:focus:not(:focus-visible) { outline: none; }
 .presence-label{color:var(--muted)}
 .unread-badge{border-color:var(--rail)}
 .dm-person-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+/* Sub-room identity editor */
+.subroom-fields{display:grid;gap:8px}
+.subroom-fields label{margin-top:5px;color:var(--ink);font:600 14px var(--text)}
+.subroom-fields input,.subroom-fields select{width:100%;min-width:0;padding:10px 12px;
+  border:1px solid var(--field-line);border-radius:10px;background:var(--field);
+  color:var(--ink);font:400 15px var(--text)}
+.subroom-fields input:focus-visible,.subroom-fields select:focus-visible{
+  outline:2px solid var(--focus);outline-offset:2px}
+.subroom-fields .note{margin:0 0 4px;font-size:12px;line-height:1.4}
+.subroom-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px}
+.subroom-actions #subroom-delete{margin-right:auto}
+.subroom-actions button{min-width:104px}
+@media(max-width:480px){
+  .subroom-actions{display:grid;grid-template-columns:1fr 1fr}
+  .subroom-actions #subroom-delete{grid-column:1/-1;margin-right:0}
+  .subroom-actions button{width:100%;min-width:0}
+}
