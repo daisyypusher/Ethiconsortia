@@ -962,15 +962,61 @@ function reactionUrl(m,c){
     :"/api/messages/"+m.message_id+"/reactions";
 }
 
+var EMOJI_CATEGORIES=[
+  {id:"frequent",label:"Frequently Used",icon:"🕘",emojis:[]},
+  {id:"smileys",label:"Smileys & Emotion",icon:"😀",emojis:"😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 🫠 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🫢 🫣 🤫 🤔 🫡 🤐 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🥳 🥸 😎 🤓 🧐 😕 🫤 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 🥹 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 🎃 😺 😸 😹 😻 😼 😽 🙀 😿 😾 💋 💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💯 💢 💥 💫 💦 💤".split(" ")},
+  {id:"people",label:"People & Body",icon:"👋",emojis:"👋 🤚 🖐️ ✋ 🖖 🫱 🫲 🫳 🫴 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 👶 🧒 👦 👧 🧑 👨 👩 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵️ 💂 🥷 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🫃 🫄 🤱 👼 🎅 🤶 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 👯 🧖 🧗 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌 🫂".split(" ")},
+  {id:"animals",label:"Animals & Nature",icon:"🐻",emojis:"🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐻‍❄️ 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐒 🐔 🐧 🐦 🐤 🐣 🐥 🦆 🦅 🦉 🦇 🐺 🐗 🐴 🦄 🐝 🪱 🐛 🦋 🐌 🐞 🐜 🪰 🪲 🪳 🦟 🦗 🕷️ 🦂 🐢 🐍 🦎 🦖 🦕 🐙 🦑 🦐 🦞 🦀 🐡 🐠 🐟 🐬 🐳 🐋 🦈 🐊 🐅 🐆 🦓 🦍 🦧 🦣 🐘 🦛 🦏 🐪 🐫 🦒 🦘 🦬 🐃 🐂 🐄 🐎 🐖 🐏 🐑 🦙 🐐 🦌 🐕 🐩 🦮 🐕‍🦺 🐈 🐈‍⬛ 🪶 🐓 🦃 🦚 🦜 🪽 🐇 🦝 🦨 🦡 🦫 🦦 🦥 🐁 🐀 🐿️ 🦔 🌵 🎄 🌲 🌳 🌴 🌱 🌿 ☘️ 🍀 🪴 🍃 🍂 🍁 🌾 🌺 🌻 🌹 🥀 🌷 🪻 🌼 🌸 💐 🍄 🌎 🌍 🌏 🌕 🌙 ⭐ 🌟 ✨ ⚡ ☄️ 🔥 🌈 ☀️ 🌤️ ⛅ 🌧️ ⛈️ 🌩️ ❄️ ☃️ ⛄ 🌬️ 💨 💧 💦 ☔ 🌊".split(" ")},
+  {id:"food",label:"Food & Drink",icon:"🍔",emojis:"🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🍆 🥑 🥦 🥬 🥒 🌶️ 🫑 🌽 🥕 🫒 🧄 🧅 🥔 🍠 🫚 🥐 🥯 🍞 🥖 🥨 🧀 🥚 🍳 🧈 🥞 🧇 🥓 🥩 🍗 🍖 🌭 🍔 🍟 🍕 🫓 🥪 🥙 🧆 🌮 🌯 🫔 🥗 🥘 🫕 🥫 🍝 🍜 🍲 🍛 🍣 🍱 🥟 🦪 🍤 🍙 🍚 🍘 🍥 🥠 🥮 🍢 🍡 🍧 🍨 🍦 🥧 🧁 🍰 🎂 🍮 🍭 🍬 🍫 🍿 🍩 🍪 🌰 🥜 🍯 🥛 🍼 ☕ 🫖 🍵 🧃 🥤 🧋 🧊".split(" ")},
+  {id:"travel",label:"Travel & Places",icon:"🚗",emojis:"🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🛵 🏍️ 🛺 🚲 🛴 🛹 🛼 🚏 🛣️ 🛤️ ⛽ 🛞 🚨 🚥 🚦 🛑 🚧 ⚓ 🛟 ⛵ 🚤 🛳️ ⛴️ 🛥️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸 🧳 ⌛ ⏳ ⌚ ⏰ ⏱️ ⏲️ 🕰️ 🗺️ 🧭 🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️ 🏟️ 🏛️ 🏗️ 🧱 🪨 🪵 🛖 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ ⛺ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 ♨️ 🎠 🛝 🎡 🎢 💈 🎪".split(" ")},
+  {id:"activities",label:"Activities",icon:"⚽",emojis:"⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🏇 🧘 🏄 🏊 🚣 🧗 🚴 🚵 🎯 🪄 🪅 🎮 🕹️ 🎰 🎲 🧩 🧸 🪆 ♟️ 🎭 🎨 🧵 🪡 🧶 🪢 🎼 🎤 🎧 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 🪇 🪈 📯 🎬 🎳 🎟️ 🎫 🎖️ 🏆 🥇 🥈 🥉 🏅 🎗️ 🎉 🎊 🎈 🎂 🎀 🎁 🎄 🎃 🎆 🎇 🧨 ✨ 🎍 🎎 🎏 🎐 🎑 🧧".split(" ")},
+  {id:"objects",label:"Objects",icon:"💡",emojis:"👓 🕶️ 🥽 🥼 🦺 👔 👕 👖 🧣 🧤 🧥 🧦 👗 👘 🥻 🩱 🩲 🩳 👙 👚 🪭 👛 👜 👝 🎒 🩴 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 🪖 ⛑️ 📿 💄 💍 💎 🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕 🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻 📱 📲 ☎️ 📞 📟 📠 🔋 🪫 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮 🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔 📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️ 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 🗳️ ✏️ ✒️ 🖋️ 🖊️ 🖌️ 🖍️ 📝 📁 📂 🗂️ 📅 📆 🗒️ 📇 📈 📉 📊 📋 📌 📍 📎 🖇️ 📏 📐 ✂️ 🗃️ 🗄️ 🗑️ 🔒 🔓 🔏 🔐 🔑 🗝️ 🔨 🪓 ⛏️ ⚒️ 🛠️ 🗡️ ⚔️ 🛡️ 🔧 🪛 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🪝 🧰 🧲 🪜 🧪 🧫 🧬 🔬 🔭 📡 💉 🩸 💊 🩹 🩼 🩺 🚪 🛏️ 🛋️ 🪑 🚽 🚿 🛁 🪠 🧻 🪣 🧼 🫧 🪥 🧽 🧯 🛒".split(" ")},
+  {id:"symbols",label:"Symbols",icon:"💬",emojis:"❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ ☑️ ✔️ ❎ ➕ ➖ ➗ ✖️ 🟰 ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 🔃 🔄 🔁 🔂 ▶️ ⏩ ⏭️ ⏯️ ◀️ ⏪ ⏮️ 🔼 ⏫ 🔽 ⏬ ⏸️ ⏹️ ⏺️ ⏏️ 🎦 🔀 🔇 🔈 🔉 🔊 🔔 🔕 ♠️ ♥️ ♦️ ♣️ 🃏 🀄 🎴 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ ◼️ ◻️ ▪️ ▫️ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲".split(" ")},
+  {id:"flags",label:"Flags",icon:"🏳️",emojis:"🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ 🇵🇭 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇨🇳 🇮🇳 🇸🇬 🇲🇾 🇮🇩 🇹🇭 🇻🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇿🇦 🇸🇦 🇦🇪 🇹🇷 🇺🇦 🇵🇸 🇺🇳".split(" ")}
+];
 function fillEmojiPicker(box,onPick){
   box.textContent="";
-  CHAT_EMOJIS.forEach(function(emoji){
-    var b=el("button","emoji-option",emoji);
-    b.type="button";
-    b.setAttribute("aria-label",emoji);
-    b.onclick=function(){onPick(emoji)};
-    box.appendChild(b);
+  var tabs=el("div","emoji-category-tabs");
+  tabs.setAttribute("role","tablist");
+  tabs.setAttribute("aria-label","Emoji categories");
+  var heading=el("div","emoji-category-heading");
+  var grid=el("div","emoji-grid");
+  function drawCategory(id){
+    activeEmojiCategory=id;
+    var category=EMOJI_CATEGORIES.find(function(item){return item.id===id})||EMOJI_CATEGORIES[0];
+    heading.textContent=category.label;
+    Array.from(tabs.children).forEach(function(tab){
+      var selected=tab.dataset.category===id;
+      tab.setAttribute("aria-selected",String(selected));
+      tab.tabIndex=selected?0:-1;
+    });
+    grid.textContent="";
+    var items=id==="frequent"
+      ?(frequentEmojiUsage.length?frequentEmojiUsage:["😂","❤️","👍","😭","🥰","🔥","🎉","🙏","✨","😊","💯","👏"])
+      :category.emojis;
+    items.forEach(function(emoji){
+      var button=el("button","emoji-option",emoji);
+      button.type="button";
+      button.setAttribute("aria-label","Insert "+emoji);
+      button.title=emoji;
+      button.onclick=function(){onPick(emoji)};
+      grid.appendChild(button);
+    });
+  }
+  EMOJI_CATEGORIES.forEach(function(category){
+    var tab=el("button","emoji-category-tab",category.icon);
+    tab.type="button";
+    tab.dataset.category=category.id;
+    tab.title=category.label;
+    tab.setAttribute("role","tab");
+    tab.setAttribute("aria-label",category.label);
+    tab.onclick=function(){drawCategory(category.id)};
+    tabs.appendChild(tab);
   });
+  box.appendChild(tabs);
+  box.appendChild(heading);
+  box.appendChild(grid);
+  drawCategory(activeEmojiCategory);
 }
 
 function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
@@ -1013,6 +1059,23 @@ function refreshQuickReactionRows(){
       toolbar.querySelector(".reaction-more")
     );
   });
+}
+
+async function loadEmojiUsage(){
+  try{
+    var result=await api("/api/profile/emoji-usage");
+    frequentEmojiUsage=Array.isArray(result.frequent_emojis)?result.frequent_emojis.slice(0,48):[];
+  }catch(error){frequentEmojiUsage=[]}
+}
+function rememberEmojiUsage(emoji){
+  frequentEmojiUsage=[emoji].concat(frequentEmojiUsage.filter(function(item){return item!==emoji})).slice(0,48);
+  emojiUsageSave=emojiUsageSave.then(async function(){
+    var result=await api("/api/profile/emoji-usage",{
+      method:"POST",headers:JH,body:JSON.stringify({emoji:emoji})
+    });
+    frequentEmojiUsage=Array.isArray(result.frequent_emojis)?result.frequent_emojis.slice(0,48):frequentEmojiUsage;
+  }).catch(function(){});
+  return emojiUsageSave;
 }
 
 async function loadRecentReactionEmojis(){
@@ -1075,6 +1138,9 @@ function insertEmoji(emoji){
   input.focus();
   var pos=start+emoji.length;
   input.setSelectionRange(pos,pos);
+  rememberEmojiUsage(emoji);
+  $("emoji-picker").hidden=true;
+  $("emoji-toggle").setAttribute("aria-expanded","false");
 }
 
 $("emoji-toggle").onclick=function(){
