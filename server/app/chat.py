@@ -207,6 +207,7 @@ async def room_unread(user=Depends(current_user)):
         cur = await conn.execute("select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s", (uid,))
         presence = await cur.fetchone()
     return {"rooms": [{"room_id": room_id, "n": n} for room_id, n in counts.items()],
+            "presence_status": presence["presence_status"] if presence else "online",
             "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
 
 

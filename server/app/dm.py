@@ -186,11 +186,17 @@ async def unread(user=Depends(current_user)):
             "group by t.thread_id, t.room_id, r.room_name, u.user_id, u.full_name, u.username "
             "order by last_at desc", (uid, uid, uid, uid))
         rows = await cur.fetchall()
-    cur = await conn.execute("select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s", (uid,))
-    presence = await cur.fetchone()
-    return {"messages": [{"thread_id": r["thread_id"], "room_id": r["room_id"], "room_name": r["room_name"],
-             "from_name": r["full_name"] or r["username"], "n": r["n"], "last_at": r["last_at"]} for r in rows],
-            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
+        cur = await conn.execute(
+            "select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s",
+            (uid,))
+        presence = await cur.fetchone()
+    return {
+        "messages": [{"thread_id": r["thread_id"], "room_id": r["room_id"], "room_name": r["room_name"],
+                      "from_name": r["full_name"] or r["username"], "n": r["n"], "last_at": r["last_at"]}
+                     for r in rows],
+        "presence_status": presence["presence_status"] if presence else "online",
+        "notifications_enabled": bool(presence and presence["presence_status"] != "dnd"),
+    }
 
 
 @router.get("/dms/{thread_id}/messages")
