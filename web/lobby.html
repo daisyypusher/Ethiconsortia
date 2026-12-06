@@ -61,26 +61,23 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div class="dm-note" id="dm-note" hidden></div>
       <div class="feed" id="feed" role="log" aria-label="Conversation messages" aria-live="polite" aria-relevant="additions text"></div>
 <form class="composer" id="composer" aria-label="Message composer" novalidate>
-  <div class="composer-tools">
-    <button class="composer-tool" id="attach" type="button"
-            aria-label="Attach images or videos" title="Attach files">＋</button>
-    <button class="composer-tool" id="emoji-toggle" type="button"
-            aria-label="Choose emoji" title="Choose emoji">☺</button>
-    <input id="file-input" type="file" multiple hidden
-           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
-    <span class="upload-hint">Up to 5 files · Images 10 MB · Videos 50 MB</span>
-  </div>
+  <input id="file-input" type="file" multiple hidden
+         accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
 
   <div class="attachment-preview" id="attachment-preview" hidden></div>
   <div class="emoji-picker" id="emoji-picker" hidden aria-label="Choose an emoji"></div>
 
   <div class="composer-row">
+    <button class="composer-tool" id="attach" type="button"
+            aria-label="Attach images or videos" title="Attach files">＋</button>
     <select id="tag" aria-label="Message tag"></select>
     <input id="label" maxlength="20" placeholder="Label"
            aria-label="Tag label" hidden>
     <input id="msg" maxlength="4000" placeholder="Message"
            autocomplete="off" aria-label="Message">
     <button class="send" id="send" type="submit" aria-label="Send">↑</button>
+    <button class="composer-tool" id="emoji-toggle" type="button"
+            aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
   </div>
   <div class="mention-suggestions" id="mention-suggestions" role="listbox"
        aria-label="Room member suggestions" hidden></div>
@@ -342,6 +339,7 @@ var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadBySubroom={},
 var mentionMembers=[],mentionSubroomId=null,selectedMentions=[],mentionState=null,
     mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
+var frequentEmojiUsage=[],emojiUsageSave=Promise.resolve(),activeEmojiCategory="frequent";
 var reactionQueues={},reactionFailures={};
 var lastDm=null,alertN=null;
 var adms=[];
@@ -2595,6 +2593,7 @@ $("out").onclick=async function(){
     me=await api("/api/auth/me");
     applyProfile(await api("/api/profile"));
     await loadRecentReactionEmojis();
+    await loadEmojiUsage();
     if(me.role==="professor")$("inbox").hidden=false;
     if(me.role==="admin"){$("departments").hidden=false;$("cdp").hidden=false;$("cdp-label").hidden=false}
     rooms=await api("/api/rooms");
