@@ -8,6 +8,7 @@ from .rate_limits import enforce_message_rate
 from .auth import current_user
 from .db import pool
 from .presence import PRESENCE_SQL
+from .profile import signed_avatar_url
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
@@ -243,7 +244,7 @@ async def mention_members(sub_room_id: int, user=Depends(current_user)):
         if not access["can_read"] or not access["can_send"]:
             raise HTTPException(403, "You can't mention members in this sub-room.")
         cur = await conn.execute(
-            "select u.user_id, coalesce(nullif(u.full_name, ''), u.username) as name, u.username "
+            "select u.user_id, coalesce(nullif(u.full_name, ''), u.username) as name, u.username, u.avatar_path "
             "from sub_rooms s join room_members rm on rm.room_id = s.room_id "
             "join users u on u.user_id = rm.user_id "
             "where s.sub_room_id = %s and rm.user_id <> %s and u.account_deleted_at is null "
@@ -261,6 +262,7 @@ async def mention_members(sub_room_id: int, user=Depends(current_user)):
                 people.append({
                     "user_id": person["user_id"], "name": person["name"],
                     "username": person["username"],
+                    "avatar_url": await signed_avatar_url(person["avatar_path"]),
                 })
     return {"people": people}
 
