@@ -1993,12 +1993,12 @@ function roomTools(){
   });
   roomToolButton("Manage sub-rooms",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
-    var readable=list.filter(function(x){return x.can_read});
-    if(!readable.length){uiAlert("There are no sub-rooms to manage.");return}
-    var names=readable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
+    var manageable=list;
+    if(!manageable.length){uiAlert("There are no sub-rooms to manage.");return}
+    var names=manageable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
     var n=Number(await uiPrompt("Enter a sub-room number to rename or delete:\n"+names));
-    if(!n||!readable[n-1])return;
-    var ch=readable[n-1],next=await uiPrompt("New name (leave blank to delete)",ch.name);
+    if(!n||!manageable[n-1])return;
+    var ch=manageable[n-1],next=await uiPrompt("New name (leave blank to delete)",ch.name);
     if(next===null)return;
     if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
       {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
