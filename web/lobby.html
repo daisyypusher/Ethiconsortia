@@ -1962,6 +1962,20 @@ async function refreshRoomFromTools(r){
   await pick(r);
 }
 
+function roomToolPrompt(message,initialValue){
+  // Do not stack the action prompt on top of the Room Tools modal.
+  var dlg=$("rtdlg");if(dlg&&dlg.open)dlg.close();
+  return uiPrompt(message,initialValue);
+}
+function roomToolConfirm(message,options){
+  var dlg=$("rtdlg");if(dlg&&dlg.open)dlg.close();
+  return uiConfirm(message,options);
+}
+function roomToolAlert(message){
+  var dlg=$("rtdlg");if(dlg&&dlg.open)dlg.close();
+  return uiAlert(message);
+}
+
 function roomTools(){
   var r=current;if(!r||!roomSettings)return;
   var box=$("rt-actions");box.textContent="";
@@ -1979,14 +1993,14 @@ function roomTools(){
         else{var temp=el("textarea");temp.value=roomSettings.invite_code;document.body.appendChild(temp);temp.select();
           var copied=document.execCommand("copy");temp.remove();if(!copied)throw new Error("Clipboard access is unavailable.")}
         toast("Invite code copied");
-      }catch(err){uiAlert(err.message||"Could not copy the invite code.")}
+      }catch(err){roomToolAlert(err.message||"Could not copy the invite code.")}
     };
     invitePanel.appendChild(copyCode);box.appendChild(invitePanel);
   }
   if(roomSettings.can_manage_settings){
   roomToolButton("Edit room details",async function(){
-    var name=await uiPrompt("Room name",roomSettings.room_name);if(name===null)return;
-    var description=await uiPrompt("Description",roomSettings.description||"");if(description===null)return;
+    var name=await roomToolPrompt("Room name",roomSettings.room_name);if(name===null)return;
+    var description=await roomToolPrompt("Description",roomSettings.description||"");if(description===null)return;
     roomSettings=await api("/api/rooms/"+r.room_id,{method:"PATCH",headers:JH,
       body:JSON.stringify({room_name:name,description:description})});
     r.room_name=roomSettings.room_name;r.description=roomSettings.description;
@@ -1998,8 +2012,8 @@ function roomTools(){
     r.logo=null;drawRail();toast("Room image removed");
   },true);
   roomToolButton("Create sub-room",async function(){
-    var name=await uiPrompt("Sub-room name");if(name===null||!name.trim())return;
-    var kind=await uiConfirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
+    var name=await roomToolPrompt("Sub-room name");if(name===null||!name.trim())return;
+    var kind=await roomToolConfirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
     await api("/api/rooms/"+r.room_id+"/sub-rooms",{method:"POST",headers:JH,
       body:JSON.stringify({name:name,kind:kind})});
     await refreshRoomFromTools(r);
@@ -2007,22 +2021,22 @@ function roomTools(){
   roomToolButton("Manage sub-rooms",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
     var manageable=list;
-    if(!manageable.length){uiAlert("There are no sub-rooms to manage.");return}
+    if(!manageable.length){roomToolAlert("There are no sub-rooms to manage.");return}
     var names=manageable.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-    var n=Number(await uiPrompt("Enter a sub-room number to rename or delete:\n"+names));
+    var n=Number(await roomToolPrompt("Enter a sub-room number to rename or delete:\n"+names));
     if(!n||!manageable[n-1])return;
-    var ch=manageable[n-1],next=await uiPrompt("New name (leave blank to delete)",ch.name);
+    var ch=manageable[n-1],next=await roomToolPrompt("New name (leave blank to delete)",ch.name);
     if(next===null)return;
     if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
       {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
-    else if(await uiConfirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
+    else if(await roomToolConfirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
     await refreshRoomFromTools(r);
   });
   roomToolButton("Set sub-room access",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
-    if(!list.length){uiAlert("There are no sub-rooms to configure.");return}
+    if(!list.length){roomToolAlert("There are no sub-rooms to configure.");return}
     var names=list.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-    var n=Number(await uiPrompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
+    var n=Number(await roomToolPrompt("Choose a sub-room:\n"+names));if(!n||!list[n-1])return;
     var ch=list[n-1],base="/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id+"/permissions";
     var old=await api(base),roles=old.roles||[];
     var groups=[{heading:"Everyone",items:[
@@ -2051,17 +2065,17 @@ function roomTools(){
   roomToolButton("Manage custom roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
     var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
-    var name=await uiPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
+    var name=await roomToolPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
     if(name===null||!name.trim())return;
     var n=Number(name);
     if(n&&roles[n-1]){
-      if(await uiConfirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
+      if(await roomToolConfirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
     }else await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
   });
   roomToolButton("Manage filtered words",async function(){openWordsDialog()});
   }
   if(roomSettings.can_archive)roomToolButton(roomSettings.is_archived?"Restore room":"Archive room",async function(){
-    if(!await uiConfirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
+    if(!await roomToolConfirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
     roomSettings=await api("/api/rooms/"+r.room_id+(roomSettings.is_archived?"/restore":"/archive"),{method:"POST"});
     if(roomSettings.is_archived){rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true}
     else {rooms=await api("/api/rooms");drawRail()}
@@ -2070,15 +2084,15 @@ function roomTools(){
   if(roomSettings.is_department_admin){
     roomToolButton("View deleted sub-rooms",async function(){
       var deleted=await api("/api/rooms/"+r.room_id+"/deleted-sub-rooms");
-      if(!deleted.length){uiAlert("No deleted sub-rooms.");return}
+      if(!deleted.length){roomToolAlert("No deleted sub-rooms.");return}
       var list=deleted.map(function(x,i){return (i+1)+". "+x.name}).join("\n");
-      var n=Number(await uiPrompt("Deleted sub-rooms (read-only):\n"+list));if(!n||!deleted[n-1])return;
+      var n=Number(await roomToolPrompt("Deleted sub-rooms (read-only):\n"+list));if(!n||!deleted[n-1])return;
       var msgs=await api("/api/sub-rooms/"+deleted[n-1].sub_room_id+"/deleted-messages");
-      uiAlert(deleted[n-1].name+"\n\n"+(msgs.length?msgs.map(function(m){return m.sender+": "+(m.content||"")}).join("\n\n"):"No messages."));
+      roomToolAlert(deleted[n-1].name+"\n\n"+(msgs.length?msgs.map(function(m){return m.sender+": "+(m.content||"")}).join("\n\n"):"No messages."));
     });
   }
   if(r.room_role!=="host")roomToolButton("Leave room",async function(){
-    if(!await uiConfirm("Leave this room?"))return;
+    if(!await roomToolConfirm("Leave this room?"))return;
     await api("/api/rooms/"+r.room_id+"/membership",{method:"DELETE"});
     rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("rtdlg").close();
   },true);
