@@ -73,14 +73,16 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <select id="tag" aria-label="Message tag"></select>
     <input id="label" maxlength="20" placeholder="Label"
            aria-label="Tag label" hidden>
-    <input id="msg" maxlength="4000" placeholder="Message"
-           autocomplete="off" aria-label="Message">
+    <div class="message-input-wrap">
+      <input id="msg" maxlength="4000" placeholder="Message"
+             autocomplete="off" aria-label="Message">
+      <div class="mention-suggestions" id="mention-suggestions" role="listbox"
+           aria-label="Room member suggestions" hidden></div>
+    </div>
     <button class="send" id="send" type="submit" aria-label="Send">↑</button>
     <button class="composer-tool" id="emoji-toggle" type="button"
             aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
   </div>
-  <div class="mention-suggestions" id="mention-suggestions" role="listbox"
-       aria-label="Room member suggestions" hidden></div>
 
   <div class="draft-recovery" id="draft-recovery" role="group" aria-labelledby="draft-recovery-text" hidden>
     <span id="draft-recovery-text"></span>
