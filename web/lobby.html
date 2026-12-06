@@ -1954,6 +1954,14 @@ function roomToolButton(label,action,danger){
   b.onclick=async function(){try{await action()}catch(e){$("rt-status").dataset.state="error";$("rt-status").textContent=e.message}};
   $("rt-actions").appendChild(b);
 }
+async function refreshRoomFromTools(r){
+  // The room-tools drawer is itself a modal dialog. Close it before refreshing
+  // the room, otherwise its backdrop continues to block the rest of the app.
+  var dlg=$("rtdlg");
+  if(dlg&&dlg.open)dlg.close();
+  await pick(r);
+}
+
 function roomTools(){
   var r=current;if(!r||!roomSettings)return;
   var box=$("rt-actions");box.textContent="";
@@ -1994,7 +2002,7 @@ function roomTools(){
     var kind=await uiConfirm("Make this an announcements channel? Cancel for a regular text channel.")?"announcement":"text";
     await api("/api/rooms/"+r.room_id+"/sub-rooms",{method:"POST",headers:JH,
       body:JSON.stringify({name:name,kind:kind})});
-    await pick(r);
+    await refreshRoomFromTools(r);
   });
   roomToolButton("Manage sub-rooms",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
@@ -2008,7 +2016,7 @@ function roomTools(){
     if(next.trim())await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,
       {method:"PATCH",headers:JH,body:JSON.stringify({name:next})});
     else if(await uiConfirm("Delete #"+ch.name+"?"))await api("/api/rooms/"+r.room_id+"/sub-rooms/"+ch.sub_room_id,{method:"DELETE"});
-    await pick(r);
+    await refreshRoomFromTools(r);
   });
   roomToolButton("Set sub-room access",async function(){
     var list=await api("/api/rooms/"+r.room_id+"/sub-rooms");
@@ -2038,7 +2046,7 @@ function roomTools(){
       can_upload:values["role_"+role.role_id+"_upload"]}});
     await api(base,{method:"PUT",headers:JH,body:JSON.stringify({everyone_read:values.everyone_read,
       everyone_send:values.everyone_send,everyone_upload:values.everyone_upload,roles:updated})});
-    await pick(r);
+    await refreshRoomFromTools(r);
   });
   roomToolButton("Manage custom roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
