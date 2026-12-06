@@ -1,3 +1,4 @@
+import hmac
 from pathlib import Path
 from fastapi.staticfiles import StaticFiles
 from .auth import router as auth_router
@@ -87,6 +88,23 @@ class SecurityMiddleware:
                     ))
                 message["headers"] = headers
             await send(message)
+
+        if path != "/health":
+            headers_in = {key.lower(): value for key, value in scope.get("headers", [])}
+            supplied_secret = headers_in.get(b"x-ethiconsortia-proxy-token", b"")
+            try:
+                supplied_secret = supplied_secret.decode("ascii")
+            except UnicodeDecodeError:
+                supplied_secret = ""
+            if not settings.api_proxy_secret or not hmac.compare_digest(
+                supplied_secret, settings.api_proxy_secret
+            ):
+                response = JSONResponse(
+                    {"detail": "Requests must pass through the trusted application gateway."},
+                    status_code=403,
+                )
+                await response(scope, receive, secure_send)
+                return
 
         if is_api:
             headers_in = {key.lower(): value for key, value in scope.get("headers", [])}

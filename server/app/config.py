@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     app_url: str = "http://localhost:8000"
     reset_minutes: int = 30
     cookie_secure: bool = True       # secure by default; override only for local HTTP development
+    api_proxy_secret: str = ""       # required for requests routed through Vercel
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""
