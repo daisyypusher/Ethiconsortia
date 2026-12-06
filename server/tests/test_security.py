@@ -51,6 +51,7 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(bucket), 64)
         self.assertNotEqual(bucket, "login:student")
         self.assertEqual(bucket, auth._login_bucket(" student "))
+        self.assertNotEqual(bucket, auth._login_bucket("student"))
         self.assertNotEqual(bucket, auth._login_bucket("another-student"))
 
     async def test_login_attempts_are_throttled_without_account_lookup(self):
