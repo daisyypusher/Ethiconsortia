@@ -658,9 +658,11 @@ $("tag").onchange=function(){$("label").hidden=this.value!=="other"};
 $("etag").onchange=function(){$("elabel").hidden=this.value!=="other"};
 
 async function pick(r){
-  current=r;dms=[];adms=[];mentionMembers=[];mentionRoomId=null;
-  closeMentionSuggestions();selectedMentions=[];mentionLastValue="";
+  current=r;dms=[];adms=[];
+  closeMentionSuggestions();
   drawRail();closeChat();
+  selectedMentions=[];mentionLastValue="";
+  mentionMembers=[];mentionRoomId=null;
   loadMentionMembers();
   $("app").classList.remove("subs-open");syncScrim();
   $("adms").textContent="";$("adms-head").hidden=true;
@@ -1684,6 +1686,7 @@ async function loadMentionMembers(){
       return {user_id:person.user_id,name:person.name,username:person.username||""};
     });
     mentionRoomId=room.room_id;
+    if(mentionState)drawMentionSuggestions();
   }catch(error){
     if(current===room){mentionMembers=[];mentionRoomId=null}
   }
@@ -1993,8 +1996,7 @@ async function pollUnread(){
     var notificationsEnabled=!!results[0].notifications_enabled&&!!results[1].notifications_enabled;
     var ownPresence=results[1].presence_status||results[0].presence_status||"online";
     if(me.presence_status!==ownPresence)applyPresence({presence_status:ownPresence});
-    unreadAll=list;unreadByRoom={};unreadByThread={};
-    roomList.forEach(function(x){unreadByRoom[x.room_id]=x.n});
+    unreadAll=list;unreadByThread={};
     unreadByRoom={};unreadBySubroom={};mentionByRoom={};mentionBySubroom={};
     roomList.forEach(function(x){
       unreadByRoom[x.room_id]=x.n||0;
@@ -2633,6 +2635,7 @@ $("out").onclick=async function(){
     setInterval(pollAlerts,2000);
     setInterval(function(){if(!document.hidden)loadPeople()},4000);
     setInterval(function(){if(!document.hidden&&current)loadDms()},30000);
+    setInterval(function(){if(!document.hidden&&current)loadMentionMembers()},30000);
   }catch(e){}
 })();
 </script>

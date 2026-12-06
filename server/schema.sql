@@ -308,3 +308,4 @@ create table message_mentions (
   constraint message_mentions_unique_position unique (message_id, user_id, start_index)
 );
 create index message_mentions_user_message on message_mentions (user_id, message_id);
+alter table message_mentions enable row level security;
