@@ -339,7 +339,7 @@ var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUplo
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadBySubroom={},
     mentionByRoom={},mentionBySubroom={},unreadByThread={},unreadSig="";
-var mentionMembers=[],mentionRoomId=null,selectedMentions=[],mentionState=null,
+var mentionMembers=[],mentionSubroomId=null,selectedMentions=[],mentionState=null,
     mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var reactionQueues={},reactionFailures={};
@@ -662,8 +662,7 @@ async function pick(r){
   closeMentionSuggestions();
   drawRail();closeChat();
   selectedMentions=[];mentionLastValue="";
-  mentionMembers=[];mentionRoomId=null;
-  loadMentionMembers();
+  mentionMembers=[];mentionSubroomId=null;
   $("app").classList.remove("subs-open");syncScrim();
   $("adms").textContent="";$("adms-head").hidden=true;
   peopleSig="";if(peopleOpen)loadPeople();
@@ -895,7 +894,9 @@ async function openChat(c){
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
   closeMentionSuggestions();
+  mentionMembers=[];mentionSubroomId=null;
   if(c.thread_id){selectedMentions=[];mentionLastValue=$("msg").value}
+  else loadMentionMembers();
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
     subRoomLabel(c);
   $("feed").textContent="";
@@ -1676,19 +1677,18 @@ function syncMentionOffsets(nextValue){
   mentionLastValue=nextValue;
 }
 async function loadMentionMembers(){
-  var room=current;if(!room)return;
+  var room=current,activeSub=sub;
+  if(!room||!activeSub||activeSub.thread_id||!activeSub.can_send)return;
   try{
-    var data=await api("/api/rooms/"+room.room_id+"/people");
-    if(current!==room)return;
-    mentionMembers=(data.people||[]).filter(function(person){
-      return !person.me&&!person.banned&&person.name;
-    }).map(function(person){
+    var data=await api("/api/sub-rooms/"+activeSub.sub_room_id+"/mention-members");
+    if(current!==room||sub!==activeSub)return;
+    mentionMembers=(data.people||[]).map(function(person){
       return {user_id:person.user_id,name:person.name,username:person.username||""};
     });
-    mentionRoomId=room.room_id;
+    mentionSubroomId=activeSub.sub_room_id;
     if(mentionState)drawMentionSuggestions();
   }catch(error){
-    if(current===room){mentionMembers=[];mentionRoomId=null}
+    if(current===room&&sub===activeSub){mentionMembers=[];mentionSubroomId=null}
   }
 }
 function drawMentionSuggestions(){
@@ -1740,7 +1740,7 @@ function insertMention(person){
 }
 async function updateMentionSuggestions(){
   var input=$("msg"),value=input.value,caret=input.selectionStart;
-  if(!sub||sub.thread_id){closeMentionSuggestions();return}
+  if(!sub||sub.thread_id||!sub.can_send){closeMentionSuggestions();return}
   var at=value.lastIndexOf("@",Math.max(0,caret-1));
   if(at<0||(at>0&&/[\p{L}\p{N}_]/u.test(value.slice(at-1,at)))){
     closeMentionSuggestions();return;
@@ -1749,7 +1749,7 @@ async function updateMentionSuggestions(){
   if(/[\r\n]/.test(query)||query.length>60){closeMentionSuggestions();return}
   mentionState={start:at,query:query};
   mentionActiveIndex=0;
-  if(mentionRoomId!==current.room_id)await loadMentionMembers();
+  if(mentionSubroomId!==sub.sub_room_id)await loadMentionMembers();
   if(!mentionState||!sub||sub.thread_id)return;
   drawMentionSuggestions();
 }
@@ -2635,7 +2635,7 @@ $("out").onclick=async function(){
     setInterval(pollAlerts,2000);
     setInterval(function(){if(!document.hidden)loadPeople()},4000);
     setInterval(function(){if(!document.hidden&&current)loadDms()},30000);
-    setInterval(function(){if(!document.hidden&&current)loadMentionMembers()},30000);
+    setInterval(function(){if(!document.hidden&&current&&sub&&!sub.thread_id)loadMentionMembers()},30000);
   }catch(e){}
 })();
 </script>

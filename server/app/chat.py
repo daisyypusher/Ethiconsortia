@@ -76,6 +76,10 @@ async def _store_mentions(conn, message_id: int, sub_room_id: int, user_id: int,
         "where r.room_id = rm.room_id and b.user_id = rm.user_id)",
         (subroom["room_id"], target_ids, user_id))
     member_names = {row["user_id"]: row["display_name"] for row in await cur.fetchall()}
+    for target_id in list(member_names):
+        target_access = await _access(conn, sub_room_id, target_id)
+        if not target_access["can_read"]:
+            member_names.pop(target_id, None)
     _validate_mention_positions(content, mentions, member_names)
     for mention in mentions:
         await conn.execute(
@@ -230,6 +234,36 @@ async def _access(conn, sub_room_id: int, user_id: int):
     role_perms = await _role_permissions(conn, sr["room_id"], sub_room_id, user_id)
     can_read, can_send, can_upload = _perms(m, banned, sr, role_perms)
     return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload}
+
+@router.get("/sub-rooms/{sub_room_id}/mention-members")
+async def mention_members(sub_room_id: int, user=Depends(current_user)):
+    uid = user["user_id"]
+    async with pool.connection() as conn:
+        access = await _access(conn, sub_room_id, uid)
+        if not access["can_read"] or not access["can_send"]:
+            raise HTTPException(403, "You can't mention members in this sub-room.")
+        cur = await conn.execute(
+            "select u.user_id, coalesce(nullif(u.full_name, ''), u.username) as name, u.username "
+            "from sub_rooms s join room_members rm on rm.room_id = s.room_id "
+            "join users u on u.user_id = rm.user_id "
+            "where s.sub_room_id = %s and rm.user_id <> %s and u.account_deleted_at is null "
+            "and not exists (select 1 from room_bans b "
+            "where b.room_id = rm.room_id and b.user_id = rm.user_id) "
+            "and not exists (select 1 from rooms r join department_bans b "
+            "on b.department_id = r.department_id "
+            "where r.room_id = rm.room_id and b.user_id = rm.user_id) "
+            "order by lower(coalesce(nullif(u.full_name, ''), u.username)), lower(u.username)",
+            (sub_room_id, uid))
+        people = []
+        for person in await cur.fetchall():
+            target_access = await _access(conn, sub_room_id, person["user_id"])
+            if target_access["can_read"]:
+                people.append({
+                    "user_id": person["user_id"], "name": person["name"],
+                    "username": person["username"],
+                })
+    return {"people": people}
+
 
 async def _fetch_one(conn, message_id: int):
     cur = await conn.execute(_SELECT + "where m.message_id = %s", (message_id,))
