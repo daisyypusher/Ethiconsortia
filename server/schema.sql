@@ -16,7 +16,9 @@ create table users (
     check (presence_status in ('online','idle','dnd','offline')),
   presence_expires_at timestamptz,
   presence_updated_at timestamptz not null default now(),
-  last_active_at timestamptz not null default now()
+  last_active_at timestamptz not null default now(),
+  presence_manual boolean not null default false,
+  presence_active boolean not null default false
 );
 create unique index users_username_lower on users (lower(username));
 create unique index users_email_lower on users (lower(email)) where email is not null;

@@ -38,9 +38,9 @@ A room host can share the room's invite code with people they want to invite. Ke
 A room can contain separate sub-rooms for different topics.
 
 - Select a sub-room to open its conversation.
-- Room and sub-room names can include emoji.
-- A room host, department administrator, or member with **Manage Room Settings** can customize every sub-room, including the built-in **General** and **Announcements** channels. Customize its name, channel symbol (such as **#**, **📣**, or **💬**), and an optional emoji accent.
-- Leave the channel symbol blank to use the default for its channel type.
+- Room and sub-room names can include letters, numbers, emoji, and other Unicode characters.
+- A room host, department administrator, or member with **Manage Room Settings** can rename every sub-room, including the built-in **General** and **Announcements** channels, using a single name field.
+- The built-in **General** and **Announcements** sub-rooms display as plain names without a hashtag, channel symbol, or extra emoji.
 - Text sub-rooms are for regular discussion.
 - Announcement sub-rooms are intended for important updates.
 - Use the room and sub-room navigation controls to browse available spaces.
@@ -103,7 +103,7 @@ You can:
 - Save your profile changes.
 - Sign out using the sign-out control.
 
-Online presence changes automatically to Idle after 10 minutes without activity. Your selected presence is shared across rooms. **Offline** hides your presence from other members, but you remain in room membership and searchable in room member lists.
+Your automatic presence is **Online** while you're actively using Ethiconsortia and changes to **Offline** when the app is closed or its tab becomes inactive. The app sends an immediate inactive signal when the browser reports that state; a 90-second heartbeat timeout also catches abrupt disconnects. Manually selected statuses (**Online**, **Idle**, **Do Not Disturb**, or **Offline**) override automatic presence until their reset time. Your selected presence is shared across rooms. When you choose **Offline**, other users can't see that you're online, but you remain in room membership and searchable in room member lists.
 
 Your registered name is fixed in the profile editor.
 

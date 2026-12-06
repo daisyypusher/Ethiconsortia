@@ -3,7 +3,7 @@ import binascii
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from psycopg.errors import UniqueViolation
 
 from .auth import current_user
@@ -53,16 +53,16 @@ class SubRoomPermsIn(BaseModel):
 
 
 class SubRoomIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=50)
     kind: str = "text"
-    channel_symbol: str = Field(default="", max_length=16)
-    emoji: str = Field(default="", max_length=16)
 
 
 class SubRoomRenameIn(BaseModel):
-    name: str | None = Field(default=None, max_length=50)
-    channel_symbol: str | None = Field(default=None, max_length=16)
-    emoji: str | None = Field(default=None, max_length=16)
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=50)
 
 
 async def _department_admin(conn, user_id: int, department_id: str | None) -> bool:
@@ -413,8 +413,6 @@ async def create_sub_room(room_id: int, body: SubRoomIn, user=Depends(current_us
         raise HTTPException(400, "Sub-room name is required.")
     if kind not in ("text", "announcement"):
         raise HTTPException(400, "Choose a text or announcement sub-room.")
-    channel_symbol = body.channel_symbol.strip()
-    emoji = body.emoji.strip()
     async with pool.connection() as conn:
         await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
@@ -422,39 +420,26 @@ async def create_sub_room(room_id: int, body: SubRoomIn, user=Depends(current_us
             "where room_id = %s and visibility = 'public'", (room_id,))
         position = (await cur.fetchone())["position"]
         cur = await conn.execute(
-            "insert into sub_rooms (room_id, name, kind, position, everyone_send, channel_symbol, emoji) "
-            "values (%s, %s, %s, %s, %s, %s, %s) returning sub_room_id, name, kind, position, "
-            "channel_symbol, emoji, everyone_read, everyone_send, everyone_upload",
-            (room_id, name, kind, position, kind != "announcement", channel_symbol, emoji))
+            "insert into sub_rooms (room_id, name, kind, position, everyone_send) "
+            "values (%s, %s, %s, %s, %s) returning sub_room_id, name, kind, position, "
+            "everyone_read, everyone_send, everyone_upload",
+            (room_id, name, kind, position, kind != "announcement"))
         return await cur.fetchone()
 
 
 @router.patch("/rooms/{room_id}/sub-rooms/{sub_room_id}")
 async def rename_sub_room(room_id: int, sub_room_id: int, body: SubRoomRenameIn,
                           user=Depends(current_user)):
-    fields = body.model_dump(exclude_unset=True)
-    if not fields:
-        raise HTTPException(400, "There are no sub-room changes to save.")
-    if "name" in fields:
-        fields["name"] = (fields["name"] or "").strip()
-        if not fields["name"]:
-            raise HTTPException(400, "Sub-room name is required.")
-    for key in ("channel_symbol", "emoji"):
-        if key in fields:
-            fields[key] = (fields[key] or "").strip()
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Sub-room name is required.")
     async with pool.connection() as conn:
         await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
-            "update sub_rooms set "
-            "name = case when %s then %s else name end, "
-            "channel_symbol = case when %s then %s else channel_symbol end, "
-            "emoji = case when %s then %s else emoji end "
+            "update sub_rooms set name = %s "
             "where room_id = %s and sub_room_id = %s and visibility = 'public' and not is_deleted "
-            "returning sub_room_id, name, kind, position, channel_symbol, emoji, "
-            "everyone_read, everyone_send, everyone_upload",
-            ("name" in fields, fields.get("name"),
-             "channel_symbol" in fields, fields.get("channel_symbol"),
-             "emoji" in fields, fields.get("emoji"), room_id, sub_room_id))
+            "returning sub_room_id, name, kind, position, everyone_read, everyone_send, everyone_upload",
+            (name, room_id, sub_room_id))
         row = await cur.fetchone()
         if not row:
             raise HTTPException(404, "No such sub-room.")

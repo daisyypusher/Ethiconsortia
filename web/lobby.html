@@ -274,7 +274,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         </select>
         <button class="action-secondary" id="presence-save" type="button">Save presence</button>
       </div>
-      <p class="note">Online changes to Idle after 10 minutes without activity. Do Not Disturb silences alerts but keeps unread counts. Offline hides your presence from other members, but you remain in the room and searchable in member lists.</p>
+      <p class="note">Online is automatic while you're using Ethiconsortia. You're Offline when the app is closed or this tab is inactive. Manually selected statuses stay in effect until they reset. Do Not Disturb silences alerts but keeps unread counts. Offline: other users can't see that you're online.</p>
     </section>
     <label for="profile-bio-input">About</label>
     <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
@@ -313,18 +313,12 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <form id="subroom-form" class="subroom-fields" novalidate>
     <label for="subroom-name">Sub-room name</label>
     <input id="subroom-name" maxlength="50" autocomplete="off" required>
-    <label for="subroom-kind">Channel type</label>
+    <label id="subroom-kind-label" for="subroom-kind">Channel type</label>
     <select id="subroom-kind">
       <option value="text">Text</option>
       <option value="announcement">Announcements</option>
     </select>
-    <p class="note" id="subroom-kind-note">Channel type is fixed after the sub-room is created.</p>
-    <label for="subroom-symbol">Channel symbol</label>
-    <input id="subroom-symbol" maxlength="16" autocomplete="off" placeholder="# or 📣">
-    <p class="note">Shown before the name. Leave blank to use the default symbol for this channel type.</p>
-    <label for="subroom-emoji">Emoji (optional)</label>
-    <input id="subroom-emoji" maxlength="16" autocomplete="off" placeholder="e.g. 💬">
-    <p class="note">Adds a small accent beside the channel symbol.</p>
+    <p class="note" id="subroom-kind-note">Channel type is chosen when the sub-room is created and can't be changed later.</p>
     <div class="status" id="subroom-status" role="status" aria-live="polite"></div>
     <div class="action-dialog-actions subroom-actions">
       <button class="action-secondary danger" id="subroom-delete" type="button" hidden>Delete sub-room</button>
@@ -391,6 +385,15 @@ function applyProfile(profile){
   setProfileAvatar($("profile-avatar"),me.avatar_url,me.full_name,me.presence_status);
   $("hello").textContent="Welcome, "+me.full_name.split(" ")[0];
 }
+function applyPresence(p){
+  if(!p||!p.presence_status||!me)return;
+  me.presence_status=p.presence_status;
+  $("profile-avatar").dataset.presence=p.presence_status;
+  var preview=$("profile-preview");
+  if(preview)preview.dataset.presence=p.presence_status;
+  peopleSig="";
+  if(peopleOpen)loadPeople();
+}
 async function openProfileEditor(){
   try{
     var profile=await api("/api/profile");
@@ -427,9 +430,7 @@ $("presence-save").onclick=async function(){
   try{
     var p=await api("/api/profile/presence",{method:"PATCH",headers:JH,
       body:JSON.stringify({status:status,expires_in:expiry||null})});
-    me.presence_status=p.presence_status;
-    $("profile-avatar").dataset.presence=p.presence_status;
-    $("profile-preview").dataset.presence=p.presence_status;
+    applyPresence(p);
     st.dataset.state="";st.textContent="Presence updated.";
     peopleSig="";if(peopleOpen)loadPeople();
   }catch(err){st.dataset.state="error";st.textContent=err.message}
@@ -696,9 +697,7 @@ async function loadDms(){
 }
 
 function subRoomLabel(s){
-  var symbol=(s.channel_symbol||"").trim()||(s.kind==="announcement"?"📢":"#");
-  var parts=[symbol,(s.emoji||"").trim(),s.name].filter(Boolean);
-  return parts.join(" ");
+  return s.name;
 }
 function drawSubs(){
   var box=$("subs");box.textContent="";
@@ -1808,10 +1807,7 @@ async function pollUnread(){
     var list=results[0].messages||[],roomList=results[1].rooms||[],missing=false,total=0;
     var notificationsEnabled=!!results[0].notifications_enabled&&!!results[1].notifications_enabled;
     var ownPresence=results[1].presence_status||results[0].presence_status||"online";
-    if(me.presence_status!==ownPresence){
-      me.presence_status=ownPresence;$("profile-avatar").dataset.presence=ownPresence;
-      peopleSig="";if(peopleOpen)loadPeople();
-    }
+    if(me.presence_status!==ownPresence)applyPresence({presence_status:ownPresence});
     unreadAll=list;unreadByRoom={};unreadByThread={};
     roomList.forEach(function(x){unreadByRoom[x.room_id]=x.n});
     list.forEach(function(u){
@@ -2140,14 +2136,13 @@ function openSubRoomEditor(channel){
   var tools=$("rtdlg");if(tools&&tools.open)tools.close();
   $("subroom-title").textContent=channel?"Customize sub-room":"Create sub-room";
   $("subroom-description").textContent=channel
-    ?"Update the name, channel symbol, or optional emoji. This also works for General and Announcements."
-    :"Choose the channel type, name, symbol, and optional emoji.";
+    ?"Change the sub-room name. Letters, numbers, emoji, and other Unicode characters are supported."
+    :"Choose a channel type and name. Letters, numbers, emoji, and other Unicode characters are supported.";
   $("subroom-name").value=channel?channel.name:"";
   $("subroom-kind").value=channel?channel.kind:"text";
-  $("subroom-kind").disabled=!!channel;
+  $("subroom-kind").hidden=!!channel;
+  $("subroom-kind-label").hidden=!!channel;
   $("subroom-kind-note").hidden=!!channel;
-  $("subroom-symbol").value=channel?channel.channel_symbol||"":"";
-  $("subroom-emoji").value=channel?channel.emoji||"":"";
   $("subroom-delete").hidden=!channel;
   $("subroom-status").textContent="";
   $("subroom-status").dataset.state="";
@@ -2163,7 +2158,7 @@ $("subroom-form").onsubmit=async function(event){
   var name=$("subroom-name").value.trim(),status=$("subroom-status"),
       button=$("subroom-save"),channel=editingSubRoom;
   if(!name){status.dataset.state="error";status.textContent="Enter a sub-room name.";return}
-  var body={name:name,channel_symbol:$("subroom-symbol").value.trim(),emoji:$("subroom-emoji").value.trim()};
+  var body={name:name};
   var path="/api/rooms/"+current.room_id+"/sub-rooms";
   if(channel)path+="/"+channel.sub_room_id;
   else body.kind=$("subroom-kind").value;
@@ -2410,20 +2405,35 @@ $("out").onclick=async function(){
     drawRail();
     pollUnread();
     setInterval(pollUnread,4000);
-    var lastHeartbeat=0,heartbeatPending=false;
-    function heartbeat(){
-      if(document.hidden||heartbeatPending||Date.now()-lastHeartbeat<60000)return;
+    var lastHeartbeat=0,heartbeatPending=false,inactiveSent=false;
+    function heartbeat(force){
+      if(document.hidden||heartbeatPending||(!force&&Date.now()-lastHeartbeat<30000))return;
       lastHeartbeat=Date.now();heartbeatPending=true;
-      api("/api/profile/presence/heartbeat",{method:"POST"}).then(function(p){
-        if(p&&p.presence_status&&me.presence_status!==p.presence_status){
-          me.presence_status=p.presence_status;$("profile-avatar").dataset.presence=p.presence_status;
-          peopleSig="";if(peopleOpen)loadPeople();
-        }
-      }).catch(function(){}).finally(function(){heartbeatPending=false});
+      api("/api/profile/presence/heartbeat",{method:"POST"}).then(applyPresence)
+        .catch(function(){}).finally(function(){
+          heartbeatPending=false;
+          if(!document.hidden&&lastHeartbeat===0)heartbeat(true);
+        });
     }
-    heartbeat();
+    function markPresenceInactive(){
+      if(inactiveSent)return;
+      inactiveSent=true;
+      fetch("/api/profile/presence/inactive",{
+        method:"POST",credentials:"same-origin",headers:JH,keepalive:true
+      }).catch(function(){});
+    }
+    document.addEventListener("visibilitychange",function(){
+      if(document.hidden)markPresenceInactive();
+      else{inactiveSent=false;lastHeartbeat=0;heartbeat(true)}
+    });
+    window.addEventListener("pagehide",markPresenceInactive);
+    window.addEventListener("pageshow",function(){
+      if(!document.hidden){inactiveSent=false;lastHeartbeat=0;heartbeat(true)}
+    });
+    heartbeat(true);
+    setInterval(function(){heartbeat(false)},30000);
     ["pointerdown","pointermove","keydown","touchstart","wheel"].forEach(function(evt){
-      document.addEventListener(evt,heartbeat,{passive:true});
+      document.addEventListener(evt,function(){heartbeat(false)},{passive:true});
     });
     pollAlerts();
     setInterval(pollAlerts,2000);

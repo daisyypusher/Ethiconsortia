@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,12 +11,11 @@ router = APIRouter(prefix="/api", tags=["presence"])
 
 PRESENCE_SQL = """case
     when u.presence_expires_at is not null and u.presence_expires_at <= now()
-        then 'online'
-    when u.presence_status = 'offline' then 'offline'
-    when u.presence_status = 'dnd' then 'dnd'
-    when u.presence_status = 'idle' then 'idle'
-    when u.last_active_at <= now() - interval '10 minutes' then 'idle'
-    else 'online'
+        then case when u.presence_active and u.last_active_at > now() - interval '90 seconds'
+                  then 'online' else 'offline' end
+    when u.presence_manual then u.presence_status
+    when u.presence_active and u.last_active_at > now() - interval '90 seconds' then 'online'
+    else 'offline'
 end"""
 
 
@@ -25,15 +24,13 @@ class PresenceIn(BaseModel):
     expires_in: int | None = Field(default=None)
 
 
-def resolve_presence_status(status, expires_at, last_active_at, now=None):
+def resolve_presence_status(status, expires_at, *, manual, active, now=None):
     now = now or datetime.now(timezone.utc)
     if expires_at is not None and expires_at <= now:
-        return "online"
-    if status in ("idle", "dnd", "offline"):
+        return "online" if active else "offline"
+    if manual:
         return status
-    if last_active_at is not None and last_active_at <= now - timedelta(minutes=10):
-        return "idle"
-    return "online"
+    return "online" if active else "offline"
 
 
 def notifications_enabled(status):
@@ -66,6 +63,7 @@ async def update_presence(body: PresenceIn, user=Depends(current_user)):
             "update users set presence_status = %s, "
             "presence_expires_at = case when %s is null then null "
             "else now() + make_interval(secs => %s) end, "
+            "presence_manual = true, presence_active = true, "
             "presence_updated_at = now(), last_active_at = now() "
             "where user_id = %s",
             (body.status, body.expires_in, body.expires_in, user["user_id"]),
@@ -77,11 +75,23 @@ async def update_presence(body: PresenceIn, user=Depends(current_user)):
 async def presence_heartbeat(user=Depends(current_user)):
     async with pool.connection() as conn:
         await conn.execute(
-            "update users set last_active_at = now(), "
+            "update users set last_active_at = now(), presence_active = true, "
             "presence_status = case when presence_expires_at is not null and presence_expires_at <= now() "
             "then 'online' else presence_status end, "
+            "presence_manual = case when presence_expires_at is not null and presence_expires_at <= now() "
+            "then false else presence_manual end, "
             "presence_expires_at = case when presence_expires_at is not null and presence_expires_at <= now() "
             "then null else presence_expires_at end where user_id = %s",
+            (user["user_id"],),
+        )
+        return await _current_presence(conn, user["user_id"])
+
+
+@router.post("/profile/presence/inactive")
+async def presence_inactive(user=Depends(current_user)):
+    async with pool.connection() as conn:
+        await conn.execute(
+            "update users set presence_active = false where user_id = %s",
             (user["user_id"],),
         )
         return await _current_presence(conn, user["user_id"])
