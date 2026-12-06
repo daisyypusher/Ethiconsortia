@@ -37,6 +37,11 @@ class MentionValidationTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             chat._validate_mention_positions("@John Doe", [mention], {})
 
+    def test_mention_suggestion_endpoint_includes_profile_avatar(self):
+        source = (Path(__file__).resolve().parents[1] / "app" / "chat.py").read_text().lower()
+        self.assertIn("u.avatar_path", source)
+        self.assertIn('"avatar_url": await signed_avatar_url(person["avatar_path"])', source)
+
     def test_username_index_is_case_sensitive_and_unique(self):
         schema = (Path(__file__).resolve().parents[1] / "schema.sql").read_text().lower()
         self.assertIn("create unique index users_username_exact on users (username)", schema)
