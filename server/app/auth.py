@@ -70,8 +70,9 @@ _LOGIN_GC_BUCKET = _h("rate-limit-maintenance:login")
 
 
 def _login_bucket(username: str) -> str:
-    # Keep throttling aligned with case-sensitive account identity.
-    return _h(f"login:{username.strip()}")
+    # Normalize throttle buckets so changing letter case cannot evade the attempt limit.
+    # Account lookup itself remains case-sensitive.
+    return _h(f"login:{username.strip().casefold()}")
 
 
 async def _consume_login_attempt(conn, username: str):
