@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 from .auth import current_user
 from .chat import _member
 from .db import pool
+from .presence import PRESENCE_SQL
 
 router = APIRouter(prefix="/api", tags=["alerts"])
 
@@ -51,7 +52,13 @@ async def alerts_count(user=Depends(current_user)):
         cur = await conn.execute(
             "select exists (select 1 from rooms where host_id = %(me)s) as h", p)
         hosts = (await cur.fetchone())["h"]
-    return {"unread": n, "show": bool(p["admin"] or hosts or user["role"] == "professor")}
+        cur = await conn.execute(
+            "select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s",
+            (user["user_id"],),
+        )
+        presence = await cur.fetchone()
+    return {"unread": n, "show": bool(p["admin"] or hosts or user["role"] == "professor"),
+            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
 
 
 @router.get("/alerts")
