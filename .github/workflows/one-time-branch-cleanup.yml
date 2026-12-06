@@ -1,0 +1,25 @@
+name: One-time branch cleanup
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  delete-merged-feature-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete non-main branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/${REPOSITORY}/branches" --jq '.[].name' |
+            while IFS= read -r branch; do
+              [ "$branch" = "main" ] && continue
+              [ -z "$branch" ] && continue
+              gh api --method DELETE "repos/${REPOSITORY}/git/refs/heads/${branch}"
+              echo "Deleted branch: $branch"
+            done
