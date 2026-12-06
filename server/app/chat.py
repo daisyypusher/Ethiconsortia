@@ -6,6 +6,7 @@ from .moderation import screen
 from .rate_limits import enforce_message_rate
 from .auth import current_user
 from .db import pool
+from .presence import PRESENCE_SQL
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
@@ -46,7 +47,8 @@ def _tag_text(tag: str, label: str | None) -> str:
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, m.is_system, "
-    "m.edited_at, m.created_at, u.full_name, u.username, u.role "
+    "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
+    + PRESENCE_SQL + " as presence_status "
     "from messages m join users u on u.user_id = m.sender_id ")
 
 
@@ -54,6 +56,7 @@ def _msg(r: dict, me: int) -> dict:
     return {
         "message_id": r["message_id"], "sender_id": r["sender_id"],
         "name": r["full_name"] or r["username"], "role": r["role"],
+        "presence_status": r.get("presence_status", "online"),
         "content": r["content"], "tag": r["tag"], "tag_label": r["tag_label"],
         "is_edited": r["is_edited"], "is_system": bool(r.get("is_system", False)),
         "created_at": r["created_at"],
@@ -75,7 +78,7 @@ async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
 
 async def _member(conn, room_id: int, user_id: int):
     cur = await conn.execute(
-        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members "
+        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members, rm.can_manage_room_settings "
         "from room_members rm where rm.room_id = %s and rm.user_id = %s",
         (room_id, user_id))
     m = await cur.fetchone()
@@ -88,7 +91,7 @@ async def _member(conn, room_id: int, user_id: int):
     else:
         m = {"room_role": "admin", "can_send_messages": False,
              "can_read_history": True, "can_manage_members": True,
-             "is_member": False, "is_dept_admin": True}
+             "can_manage_room_settings": True, "is_member": False, "is_dept_admin": True}
     cur = await conn.execute(
         "select exists (select 1 from room_bans where room_id = %s and user_id = %s) as room_banned, "
         "exists (select 1 from rooms r join department_bans b "
@@ -154,7 +157,7 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
             "from sub_rooms where room_id = %s and visibility = 'public' and not is_deleted "
             "order by position, sub_room_id", (room_id,))
         rows = await cur.fetchall()
-        manager = m["room_role"] == "host" or m["is_dept_admin"]
+        manager = m["room_role"] == "host" or m["is_dept_admin"] or m.get("can_manage_room_settings", False)
         role_flags = {}
         if m["is_member"]:
             cur = await conn.execute(
@@ -175,6 +178,38 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
         out.append(item)
     return out
 
+@router.get("/rooms/unread")
+async def room_unread(user=Depends(current_user)):
+    uid = user["user_id"]
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "select s.sub_room_id, s.room_id from sub_rooms s join rooms r on r.room_id = s.room_id "
+            "where s.visibility = 'public' and not s.is_deleted and not r.is_archived "
+            "and exists (select 1 from room_members rm where rm.room_id = r.room_id and rm.user_id = %s) "
+            "and not exists (select 1 from room_bans b where b.room_id = r.room_id and b.user_id = %s) "
+            "and not exists (select 1 from department_bans b where b.department_id = r.department_id and b.user_id = %s)",
+            (uid, uid, uid))
+        subrooms = await cur.fetchall()
+        counts = {}
+        for item in subrooms:
+            access = await _access(conn, item["sub_room_id"], uid)
+            if not access["can_read"]:
+                continue
+            cur = await conn.execute(
+                "select count(*) as n from messages m left join room_read_cursors c "
+                "on c.sub_room_id = m.sub_room_id and c.user_id = %s "
+                "where m.sub_room_id = %s and m.sender_id <> %s "
+                "and m.message_id > coalesce(c.last_read_message_id, 0)",
+                (uid, item["sub_room_id"], uid))
+            n = (await cur.fetchone())["n"]
+            if n:
+                counts[item["room_id"]] = counts.get(item["room_id"], 0) + n
+        cur = await conn.execute("select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s", (uid,))
+        presence = await cur.fetchone()
+    return {"rooms": [{"room_id": room_id, "n": n} for room_id, n in counts.items()],
+            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
+
+
 @router.get("/sub-rooms/{sub_room_id}/messages")
 async def messages(sub_room_id: int, after: int | None = None,
                    since: datetime | None = None, user=Depends(current_user)):
@@ -193,6 +228,15 @@ async def messages(sub_room_id: int, after: int | None = None,
                 "or (m.is_edited and m.edited_at > %s)) order by m.message_id",
                 (sub_room_id, after, since or datetime(1970, 1, 1, tzinfo=timezone.utc)))
         rows = await cur.fetchall()
+        cur = await conn.execute(
+            "select coalesce(max(message_id), 0) as last_id from messages where sub_room_id = %s",
+            (sub_room_id,))
+        latest_read_id = (await cur.fetchone())["last_id"]
+        await conn.execute(
+            "insert into room_read_cursors (user_id, sub_room_id, last_read_message_id) "
+            "values (%s, %s, %s) on conflict (user_id, sub_room_id) do update set "
+            "last_read_message_id = greatest(room_read_cursors.last_read_message_id, excluded.last_read_message_id), updated_at = now()",
+            (user["user_id"], sub_room_id, latest_read_id))
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, user["user_id"]) for r in rows],

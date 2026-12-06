@@ -84,9 +84,10 @@ async def alerts_read(body: ReadIn, user=Depends(current_user)):
 
 # ---------- filtered words ----------
 async def _staff_member(conn, room_id, user):
-    if user["role"] not in ("professor", "admin"):
-        raise HTTPException(403, "Only professors and admins manage filtered words.")
-    await _member(conn, room_id, user["user_id"])
+    member, _ = await _member(conn, room_id, user["user_id"])
+    if not (member["is_dept_admin"] or member["room_role"] == "host"
+            or member.get("can_manage_room_settings", False)):
+        raise HTTPException(403, "You need the Manage Room Settings permission.")
 
 
 @router.get("/rooms/{room_id}/words")

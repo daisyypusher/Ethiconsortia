@@ -7,12 +7,14 @@ from .rate_limits import enforce_message_rate
 from .auth import current_user
 from .chat import EditIn, SendIn, TagIn, _is_dept_admin, _member, _msg, _tag, _tag_text
 from .db import pool
+from .presence import PRESENCE_SQL
 
 router = APIRouter(prefix="/api", tags=["dm"])
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, "
-    "m.edited_at, m.created_at, u.full_name, u.username, u.role "
+    "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
+    + PRESENCE_SQL + " as presence_status "
     "from dm_messages m join users u on u.user_id = m.sender_id ")
 
 
@@ -72,7 +74,8 @@ async def room_members(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         await _member(conn, room_id, user["user_id"])
         cur = await conn.execute(
-            "select u.user_id, u.full_name, u.username, u.role, rm.room_role "
+            "select u.user_id, u.full_name, u.username, u.role, rm.room_role, "
+            + PRESENCE_SQL + " as presence_status "
             "from room_members rm join users u on u.user_id = rm.user_id "
             "where rm.room_id = %s and rm.user_id <> %s and not exists "
             "(select 1 from room_bans b where b.room_id = rm.room_id and b.user_id = rm.user_id) "
@@ -83,7 +86,8 @@ async def room_members(room_id: int, user=Depends(current_user)):
             (room_id, user["user_id"]))
         rows = await cur.fetchall()
     return [{"user_id": r["user_id"], "name": r["full_name"] or r["username"],
-             "role": r["role"], "room_role": r["room_role"]} for r in rows]
+             "role": r["role"], "room_role": r["room_role"],
+             "presence_status": r["presence_status"]} for r in rows]
 
 
 @router.get("/rooms/{room_id}/dms")
@@ -93,6 +97,7 @@ async def my_threads(room_id: int, user=Depends(current_user)):
         await _member(conn, room_id, uid)
         cur = await conn.execute(
             "select t.thread_id, u.user_id, u.full_name, u.username, u.role, "
+            + PRESENCE_SQL + " as presence_status, "
             "coalesce((select max(m.created_at) from dm_messages m "
             "          where m.thread_id = t.thread_id), t.created_at) as last_at "
             "from dm_threads t "
@@ -104,7 +109,7 @@ async def my_threads(room_id: int, user=Depends(current_user)):
         rows = await cur.fetchall()
     return [{"thread_id": r["thread_id"], "user_id": r["user_id"],
              "name": r["full_name"] or r["username"], "role": r["role"],
-             "last_at": r["last_at"]} for r in rows]
+             "presence_status": r["presence_status"], "last_at": r["last_at"]} for r in rows]
 
 @router.get("/rooms/{room_id}/dms/all")
 async def all_threads(room_id: int, user=Depends(current_user)):
@@ -181,9 +186,11 @@ async def unread(user=Depends(current_user)):
             "group by t.thread_id, t.room_id, r.room_name, u.user_id, u.full_name, u.username "
             "order by last_at desc", (uid, uid, uid, uid))
         rows = await cur.fetchall()
-    return [{"thread_id": r["thread_id"], "room_id": r["room_id"], "room_name": r["room_name"],
-             "from_name": r["full_name"] or r["username"], "n": r["n"],
-             "last_at": r["last_at"]} for r in rows]
+    cur = await conn.execute("select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s", (uid,))
+    presence = await cur.fetchone()
+    return {"messages": [{"thread_id": r["thread_id"], "room_id": r["room_id"], "room_name": r["room_name"],
+             "from_name": r["full_name"] or r["username"], "n": r["n"], "last_at": r["last_at"]} for r in rows],
+            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
 
 
 @router.get("/dms/{thread_id}/messages")

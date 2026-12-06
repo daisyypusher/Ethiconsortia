@@ -67,21 +67,25 @@ Depending on the message and your permissions, you may be able to:
 
 On a touch device, press and hold a message to open its quick actions. You can also use the message's action menu.
 
-## 5. Send private messages
+## 5. Send Direct Messages
 
-Private messages let you have a conversation outside a room.
+Direct Messages let you have a conversation with another member outside the room's public sub-room conversations.
 
-- Open **Private messages** in the room sidebar.
-- Select the **+** button to start a new private conversation.
-- Choose the person you want to message.
-- Open an existing conversation to continue it.
+- Open the **Members** panel in the room you share.
+- Search for the person by name. Search results are limited to members of the selected room; offline members remain searchable.
+- Select a member's name or profile picture to open their profile, then choose **Message**.
+- You can also select a member's profile picture in a conversation to open their profile and start a Direct Message.
+- Open **Direct Messages** in the room sidebar to continue an existing conversation.
 
-Private conversations have their own message history and support the messaging features available in the app.
+Direct Messages keep their own message history and follow the room's existing membership and access rules.
 
-## 6. View members and activity
+## 6. View members, presence, and unread activity
 
-- Select the **Members** button in a conversation to view the members available in that room.
-- Unread indicators help you spot rooms and private conversations with new activity.
+- Select **Members** in a conversation to view members of the selected room.
+- Use **Search room members** to find a member in that room. Members with Offline status remain in search results.
+- Profile pictures show a presence indicator: green for Online, 💤 for Idle, 🔕 for Do Not Disturb, and gray for Offline.
+- The room rail shows unread message counts on each room icon. Counts are abbreviated for large totals.
+- Do Not Disturb suppresses notification alerts and pop-ups while preserving unread messages and room counts.
 - The flagged-messages control, when available to your account, opens messages that have been flagged for review.
 
 ## 7. Manage your profile and account
@@ -91,8 +95,12 @@ Open **Settings** beside your profile to manage your account information.
 You can:
 - Add, change, or remove your profile photo.
 - Edit your **About** text.
+- Set your global presence to **Online**, **Idle**, **Do Not Disturb**, or **Offline**.
+- Choose when your selected presence resets: 15 minutes, 1 hour, 1 day, 3 days, 1 week, or forever.
 - Save your profile changes.
 - Sign out using the sign-out control.
+
+Online presence changes automatically to Idle after 10 minutes without activity. Your selected presence is shared across rooms.
 
 Your registered name is fixed in the profile editor.
 
@@ -102,14 +110,15 @@ Account deletion is permanent and requires your current password and a confirmat
 
 ## 8. Room hosts and room moderators
 
-Ethiconsortia uses room-level permissions. A member who has been granted the **Manage members** permission can help manage membership in that room. This is a permission, not a separate account type.
+Ethiconsortia uses independent room-level permissions. **Manage members** controls membership actions; **Manage Room Settings** controls room details, sub-room structure, and filtered-word settings. A member may have one permission without the other. The room host or a department administrator can grant these permissions.
 
 Depending on the room and granted permissions, room hosts and authorized managers can:
 
 - Review room members.
 - Manage member access.
-- Configure room details and room structure when they are the host or an authorized administrator.
+- Configure room details and room structure when they have **Manage Room Settings**.
 - Create, rename, and remove sub-rooms.
+- Manage filtered words from **Room settings and tools**; filtered words are not displayed directly in the room lobby.
 - Create room-specific roles and assign them to members.
 - Set which roles can read, send messages, or upload files in a sub-room.
 - Archive or restore rooms when authorized.

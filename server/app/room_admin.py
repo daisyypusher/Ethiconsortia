@@ -35,6 +35,7 @@ class MemberPermsIn(BaseModel):
     can_send_messages: bool
     can_read_history: bool
     can_manage_members: bool
+    can_manage_room_settings: bool | None = None
 
 
 class RolePermIn(BaseModel):
@@ -80,8 +81,12 @@ def _can_manage_members(member: dict | None, admin: bool) -> bool:
     return bool(admin or (member and member["can_manage_members"]))
 
 
+def _can_manage_room_settings(member: dict | None, admin: bool) -> bool:
+    return bool(admin or (member and (member["room_role"] == "host" or member["can_manage_room_settings"])))
+
+
 async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
-                     host_or_admin: bool = False):
+                     host_or_admin: bool = False, room_settings: bool = False):
     cur = await conn.execute(
         "select room_id, room_name, description, host_id, invite_code, department_id, "
         "department_name, logo, is_archived, archived_at from rooms where room_id = %s",
@@ -97,7 +102,7 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
         if await cur.fetchone():
             raise HTTPException(403, "You are banned from this department.")
     cur = await conn.execute(
-        "select room_role, can_manage_members from room_members "
+        "select room_role, can_manage_members, can_manage_room_settings from room_members "
         "where room_id = %s and user_id = %s", (room_id, user_id))
     member = await cur.fetchone()
     admin = await _department_admin(conn, user_id, room["department_id"])
@@ -105,13 +110,16 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
     # Host-only configuration routes are separate; member management follows
     # the stored permission, with only department admins bypassing it.
     can_manage = _can_manage_members(member, admin)
+    can_manage_settings = _can_manage_room_settings(member, admin)
     if not member and not admin:
         raise HTTPException(403, "You are not in this room.")
     if host_or_admin and not (admin or host):
         raise HTTPException(403, "Only the host or a department administrator can do that.")
+    if room_settings and not can_manage_settings:
+        raise HTTPException(403, "You need the Manage Room Settings permission.")
     if manager and not can_manage:
         raise HTTPException(403, "You can't manage members in this room.")
-    return room, member, {"admin": admin, "host": host, "manage": can_manage}
+    return room, member, {"admin": admin, "host": host, "manage": can_manage, "settings": can_manage_settings}
 
 
 def _check_logo(data_url: str | None):
@@ -163,13 +171,15 @@ async def archived_rooms(user=Depends(current_user)):
 async def room_settings(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         room, _, v = await _room_gate(conn, room_id, user["user_id"])
-        if not (v["admin"] or v["host"]):
-            raise HTTPException(403, "Only the host or a department administrator can manage room settings.")
+        if not v["settings"]:
+            raise HTTPException(403, "You need the Manage Room Settings permission.")
         result = {k: room[k] for k in (
             "room_id", "room_name", "description", "department_id",
             "department_name", "logo", "is_archived", "archived_at")}
         result["invite_code"] = room["invite_code"] if v["host"] else None
         result["is_department_admin"] = v["admin"]
+        result["can_manage_settings"] = v["settings"]
+        result["can_archive"] = v["admin"] or v["host"]
         return result
 
 
@@ -190,7 +200,7 @@ async def update_room(room_id: int, body: RoomUpdateIn, user=Depends(current_use
     if set(fields) - allowed:
         raise HTTPException(400, "Unsupported room setting.")
     async with pool.connection() as conn:
-        _, _, v = await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "update rooms set "
             "room_name = case when %s then %s else room_name end, "
@@ -210,6 +220,8 @@ async def update_room(room_id: int, body: RoomUpdateIn, user=Depends(current_use
         if not v["host"]:
             row["invite_code"] = None
         row["is_department_admin"] = v["admin"]
+        row["can_manage_settings"] = v["settings"]
+        row["can_archive"] = v["admin"] or v["host"]
         return row
 
 
@@ -398,7 +410,7 @@ async def create_sub_room(room_id: int, body: SubRoomIn, user=Depends(current_us
     if kind not in ("text", "announcement"):
         raise HTTPException(400, "Choose a text or announcement sub-room.")
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "select coalesce(max(position), -1) + 1 as position from sub_rooms "
             "where room_id = %s and visibility = 'public'", (room_id,))
@@ -418,7 +430,7 @@ async def rename_sub_room(room_id: int, sub_room_id: int, body: SubRoomRenameIn,
     if not name:
         raise HTTPException(400, "Sub-room name is required.")
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "update sub_rooms set name = %s where room_id = %s and sub_room_id = %s "
             "and visibility = 'public' and not is_deleted "
@@ -433,7 +445,7 @@ async def rename_sub_room(room_id: int, sub_room_id: int, body: SubRoomRenameIn,
 @router.delete("/rooms/{room_id}/sub-rooms/{sub_room_id}", status_code=204)
 async def delete_sub_room(room_id: int, sub_room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
-        room, _, _ = await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        room, _, _ = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "select sub_room_id from sub_rooms where room_id = %s and sub_room_id = %s "
             "and visibility = 'public' and not is_deleted", (room_id, sub_room_id))
@@ -450,7 +462,7 @@ async def delete_sub_room(room_id: int, sub_room_id: int, user=Depends(current_u
 @router.get("/rooms/{room_id}/sub-rooms/{sub_room_id}/permissions")
 async def get_sub_room_permissions(room_id: int, sub_room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "select everyone_read, everyone_send, everyone_upload from sub_rooms "
             "where room_id = %s and sub_room_id = %s and visibility = 'public' and not is_deleted",
@@ -471,7 +483,7 @@ async def get_sub_room_permissions(room_id: int, sub_room_id: int, user=Depends(
 async def set_sub_room_permissions(room_id: int, sub_room_id: int, body: SubRoomPermsIn,
                                    user=Depends(current_user)):
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "select 1 from sub_rooms where room_id = %s and sub_room_id = %s "
             "and visibility = 'public' and not is_deleted", (room_id, sub_room_id))
@@ -501,7 +513,7 @@ async def set_sub_room_permissions(room_id: int, sub_room_id: int, body: SubRoom
 @router.get("/rooms/{room_id}/roles")
 async def room_roles(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "select role_id, role_name from room_roles where room_id = %s order by lower(role_name)",
             (room_id,))
@@ -514,7 +526,7 @@ async def create_role(room_id: int, body: RoleIn, user=Depends(current_user)):
     if not name:
         raise HTTPException(400, "Role name is required.")
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         try:
             cur = await conn.execute(
                 "insert into room_roles (room_id, role_name) values (%s, %s) "
@@ -527,7 +539,7 @@ async def create_role(room_id: int, body: RoleIn, user=Depends(current_user)):
 @router.delete("/rooms/{room_id}/roles/{role_id}", status_code=204)
 async def delete_role(room_id: int, role_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
             "delete from room_roles where room_id = %s and role_id = %s returning role_id",
             (room_id, role_id))
@@ -540,9 +552,10 @@ async def assign_roles(room_id: int, target_id: int, body: RoleAssignmentIn,
                        user=Depends(current_user)):
     role_ids = list(dict.fromkeys(body.role_ids))
     async with pool.connection() as conn:
-        await _room_gate(conn, room_id, user["user_id"], host_or_admin=True)
+        await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
-            "select rm.room_role, u.role from room_members rm join users u on u.user_id = rm.user_id "
+            "select rm.room_role, rm.can_manage_room_settings, u.role "
+            "from room_members rm join users u on u.user_id = rm.user_id "
             "where rm.room_id = %s and rm.user_id = %s", (room_id, target_id))
         target = await cur.fetchone()
         if not target:
@@ -571,7 +584,7 @@ async def get_member_permissions(room_id: int, target_id: int, user=Depends(curr
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], manager=True)
         cur = await conn.execute(
-            "select can_send_messages, can_read_history, can_manage_members "
+            "select can_send_messages, can_read_history, can_manage_members, can_manage_room_settings "
             "from room_members where room_id = %s and user_id = %s", (room_id, target_id))
         row = await cur.fetchone()
         if not row:
@@ -590,7 +603,8 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], manager=True)
         cur = await conn.execute(
-            "select rm.room_role, u.role from room_members rm join users u on u.user_id = rm.user_id "
+            "select rm.room_role, rm.can_manage_room_settings, u.role "
+            "from room_members rm join users u on u.user_id = rm.user_id "
             "where rm.room_id = %s and rm.user_id = %s", (room_id, target_id))
         target = await cur.fetchone()
         if not target:
@@ -599,11 +613,17 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
             raise HTTPException(403, "Only a department administrator can change the host's permissions.")
         if target["role"] == "admin" and not v["admin"]:
             raise HTTPException(403, "You can't change an administrator's permissions.")
+        if (body.can_manage_room_settings is not None
+                and body.can_manage_room_settings != target["can_manage_room_settings"]
+                and not (v["admin"] or v["host"])):
+            raise HTTPException(403, "Only the host or a department administrator can change Manage Room Settings.")
         cur = await conn.execute(
             "update room_members set can_send_messages = %s, can_read_history = %s, "
-            "can_manage_members = %s where room_id = %s and user_id = %s "
-            "returning can_send_messages, can_read_history, can_manage_members",
-            (body.can_send_messages, body.can_read_history, body.can_manage_members, room_id, target_id))
+            "can_manage_members = %s, can_manage_room_settings = coalesce(%s, can_manage_room_settings) "
+            "where room_id = %s and user_id = %s "
+            "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings",
+            (body.can_send_messages, body.can_read_history, body.can_manage_members,
+             body.can_manage_room_settings, room_id, target_id))
         return await cur.fetchone()
 
 

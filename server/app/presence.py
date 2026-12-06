@@ -73,10 +73,15 @@ async def update_presence(body: PresenceIn, user=Depends(current_user)):
         return await _current_presence(conn, user["user_id"])
 
 
-@router.post("/profile/presence/heartbeat", status_code=204)
+@router.post("/profile/presence/heartbeat")
 async def presence_heartbeat(user=Depends(current_user)):
     async with pool.connection() as conn:
         await conn.execute(
-            "update users set last_active_at = now() where user_id = %s",
+            "update users set last_active_at = now(), "
+            "presence_status = case when presence_expires_at is not null and presence_expires_at <= now() "
+            "then 'online' else presence_status end, "
+            "presence_expires_at = case when presence_expires_at is not null and presence_expires_at <= now() "
+            "then null else presence_expires_at end where user_id = %s",
             (user["user_id"],),
         )
+        return await _current_presence(conn, user["user_id"])

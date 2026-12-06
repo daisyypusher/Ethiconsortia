@@ -4,6 +4,7 @@ from .auth import current_user
 from .chat import _member
 from .db import pool
 from .profile import signed_avatar_url
+from .presence import PRESENCE_SQL
 
 router = APIRouter(prefix="/api/rooms", tags=["people"])
 class HostIn(BaseModel):
@@ -17,7 +18,8 @@ async def _viewer(conn, room_id: int, user_id: int):
     m, _ = await _member(conn, room_id, user_id)
     admin = bool(m["is_dept_admin"])
     return {"admin": admin, "host": m["room_role"] == "host",
-            "manage": admin or bool(m["is_member"] and m["can_manage_members"])}
+            "manage": admin or bool(m["is_member"] and m["can_manage_members"]),
+            "settings": admin or bool(m["is_member"] and (m["room_role"] == "host" or m.get("can_manage_room_settings", False)))}
 
 
 def _can_kick(v, target_sys_role, target_room_role, is_me):
@@ -35,7 +37,8 @@ async def people(room_id: int, user=Depends(current_user)):
         cur = await conn.execute(
             "select u.user_id, u.full_name, u.username, u.role, u.school_department_name, u.bio, u.avatar_path, "
             "rm.room_role, rm.joined_at, rm.can_send_messages, rm.can_read_history, "
-            "rm.can_manage_members, coalesce((select json_agg(json_build_object("
+            "rm.can_manage_members, rm.can_manage_room_settings, " + PRESENCE_SQL + " as presence_status, "
+            "coalesce((select json_agg(json_build_object("
             "'role_id', rr.role_id, 'role_name', rr.role_name) order by lower(rr.role_name)) "
             "from room_member_roles mr join room_roles rr on rr.role_id = mr.role_id "
             "where mr.room_id = rm.room_id and mr.user_id = rm.user_id), '[]'::json) as custom_roles, "
@@ -60,14 +63,17 @@ async def people(room_id: int, user=Depends(current_user)):
             "user_id": r["user_id"], "name": r["full_name"] or r["username"],
             "bio": r["bio"] or "", "avatar_url": await signed_avatar_url(r["avatar_path"]),
             "role": r["role"], "room_role": r["room_role"],
+            "presence_status": r["presence_status"],
             "banned": r["banned"], "me": me,
             "can_kick": _can_kick(v, r["role"], r["room_role"], me),
             "can_unban": bool(r["banned"] and (v["admin"] or v["host"])),
             "permissions": {"can_send_messages": r["can_send_messages"],
                             "can_read_history": r["can_read_history"],
-                            "can_manage_members": r["can_manage_members"]},
+                            "can_manage_members": r["can_manage_members"],
+                            "can_manage_room_settings": r["can_manage_room_settings"]},
             "custom_roles": r["custom_roles"] or [],
             "can_edit_permissions": can_edit_permissions,
+            "can_edit_room_settings_permission": v["admin"] or v["host"],
             "can_assign_roles": (v["admin"] or v["host"])
                                 and r["room_role"] != "host" and r["role"] != "admin",
         }
@@ -137,11 +143,11 @@ async def assign_host(room_id: int, body: HostIn, user=Depends(current_user)):
             raise HTTPException(400, "Unban them first.")
         async with conn.transaction():
             await conn.execute(      # old host becomes a plain member
-                "update room_members set room_role = 'member', can_manage_members = false "
+                "update room_members set room_role = 'member', can_manage_members = false, can_manage_room_settings = false "
                 "where room_id = %s and room_role = 'host'", (room_id,))
             await conn.execute(      # new host gets full permissions
                 "update room_members set room_role = 'host', can_send_messages = true, "
-                "can_read_history = true, can_manage_members = true "
+                "can_read_history = true, can_manage_members = true, can_manage_room_settings = true "
                 "where room_id = %s and user_id = %s", (room_id, body.user_id))
             await conn.execute(
                 "update rooms set host_id = %s where room_id = %s", (body.user_id, room_id))

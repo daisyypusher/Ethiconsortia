@@ -11,7 +11,12 @@ create table users (
   school_staff_ref       text,
   school_department_id   text,
   school_department_name text,
-  created_at    timestamptz not null default now()
+  created_at    timestamptz not null default now(),
+  presence_status text not null default 'online'
+    check (presence_status in ('online','idle','dnd','offline')),
+  presence_expires_at timestamptz,
+  presence_updated_at timestamptz not null default now(),
+  last_active_at timestamptz not null default now()
 );
 create unique index users_username_lower on users (lower(username));
 create unique index users_email_lower on users (lower(email)) where email is not null;
@@ -56,6 +61,7 @@ create table room_members (
   can_send_messages  boolean not null default true,
   can_read_history   boolean not null default true,
   can_manage_members boolean not null default false,
+  can_manage_room_settings boolean not null default false,
   joined_at          timestamptz not null default now(),
   primary key (room_id, user_id)
 );
@@ -97,6 +103,15 @@ create table messages (
 );
 -- "give me messages after id X" (catch-up after a sleep) uses this index
 create index messages_sub_room_id on messages (sub_room_id, message_id);
+ 
+create table room_read_cursors (
+  user_id bigint not null references users(user_id) on delete cascade,
+  sub_room_id bigint not null references sub_rooms(sub_room_id) on delete cascade,
+  last_read_message_id bigint not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, sub_room_id)
+);
+create index room_read_cursors_sub_room on room_read_cursors (sub_room_id, user_id);
 
 create table message_edits (
   edit_id     bigint generated always as identity primary key,
@@ -219,6 +234,7 @@ alter table department_bans      enable row level security;
 alter table room_roles           enable row level security;
 alter table room_member_roles    enable row level security;
 alter table sub_room_role_perms  enable row level security;
+alter table room_read_cursors     enable row level security;
 
 -- Access codes for professor / admin sign-up. CHANGE THESE.
 insert into verification_codes (role, code) values

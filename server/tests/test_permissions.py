@@ -6,7 +6,7 @@ import unittest
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 
 from app.chat import _perms
-from app.room_admin import _can_manage_members
+from app.room_admin import _can_manage_members, _can_manage_room_settings
 
 
 class RoomPermissionTests(unittest.TestCase):
@@ -83,6 +83,20 @@ class RoomPermissionTests(unittest.TestCase):
 
     def test_department_admin_bypasses_member_management_permission(self):
         self.assertTrue(_can_manage_members(None, True))
+
+    def test_room_settings_permission_is_independent_of_member_management(self):
+        member = {"room_role": "member", "can_manage_room_settings": True}
+        self.assertTrue(_can_manage_room_settings(member, False))
+        self.assertFalse(_can_manage_members(member, False))
+
+    def test_room_member_without_room_settings_permission_cannot_manage_settings(self):
+        member = {"room_role": "member", "can_manage_room_settings": False}
+        self.assertFalse(_can_manage_room_settings(member, False))
+
+    def test_host_and_department_admin_can_manage_room_settings(self):
+        self.assertTrue(_can_manage_room_settings(
+            {"room_role": "host", "can_manage_room_settings": False}, False))
+        self.assertTrue(_can_manage_room_settings(None, True))
 
 
 if __name__ == "__main__":

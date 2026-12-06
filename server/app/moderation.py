@@ -48,7 +48,7 @@ async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None
         scope_label = "Room"
         cur = await conn.execute(
             "select distinct u.email from users u join rooms r on r.room_id = %s "
-            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and ("
+            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and (u.presence_status <> 'dnd' or u.presence_expires_at <= now()) and ("
             "r.host_id = u.user_id "
             "or r.department_id in (select department_id from admin_departments "
             "where user_id = u.user_id) "
@@ -61,7 +61,7 @@ async def notify_ban_admins(conn, target_id, *, room_id=None, department_id=None
     elif department_id is not None:
         cur = await conn.execute(
             "select distinct u.email from users u "
-            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and ("
+            "where u.role = 'admin' and nullif(trim(u.email), '') is not null and (u.presence_status <> 'dnd' or u.presence_expires_at <= now()) and ("
             "exists (select 1 from admin_departments ad where ad.user_id = u.user_id "
             "and ad.department_id = %s) "
             "or exists (select 1 from rooms r join room_members rm on rm.room_id = r.room_id "

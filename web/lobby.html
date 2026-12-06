@@ -30,15 +30,11 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="subs-head" id="room-name">Ethiconsortia</div>
     <button class="words-btn" id="room-tools" type="button" hidden>Room settings and tools</button>
     <div id="subs"></div>
-    <div class="sec" id="dms-head" hidden>
-      <span>Private messages</span>
-      <button class="mini" id="newdm" type="button" aria-label="New private message">+</button>
-    </div>
+    <div class="sec" id="dms-head" hidden><span>Direct Messages</span></div>
     <div id="dms"></div>
     <div class="sec" id="adms-head" hidden><span>All private messages</span></div>
     <div id="adms"></div>
     <p class="empty" id="subs-note">Pick a room to see its sub-rooms.</p>
-    <button class="words-btn" id="words" type="button" hidden>Filtered words</button>
     <div class="userbar">
       <div class="userbar-main">
         <div class="profile-avatar" id="profile-avatar" aria-hidden="true"></div>
@@ -101,6 +97,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <span>Members · <span id="pcount">0</span></span>
       <button class="head-btn" id="pclose" type="button" aria-label="Close members" title="Close members">✕</button>
     </div>
+    <div class="member-search-wrap"><input id="member-search" type="search" placeholder="Search room members" aria-label="Search room members"></div>
     <div id="plist"></div>
   </aside>
 </div>
@@ -151,12 +148,6 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   <button class="link" id="ecancel" type="button">Cancel</button>
 </dialog>
 
-<dialog id="ndlg">
-  <h2>New private message</h2>
-  <p class="note">Only you, them, and admins can see this conversation.</p>
-  <div id="mlist"></div>
-  <button class="link" id="nclose" type="button">Close</button>
-</dialog>
 
 <dialog id="idlg">
   <h2>New private messages</h2>
@@ -238,6 +229,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <dialog id="mdlg">
   <h2 id="mname"></h2>
   <div id="minfo"></div>
+  <button class="btn" id="mmessage" type="button" hidden>Message</button>
   <div class="status" id="mst" role="status" aria-live="polite"></div>
   <button class="btn" id="mhost" type="button" hidden>Assign as host</button>
   <button class="link" id="mclose" type="button">Close</button>
@@ -266,6 +258,24 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         <small>JPEG, PNG, or WebP · Up to 2 MB</small>
       </div>
     </div>
+    <section class="presence-editor" aria-labelledby="presence-title">
+      <h3 id="presence-title">Presence</h3>
+      <div class="presence-controls">
+        <label for="presence-status">Status</label>
+        <select id="presence-status">
+          <option value="online">Online</option><option value="idle">Idle</option>
+          <option value="dnd">Do Not Disturb</option><option value="offline">Offline</option>
+        </select>
+        <label for="presence-expiry">Reset status after</label>
+        <select id="presence-expiry">
+          <option value="900">15 minutes</option><option value="3600">1 hour</option>
+          <option value="86400">1 day</option><option value="259200">3 days</option>
+          <option value="604800">1 week</option><option value="0" selected>Forever</option>
+        </select>
+        <button class="action-secondary" id="presence-save" type="button">Save presence</button>
+      </div>
+      <p class="note">Online changes to Idle after 10 minutes without activity. Do Not Disturb silences alerts but keeps unread counts.</p>
+    </section>
     <label for="profile-bio-input">About</label>
     <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
   </div>
@@ -304,8 +314,8 @@ var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var reactionQueues={},reactionFailures={};
 var lastDm=null,alertN=null;
 var adms=[];
-var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null;
-var roomSettings=null;
+var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null,peopleData=[];
+var roomSettings=null,roomUnreadEnabled=true,presenceHeartbeatTimer=null;
 var GROUPS=[["host","Host"],["admin","Administrators"],["professor","Professors"],["student","Students"]];
 var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
@@ -327,24 +337,26 @@ async function api(path,opts){
   return r.status===204?null:r.json();
 }
 
-function setProfileAvatar(node,url,name){
+function setProfileAvatar(node,url,name,status){
   node.textContent=(Array.from((name||"?").trim())[0]||"?").toUpperCase();
   if(url){
     node.textContent="";
     var img=document.createElement("img");img.src=url;img.alt="";
     node.appendChild(img);
   }
+  if(status)node.dataset.presence=status;
 }
 function applyProfile(profile){
   if(!profile)return;
   me.full_name=profile.full_name||profile.username;
   me.bio=profile.bio||"";
   me.avatar_url=profile.avatar_url||null;
+  me.presence_status=profile.presence_status||"online";
   $("who").textContent=me.full_name;
   $("role").textContent=me.role.charAt(0).toUpperCase()+me.role.slice(1);
   $("profile-bio").textContent=me.bio;
   $("profile-bio").hidden=!me.bio;
-  setProfileAvatar($("profile-avatar"),me.avatar_url,me.full_name);
+  setProfileAvatar($("profile-avatar"),me.avatar_url,me.full_name,me.presence_status);
   $("hello").textContent="Welcome, "+me.full_name.split(" ")[0];
 }
 async function openProfileEditor(){
@@ -352,10 +364,12 @@ async function openProfileEditor(){
     var profile=await api("/api/profile");
     applyProfile(profile);
     $("profile-bio-input").value=profile.bio||"";
+    $("presence-status").value=profile.presence_status||"online";
+    $("presence-expiry").value="0";
     $("profile-file").value="";
     $("profile-status").textContent="";
     $("profile-status").dataset.state="";
-    setProfileAvatar($("profile-preview"),profile.avatar_url,profile.full_name||profile.username);
+    setProfileAvatar($("profile-preview"),profile.avatar_url,profile.full_name||profile.username,profile.presence_status);
     $("profile-remove-photo").hidden=!profile.avatar_url;
     $("profiledlg").showModal();
   }catch(err){uiAlert(err.message)}
@@ -373,6 +387,21 @@ $("profile-file").onchange=async function(){
   }
   try{setProfileAvatar($("profile-preview"),await readImage(file),me.full_name)}
   catch(err){st.dataset.state="error";st.textContent=err.message}
+};
+$("presence-save").onclick=async function(){
+  var status=$("presence-status").value,expiry=Number($("presence-expiry").value);
+  var button=$("presence-save"),st=$("profile-status");
+  button.disabled=true;button.textContent="Saving…";
+  try{
+    var p=await api("/api/profile/presence",{method:"PATCH",headers:JH,
+      body:JSON.stringify({status:status,expires_in:expiry||null})});
+    me.presence_status=p.presence_status;
+    $("profile-avatar").dataset.presence=p.presence_status;
+    $("profile-preview").dataset.presence=p.presence_status;
+    st.dataset.state="";st.textContent="Presence updated.";
+    peopleSig="";if(peopleOpen)loadPeople();
+  }catch(err){st.dataset.state="error";st.textContent=err.message}
+  finally{button.disabled=false;button.textContent="Save presence"}
 };
 $("profile-remove-photo").onclick=async function(){
   var st=$("profile-status");st.dataset.state="";st.textContent="Removing photo…";
@@ -443,6 +472,13 @@ $("delete-submit").onclick=async function(){
 };
 
 // room names are user text: always textContent, never innerHTML
+function formatUnreadCount(n){
+  n=Math.max(0,Math.floor(Number(n)||0));
+  if(n<1000)return String(n);
+  if(n<10000){var k=Math.floor(n/1000);return k+"k"+(n===k*1000?"":"+")}
+  if(n<100000)return n===10000?"10k":"10k+";
+  return Math.floor(n/100000)*100+"k+";
+}
 function drawRail(){
   var box=$("rooms");box.textContent="";
   rooms.forEach(function(r){
@@ -450,13 +486,12 @@ function drawRail(){
     b.type="button";b.className="rail-btn room";
     var mark=el("span","room-mark",(Array.from(r.room_name.trim())[0]||"?").toUpperCase());
     if(r.logo){mark.textContent="";var logo=document.createElement("img");logo.className="room-logo";logo.src=r.logo;logo.alt="";mark.appendChild(logo)}
+    if(n)mark.appendChild(el("span","unread-badge",formatUnreadCount(n)));
     var label=el("span","room-label",r.room_name);
     b.appendChild(mark);b.appendChild(label);
     b.title=r.room_name;
-    b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread private)":""));
-    // Room identity stays neutral; the selected marker uses the shared Action Blue token.
+    b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread messages)":""));
     if(current&&current.room_id===r.room_id)b.setAttribute("aria-current","page");
-    if(n)b.appendChild(el("span","dot"));
     b.onclick=function(){pick(r)};
     box.appendChild(b);
   });
@@ -520,6 +555,7 @@ function showToggleSettings(title,description,groups){
         copy.appendChild(el("strong",null,item.label));
         if(item.description)copy.appendChild(el("small",null,item.description));
         var input=document.createElement("input");input.type="checkbox";input.checked=!!item.checked;
+        input.disabled=!!item.disabled;
         input.setAttribute("aria-label",item.label);controls[item.key]=input;
         label.appendChild(copy);label.appendChild(input);section.appendChild(label);
       });
@@ -577,10 +613,9 @@ async function pick(r){
   $("room-name").textContent=r.room_name;
   $("room-tools").hidden=true;roomSettings=null;
   api("/api/rooms/"+r.room_id+"/settings").then(function(s){
-    if(current===r){roomSettings=s;$("room-tools").hidden=false}
+    if(current===r){roomSettings=s;$("room-tools").hidden=!s.can_manage_settings}
   }).catch(function(){});
   $("hello").textContent=r.room_name;
-  $("words").hidden=!(me&&(me.role==="professor"||me.role==="admin"));
   $("sub").textContent=r.description||"Pick a sub-room to start.";
   var inv=$("invite");
   if(r.invite_code){inv.hidden=false;inv.textContent="Invite code: "+r.invite_code}
@@ -637,10 +672,13 @@ function drawSubs(){
 function drawDms(){
   var box=$("dms");box.textContent="";
   dms.forEach(function(d){
-    var b=el("button","sub-row","🔒 "+d.name);
+    var b=el("button","sub-row");
     b.type="button";
-    if(sub&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
+    var av=el("span","avatar sm dm-avatar",(Array.from(d.name.trim())[0]||"?").toUpperCase());
+    av.dataset.presence=d.presence_status||"online";
+    b.appendChild(av);b.appendChild(el("span","dm-person-name",d.name));
     if(unreadByThread[d.thread_id])b.appendChild(el("span","dot-inline"));
+    if(sub&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
     b.onclick=function(){openChat(d)};
     box.appendChild(b);
   });
@@ -1270,6 +1308,23 @@ function toggleReaction(m,emoji,chat){
 }
 
 // yours: right, blue, no name or avatar. Others: left, gray, avatar and name.
+function openMemberById(userId){
+  if(!current)return;
+  api("/api/rooms/"+current.room_id+"/people").then(function(d){
+    var p=(d.people||[]).find(function(x){return x.user_id===userId});
+    if(p)openMember(p);
+  }).catch(function(err){uiAlert(err.message)});
+}
+async function startDirectMessage(userId){
+  if(!current)return;
+  try{
+    var t=await api("/api/rooms/"+current.room_id+"/dms",{method:"POST",headers:JH,
+      body:JSON.stringify({user_id:userId})});
+    $("mdlg").close();await loadDms();
+    var d=dms.find(function(x){return x.thread_id===t.thread_id});
+    if(d)openChat(d);
+  }catch(err){uiAlert(err.message)}
+}
 function build(m){
   if(m.is_system){
     var systemRow=el("div","msg system-msg");
@@ -1290,8 +1345,10 @@ function build(m){
   row._reactionVersion=0;
 
   if(!m.mine){
-    var av=el("div","avatar",(Array.from(m.name.trim())[0]||"?").toUpperCase());
-    // Keep avatar surfaces neutral and consistent with the shared palette.
+    var av=el("button","avatar message-avatar",(Array.from(m.name.trim())[0]||"?").toUpperCase());
+    av.type="button";av.setAttribute("aria-label","View "+m.name+"'s profile");
+    av.dataset.presence=m.presence_status||"online";
+    av.onclick=function(){openMemberById(m.sender_id)};
     row.appendChild(av);
 
     var head=el("div","msg-head");
@@ -1668,31 +1725,6 @@ async function showHistory(m){
 $("hclose").onclick=function(){$("hdlg").close()};
 
 /* ---------- private messages ---------- */
-$("newdm").onclick=async function(){
-  var box=$("mlist");box.textContent="Loading…";$("ndlg").showModal();
-  try{
-    var people=await api("/api/rooms/"+current.room_id+"/members");
-    box.textContent="";
-    if(!people.length)box.textContent="No one else is in this room yet.";
-    people.forEach(function(p){
-      var b=el("button","pick-row");b.type="button";
-      b.appendChild(el("span",null,p.name));
-      b.appendChild(el("span","msg-time",
-        p.role==="admin"?"Admin":p.role==="professor"?"Professor":"Student"));
-      b.onclick=async function(){
-        try{
-          var t=await api("/api/rooms/"+current.room_id+"/dms",{method:"POST",headers:JH,
-            body:JSON.stringify({user_id:p.user_id})});
-          $("ndlg").close();await loadDms();
-          var d=dms.find(function(x){return x.thread_id===t.thread_id});
-          if(d)openChat(d);
-        }catch(err){box.textContent=err.message}
-      };
-      box.appendChild(b);
-    });
-  }catch(err){box.textContent=err.message}
-};
-$("nclose").onclick=function(){$("ndlg").close()};
 $("iclose").onclick=function(){$("idlg").close()};
 
 async function openThread(roomId,threadId){
@@ -1725,24 +1757,27 @@ function drawInbox(){
 async function pollUnread(){
   if(document.hidden||!me)return;
   try{
-    var list=await api("/api/dms/unread"),missing=false,total=0;
+    var results=await Promise.all([api("/api/dms/unread"),api("/api/rooms/unread")]);
+    var list=results[0].messages||[],roomList=results[1].rooms||[],missing=false,total=0;
+    var notificationsEnabled=!!results[0].notifications_enabled&&!!results[1].notifications_enabled;
     unreadAll=list;unreadByRoom={};unreadByThread={};
+    roomList.forEach(function(x){unreadByRoom[x.room_id]=x.n});
     list.forEach(function(u){
-      if(sub&&sub.thread_id===u.thread_id)return;     // the open chat marks itself read
+      if(sub&&sub.thread_id===u.thread_id)return;
       total+=u.n;
       unreadByRoom[u.room_id]=(unreadByRoom[u.room_id]||0)+u.n;
       unreadByThread[u.thread_id]=u.n;
       if(current&&current.room_id===u.room_id&&
          !dms.some(function(d){return d.thread_id===u.thread_id}))missing=true;
     });
-    if(lastDm!==null&&total>lastDm){
+    if(notificationsEnabled&&lastDm!==null&&total>lastDm){
       var f=list.find(function(u){return !(sub&&sub.thread_id===u.thread_id)});
       if(f){ping($("inbox-n"));
         toast("✉ "+f.from_name+" · "+f.room_name,function(){openThread(f.room_id,f.thread_id)})}
     }
-    lastDm=total;
+    lastDm=total;roomUnreadEnabled=notificationsEnabled;
     var sig=JSON.stringify([unreadByRoom,unreadByThread,unreadAll.length]);
-    if(sig!==unreadSig){unreadSig=sig;drawRail();drawDms();drawInbox()}   // redraw only on change
+    if(sig!==unreadSig){unreadSig=sig;drawRail();drawDms();drawInbox()}
     if(missing)loadDms();
   }catch(e){}
 }
@@ -1763,6 +1798,7 @@ function setPeople(open){
     if(open){peopleSig="";hostSkip=null;loadPeople()}
 }
 $("ppl").onclick=function(){setPeople(!peopleOpen)};
+$("member-search").oninput=function(){drawPeople(peopleData)};
 $("pclose").onclick=function(){setPeople(false)};
 $("nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
 $("stage-nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
@@ -1781,8 +1817,9 @@ async function loadPeople(){
     var d=await api("/api/rooms/"+r.room_id+"/people");
     if(current!==r||!peopleOpen)return;
     peopleMeta.canAssign=d.can_assign;
+    peopleData=d.people||[];
     var sig=JSON.stringify(d);
-    if(sig!==peopleSig){peopleSig=sig;drawPeople(d.people)}
+    if(sig!==peopleSig){peopleSig=sig;drawPeople(peopleData)}
     if(d.no_host&&d.can_assign&&hostSkip!==r.room_id)openHostPrompt(d.people);
   }catch(e){$("plist").textContent=e.message}
 }
@@ -1794,24 +1831,27 @@ async function personAct(method,path,ask){
 }
 function drawPeople(l){
   var box=$("plist");box.textContent="";
-  $("pcount").textContent=l.length;
+  var query=($("member-search").value||"").trim().toLowerCase();
+  var filtered=l.filter(function(p){return !query||p.name.toLowerCase().includes(query)});
+  $("pcount").textContent=filtered.length;
   GROUPS.forEach(function(g){
-    var items=l.filter(function(p){return groupOf(p)===g[0]});
+    var items=filtered.filter(function(p){return groupOf(p)===g[0]});
     if(!items.length)return;
     box.appendChild(el("div","sec",g[1]+" · "+items.length));
     items.forEach(function(p){
-      var row=el("div","person"+(p.banned?" banned":"")+((p.can_assign_roles||p.can_edit_permissions)?" clickable":""));
-      if(p.can_assign_roles||p.can_edit_permissions){
-        row.tabIndex=0;row.setAttribute("role","button");
-        row.onclick=function(){openMember(p)};
-        row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
-      }
-      var av=el("div","avatar sm",(Array.from(p.name.trim())[0]||"?").toUpperCase());
-      if(p.avatar_url)setProfileAvatar(av,p.avatar_url,p.name);
+      var row=el("div","person clickable"+(p.banned?" banned":""));
+      row.tabIndex=0;row.setAttribute("role","button");
+      row.onclick=function(){openMember(p)};
+      row.onkeydown=function(e){if(e.target===row&&e.key==="Enter")openMember(p)};
+      var av=el("button","avatar sm member-avatar",(Array.from(p.name.trim())[0]||"?").toUpperCase());
+      av.type="button";av.setAttribute("aria-label","View "+p.name+"'s profile");
+      setProfileAvatar(av,p.avatar_url,p.name,p.presence_status);
+      av.onclick=function(e){e.stopPropagation();openMember(p)};
       row.appendChild(av);
       var info=el("div","person-info");
       info.appendChild(el("div","person-name",p.name+(p.me?" (you)":"")));
       if(p.bio)info.appendChild(el("div","person-sub",p.bio));
+      info.appendChild(el("div","person-sub presence-label",p.presence_status==="dnd"?"Do Not Disturb":p.presence_status==="idle"?"Idle":p.presence_status==="offline"?"Offline":"Online"));
       if(p.banned)info.appendChild(el("div","person-sub","Banned"));
       row.appendChild(info);
       var base="/api/rooms/"+current.room_id+"/members/"+p.user_id;
@@ -1836,6 +1876,8 @@ function drawPeople(l){
 function openMember(p){
   MEMBER=p;
   $("mname").textContent=p.name;
+  $("mmessage").hidden=!!p.me||!!p.banned;
+  $("mmessage").onclick=function(){if(MEMBER)startDirectMessage(MEMBER.user_id)};
   var box=$("minfo");box.textContent="";
   var rows=[["Role",p.role==="professor"?"Professor":p.role==="admin"?"Administrator":"Student"],
             ["In this room",p.room_role==="host"?"Host":"Member"]];
@@ -1846,7 +1888,8 @@ function openMember(p){
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
   if(p.custom_roles&&p.custom_roles.length)rows.push(["Custom roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
-  rows.push(["Status",p.banned?"Banned":"Active"]);
+  rows.push(["Presence",p.presence_status==="dnd"?"Do Not Disturb":p.presence_status==="idle"?"Idle":p.presence_status==="offline"?"Offline":"Online"]);
+  rows.push(["Room access",p.banned?"Banned":"Active"]);
   rows.forEach(function(r){
     var d=el("div","info-row");
     d.appendChild(el("span",null,r[0]));d.appendChild(el("span",null,r[1]));
@@ -1862,7 +1905,8 @@ function openMember(p){
             heading:"Room access",items:[
               {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat",checked:p.permissions.can_send_messages},
               {key:"can_read_history",label:"Read message history",description:"View previous messages in this room",checked:p.permissions.can_read_history},
-              {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members}
+              {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members},
+              {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words",checked:p.permissions.can_manage_room_settings,disabled:!p.can_edit_room_settings_permission}
             ]}]);
         if(!values)return;
         await api(base,{method:"PUT",headers:JH,body:JSON.stringify(values)});
@@ -1926,6 +1970,7 @@ function roomTools(){
     };
     invitePanel.appendChild(copyCode);box.appendChild(invitePanel);
   }
+  if(roomSettings.can_manage_settings){
   roomToolButton("Edit room details",async function(){
     var name=await uiPrompt("Room name",roomSettings.room_name);if(name===null)return;
     var description=await uiPrompt("Description",roomSettings.description||"");if(description===null)return;
@@ -2000,7 +2045,9 @@ function roomTools(){
       if(await uiConfirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
     }else await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
   });
-  roomToolButton(roomSettings.is_archived?"Restore room":"Archive room",async function(){
+  roomToolButton("Manage filtered words",async function(){openWordsDialog()});
+  }
+  if(roomSettings.can_archive)roomToolButton(roomSettings.is_archived?"Restore room":"Archive room",async function(){
     if(!await uiConfirm((roomSettings.is_archived?"Restore":"Archive")+" this room?"))return;
     roomSettings=await api("/api/rooms/"+r.room_id+(roomSettings.is_archived?"/restore":"/archive"),{method:"POST"});
     if(roomSettings.is_archived){rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true}
@@ -2132,8 +2179,8 @@ async function pollAlerts(){
   if(document.hidden||!me)return;
   try{
     var d=await api("/api/alerts/count"),n=$("bell-n");
-    $("bell").hidden=!d.show;n.hidden=!d.unread;n.textContent=d.unread;
-    if(alertN!==null&&d.unread>alertN){ping(n);toast("⚠ New flagged message",openAlerts)}
+    $("bell").hidden=!d.show;n.hidden=!d.unread||!d.notifications_enabled;n.textContent=d.unread;
+    if(d.notifications_enabled&&alertN!==null&&d.unread>alertN){ping(n);toast("⚠ New flagged message",openAlerts)}
     alertN=d.unread;
   }catch(e){}
 }
@@ -2183,13 +2230,13 @@ async function loadWords(){
     });
   }catch(err){box.textContent=err.message}
 }
-$("words").onclick=function(){
+function openWordsDialog(){
   if(!current)return;
   $("wst").textContent="";$("wword").value="";$("wall").checked=false;
   $("wallbox").hidden=me.role!=="admin";
   $("wnote").textContent="Messages with these words are held back in "+current.room_name+".";
   $("wdlg").showModal();loadWords();
-};
+}
 $("wform").onsubmit=async function(e){
   e.preventDefault();var st=$("wst");st.dataset.state="";
   try{
@@ -2243,6 +2290,21 @@ $("out").onclick=async function(){
     drawRail();
     pollUnread();
     setInterval(pollUnread,4000);
+    var lastHeartbeat=0,heartbeatPending=false;
+    function heartbeat(){
+      if(document.hidden||heartbeatPending||Date.now()-lastHeartbeat<60000)return;
+      lastHeartbeat=Date.now();heartbeatPending=true;
+      api("/api/profile/presence/heartbeat",{method:"POST"}).then(function(p){
+        if(p&&p.presence_status&&me.presence_status!==p.presence_status){
+          me.presence_status=p.presence_status;$("profile-avatar").dataset.presence=p.presence_status;
+          peopleSig="";if(peopleOpen)loadPeople();
+        }
+      }).catch(function(){}).finally(function(){heartbeatPending=false});
+    }
+    heartbeat();
+    ["pointerdown","keydown","touchstart","wheel"].forEach(function(evt){
+      document.addEventListener(evt,heartbeat,{passive:true});
+    });
     pollAlerts();
     setInterval(pollAlerts,2000);
     setInterval(function(){if(!document.hidden)loadPeople()},4000);
