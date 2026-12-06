@@ -168,15 +168,11 @@ async def update_profile(body: ProfileIn, user=Depends(current_user)):
     fields = body.model_dump(exclude_unset=True)
     if not fields:
         return await _profile(user["user_id"])
-    updates = {}
-    if "bio" in fields:
-        updates["bio"] = (fields["bio"] or "").strip()
-    columns = list(updates)
-    assignments = ", ".join(f"{column} = %s" for column in columns)
+    bio = (fields["bio"] or "").strip()
     async with pool.connection() as conn:
         await conn.execute(
-            f"update users set {assignments} where user_id = %s",
-            (*[updates[column] for column in columns], user["user_id"]))
+            "update users set bio = %s where user_id = %s",
+            (bio, user["user_id"]))
     return await _profile(user["user_id"])
 
 
