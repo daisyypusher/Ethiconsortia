@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS message_mentions (
   user_id bigint NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   start_index integer NOT NULL CHECK (start_index >= 0),
   end_index integer NOT NULL CHECK (end_index > start_index),
-  mention_text text NOT NULL CHECK (char_length(mention_text) BETWEEN 2 AND 101),
+  mention_text text NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT message_mentions_unique_position
     UNIQUE (message_id, user_id, start_index)
