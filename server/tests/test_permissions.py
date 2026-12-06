@@ -85,12 +85,12 @@ class RoomPermissionTests(unittest.TestCase):
         self.assertTrue(_can_manage_members(None, True))
 
     def test_room_settings_permission_is_independent_of_member_management(self):
-        member = {"room_role": "member", "can_manage_room_settings": True}
+        member = {"room_role": "member", "can_manage_members": False, "can_manage_room_settings": True}
         self.assertTrue(_can_manage_room_settings(member, False))
         self.assertFalse(_can_manage_members(member, False))
 
     def test_room_member_without_room_settings_permission_cannot_manage_settings(self):
-        member = {"room_role": "member", "can_manage_room_settings": False}
+        member = {"room_role": "member", "can_manage_members": False, "can_manage_room_settings": False}
         self.assertFalse(_can_manage_room_settings(member, False))
 
     def test_host_and_department_admin_can_manage_room_settings(self):
