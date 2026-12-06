@@ -37,9 +37,11 @@ class MentionValidationTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             chat._validate_mention_positions("@John Doe", [mention], {})
 
-    def test_username_index_is_case_insensitive_and_unique(self):
+    def test_username_index_is_case_sensitive_and_unique(self):
         schema = (Path(__file__).resolve().parents[1] / "schema.sql").read_text().lower()
-        self.assertIn("create unique index users_username_lower on users (lower(username))", schema)
+        self.assertIn("create unique index users_username_exact on users (username)", schema)
+        self.assertNotIn("users_username_lower", schema)
+        self.assertIn("create unique index users_email_lower on users (lower(email))", schema)
 
 
 class MentionMigrationTests(unittest.TestCase):
