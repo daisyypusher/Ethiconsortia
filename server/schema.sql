@@ -20,7 +20,7 @@ create table users (
   presence_manual boolean not null default false,
   presence_active boolean not null default false
 );
-create unique index users_username_lower on users (lower(username));
+create unique index users_username_exact on users (username);
 create unique index users_email_lower on users (lower(email)) where email is not null;
 
 create table verification_codes (
