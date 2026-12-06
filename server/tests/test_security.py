@@ -46,6 +46,12 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             auth.LoginIn(username="student", password="p" * 129)
 
+    def test_password_verification_is_case_sensitive(self):
+        password_hash = auth.ph.hash("CorrectHorseBatteryStaple")
+        self.assertTrue(auth.ph.verify(password_hash, "CorrectHorseBatteryStaple"))
+        with self.assertRaises(auth.VerificationError):
+            auth.ph.verify(password_hash, "correcthorsebattery staple")
+
     def test_rate_limit_bucket_is_a_non_reversible_username_digest(self):
         bucket = auth._login_bucket("Student")
         self.assertEqual(len(bucket), 64)
