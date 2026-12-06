@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from .auth import current_user
 from .config import settings
 from .db import pool
+from .presence import PRESENCE_SQL
 
 router = APIRouter(prefix="/api", tags=["profile"])
 
@@ -94,8 +95,9 @@ async def signed_avatar_url(path: str | None) -> str | None:
 async def _profile(user_id: int) -> dict:
     async with pool.connection() as conn:
         cur = await conn.execute(
-            "select user_id, full_name, username, bio, avatar_path "
-            "from users where user_id = %s", (user_id,))
+            "select user_id, full_name, username, bio, avatar_path, presence_expires_at, "
+            + PRESENCE_SQL + " as presence_status "
+            "from users u where user_id = %s", (user_id,))
         row = await cur.fetchone()
     if not row:
         raise HTTPException(404, "Profile not found.")
@@ -105,6 +107,8 @@ async def _profile(user_id: int) -> dict:
         "username": row["username"],
         "bio": row["bio"] or "",
         "avatar_url": await signed_avatar_url(row["avatar_path"]),
+        "presence_status": row["presence_status"],
+        "presence_expires_at": row["presence_expires_at"],
     }
 
 
