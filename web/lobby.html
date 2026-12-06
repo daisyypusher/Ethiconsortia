@@ -2184,7 +2184,7 @@ $("subroom-form").onsubmit=async function(event){
 $("subroom-delete").onclick=async function(){
   var channel=editingSubRoom;if(!channel||!current)return;
   $("subroomdlg").close();
-  if(!await uiConfirm("Delete "+channel.name+"? This removes the sub-room and its conversation."))return;
+  if(!await uiConfirm("Remove "+channel.name+" from this room?"))return;
   try{
     await api("/api/rooms/"+current.room_id+"/sub-rooms/"+channel.sub_room_id,{method:"DELETE"});
     await pick(current);toast("Sub-room deleted");

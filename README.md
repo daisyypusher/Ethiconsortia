@@ -39,7 +39,7 @@ A room can contain separate sub-rooms for different topics.
 
 - Select a sub-room to open its conversation.
 - Room and sub-room names can include emoji.
-- A room host or member with **Manage Room Settings** can customize every sub-room, including the built-in **General** and **Announcements** channels. Customize its name, channel symbol (such as **#**, **📣**, or **💬**), and an optional emoji accent.
+- A room host, department administrator, or member with **Manage Room Settings** can customize every sub-room, including the built-in **General** and **Announcements** channels. Customize its name, channel symbol (such as **#**, **📣**, or **💬**), and an optional emoji accent.
 - Leave the channel symbol blank to use the default for its channel type.
 - Text sub-rooms are for regular discussion.
 - Announcement sub-rooms are intended for important updates.
