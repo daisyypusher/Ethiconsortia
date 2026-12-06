@@ -70,8 +70,8 @@ _LOGIN_GC_BUCKET = _h("rate-limit-maintenance:login")
 
 
 def _login_bucket(username: str) -> str:
-    # Hash normalized usernames so the same throttle applies to known and unknown accounts.
-    return _h(f"login:{username.strip().casefold()}")
+    # Keep throttling aligned with case-sensitive account identity.
+    return _h(f"login:{username.strip()}")
 
 
 async def _consume_login_attempt(conn, username: str):
@@ -155,7 +155,7 @@ async def register(body: RegisterIn, response: Response):
     try:
         async with pool.connection() as conn:
             async with conn.transaction():
-                if await _one(conn, "select 1 from users where lower(username) = lower(%s)",
+                if await _one(conn, "select 1 from users where username = %s",
                               (username,)):
                     raise HTTPException(409, "That username is taken.")
                 if await _one(conn, "select 1 from users where lower(email) = %s", (email,)):
@@ -192,7 +192,7 @@ async def login(body: LoginIn, response: Response):
         row = await _one(
             conn,
             "select user_id, full_name, role, password_hash from users "
-            "where lower(username) = lower(%s) and account_deleted_at is null", (username,))
+            "where username = %s and account_deleted_at is null", (username,))
         rate_limited = await _consume_login_attempt(conn, username)
         if rate_limited:
             error = HTTPException(
