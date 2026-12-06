@@ -18,7 +18,7 @@ This guide explains how to use the app. Account access and available controls de
 5. Enter your email address. Email addresses are case-insensitive, so capitalization differences do not create separate accounts.
 6. Choose a password. Passwords are case-sensitive; remember the exact capitalization you use.
 7. Complete the requested details and submit the form. If the exact username or email address is already in use, the registration form will ask you to choose another.
-8. Return to the sign-in page and sign in using your exact username capitalization or your email address, plus your case-sensitive password.
+8. Return to the sign-in page and sign in using your exact username capitalization and your case-sensitive password.
 
 If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
