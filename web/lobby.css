@@ -1641,3 +1641,32 @@ a:focus:not(:focus-visible) { outline: none; }
   .subroom-actions #subroom-delete{grid-column:1/-1;margin-right:0}
   .subroom-actions button{width:100%;min-width:0}
 }
+
+/* Room and sub-room unread states */
+.room.has-unread:not([aria-current])::before{
+  content:"";position:absolute;left:-12px;top:20px;width:8px;height:8px;
+  border-radius:50%;background:var(--ink)
+}
+.sub-row[aria-current]{background:transparent;font-weight:400}
+.sub-row[aria-current]::before{display:none}
+.sub-row .sub-row-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub-row[aria-current] .sub-row-label{color:var(--link);font-weight:600}
+.sub-unread-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:9px}
+.sub-mention-badge{flex:none;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--alert);color:#fff;font:700 10px/18px var(--text);text-align:center;
+  font-variant-numeric:tabular-nums;margin-left:8px}
+.message-mention{color:var(--link);font-weight:600}
+.composer{position:relative}
+.mention-suggestions{position:absolute;z-index:15;left:16px;bottom:calc(100% - 8px);
+  width:min(360px,calc(100% - 32px));max-height:280px;overflow-y:auto;
+  border:1px solid var(--hairline);border-radius:11px;background:var(--card);padding:5px}
+.mention-option{display:flex;align-items:center;width:100%;min-height:44px;padding:7px 10px;
+  border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.mention-option[aria-selected="true"],.mention-option:active{background:var(--surface-selected)}
+.mention-option-copy{display:flex;flex-direction:column;min-width:0;gap:1px}
+.mention-option-copy strong{font:600 14px var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mention-option-copy small{font:400 12px var(--text);color:var(--muted)}
+.mention-empty{padding:12px;color:var(--muted);font-size:13px}
+@media(max-width:640px){
+  .mention-suggestions{left:8px;width:calc(100% - 16px)}
+}

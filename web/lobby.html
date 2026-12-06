@@ -82,6 +82,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
            autocomplete="off" aria-label="Message">
     <button class="send" id="send" type="submit" aria-label="Send">↑</button>
   </div>
+  <div class="mention-suggestions" id="mention-suggestions" role="listbox"
+       aria-label="Room member suggestions" hidden></div>
 
   <div class="draft-recovery" id="draft-recovery" role="group" aria-labelledby="draft-recovery-text" hidden>
     <span id="draft-recovery-text"></span>
@@ -335,7 +337,10 @@ var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=n
 var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUploads=false,draftLeaveSuppressed=false,
     draftFilesMissingCount=0,allowMissingFiles=false;
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
-var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadByThread={},unreadSig="";
+var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadBySubroom={},
+    mentionByRoom={},mentionBySubroom={},unreadByThread={},unreadSig="";
+var mentionMembers=[],mentionRoomId=null,selectedMentions=[],mentionState=null,
+    mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var reactionQueues={},reactionFailures={};
 var lastDm=null,alertN=null;
@@ -519,11 +524,15 @@ function drawRail(){
     b.type="button";b.className="rail-btn room";
     var mark=el("span","room-mark",(Array.from(r.room_name.trim())[0]||"?").toUpperCase());
     if(r.logo){mark.textContent="";var logo=document.createElement("img");logo.className="room-logo";logo.src=r.logo;logo.alt="";mark.appendChild(logo)}
-    if(n)mark.appendChild(el("span","unread-badge",formatUnreadCount(n)));
+    var mentionCount=mentionByRoom[r.room_id]||0;
+    if(n)b.classList.add("has-unread");
+    if(mentionCount)mark.appendChild(el("span","unread-badge",formatUnreadCount(mentionCount)));
     var label=el("span","room-label",r.room_name);
     b.appendChild(mark);b.appendChild(label);
     b.title=r.room_name;
-    b.setAttribute("aria-label",r.room_name+(n?" ("+n+" unread messages)":""));
+    b.setAttribute("aria-label",r.room_name+
+      (n?" (unread sub-room messages)":"")+
+      (mentionCount?", "+mentionCount+" unread mentions":""));
     if(current&&current.room_id===r.room_id)b.setAttribute("aria-current","page");
     b.onclick=function(){pick(r)};
     box.appendChild(b);
@@ -649,7 +658,10 @@ $("tag").onchange=function(){$("label").hidden=this.value!=="other"};
 $("etag").onchange=function(){$("elabel").hidden=this.value!=="other"};
 
 async function pick(r){
-  current=r;dms=[];adms=[];drawRail();closeChat();
+  current=r;dms=[];adms=[];mentionMembers=[];mentionRoomId=null;
+  closeMentionSuggestions();selectedMentions=[];mentionLastValue="";
+  drawRail();closeChat();
+  loadMentionMembers();
   $("app").classList.remove("subs-open");syncScrim();
   $("adms").textContent="";$("adms-head").hidden=true;
   peopleSig="";if(peopleOpen)loadPeople();
@@ -702,8 +714,13 @@ function subRoomLabel(s){
 function drawSubs(){
   var box=$("subs");box.textContent="";
   subs.forEach(function(s){
-    var b=el("button","sub-row",subRoomLabel(s));
+    var b=el("button","sub-row");
     b.type="button";
+    var unread=unreadBySubroom[s.sub_room_id]||0;
+    var mentions=mentionBySubroom[s.sub_room_id]||0;
+    if(unread)b.appendChild(el("span","sub-unread-dot"));
+    b.appendChild(el("span","sub-row-label",subRoomLabel(s)));
+    if(mentions)b.appendChild(el("span","sub-mention-badge",formatUnreadCount(mentions)));
     if(!s.can_read){
       b.classList.add("unavailable");
       b.setAttribute("aria-disabled","true");
@@ -746,6 +763,7 @@ function stopPoll(){if(timer){clearInterval(timer);timer=null}}
 function closeChat(){
   if(sub)saveDraft(sub);
   stopPoll();sub=null;
+  closeMentionSuggestions();
   $("chat").hidden=true;$("stage").hidden=false;
 }
 function setComposer(ok,canUpload){
@@ -793,6 +811,7 @@ function saveDraft(c){
     tag:$("tag").value,
     label:$("label").value,
     files:selectedFiles.slice(),
+    mentions:(selectedMentions||[]).map(function(m){return Object.assign({},m)}),
     fileCount:selectedFiles.length+draftFilesMissingCount
   };
   value.hadFiles=value.fileCount>0;
@@ -805,7 +824,7 @@ function saveDraft(c){
     try{
       sessionStorage.setItem(sessionDraftKey(c),JSON.stringify({
         text:value.text,tag:value.tag,label:value.label,fileCount:value.fileCount,
-        hadFiles:value.hadFiles
+        hadFiles:value.hadFiles,mentions:value.mentions
       }));
     }catch(e){}
   }
@@ -821,6 +840,7 @@ function restoreDraft(c){
           tag:Object.prototype.hasOwnProperty.call(TAGS,saved.tag)?saved.tag:"none",
           label:typeof saved.label==="string"?saved.label:"",
           files:[],
+          mentions:Array.isArray(saved.mentions)?saved.mentions:[],
           fileCount:Number.isFinite(saved.fileCount)?Math.max(0,saved.fileCount):(saved.hadFiles?1:0),
           hadFiles:!!saved.hadFiles
         };
@@ -829,6 +849,8 @@ function restoreDraft(c){
     }catch(e){}
   }
   $("msg").value=draft?draft.text:"";
+  selectedMentions=draft&&Array.isArray(draft.mentions)?draft.mentions.map(function(m){return Object.assign({},m)}):[];
+  mentionLastValue=$("msg").value;
   $("tag").value=draft?draft.tag:"none";
   $("label").value=draft?draft.label:"";
   $("label").hidden=$("tag").value!=="other";
@@ -850,7 +872,8 @@ function updateDraftRecovery(){
 function discardDraftIfUnchanged(c,snapshot){
   var key=keyOf(c),draft=drafts[key];
   if(!draft||draft.text!==snapshot.text||draft.tag!==snapshot.tag||
-     draft.label!==snapshot.label||draft.files.length!==snapshot.files.length)return;
+     draft.label!==snapshot.label||draft.files.length!==snapshot.files.length||
+     JSON.stringify(draft.mentions||[])!==JSON.stringify(snapshot.mentions||[]))return;
   for(var i=0;i<draft.files.length;i++)if(draft.files[i]!==snapshot.files[i])return;
   draft.files.forEach(function(item){URL.revokeObjectURL(item.url)});
   delete drafts[key];
@@ -869,6 +892,8 @@ async function openChat(c){
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
+  closeMentionSuggestions();
+  if(c.thread_id){selectedMentions=[];mentionLastValue=$("msg").value}
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
     subRoomLabel(c);
   $("feed").textContent="";
@@ -1371,6 +1396,21 @@ async function startDirectMessage(userId){
     if(d)openChat(d);
   }catch(err){uiAlert(err.message)}
 }
+function renderMessageContent(bubble,message){
+  var chars=Array.from(message.content||"");
+  var mentions=(message.mentions||[]).slice().sort(function(a,b){return a.start-b.start});
+  var cursor=0;
+  mentions.forEach(function(mention){
+    if(mention.start<cursor||mention.end<=mention.start||mention.end>chars.length)return;
+    bubble.appendChild(document.createTextNode(chars.slice(cursor,mention.start).join("")));
+    var span=el("span","message-mention",chars.slice(mention.start,mention.end).join(""));
+    span.title="@"+(mention.username||mention.name||"member");
+    bubble.appendChild(span);
+    cursor=mention.end;
+  });
+  bubble.appendChild(document.createTextNode(chars.slice(cursor).join("")));
+}
+
 function build(m){
   if(m.is_system){
     var systemRow=el("div","msg system-msg");
@@ -1409,7 +1449,11 @@ function build(m){
     col.appendChild(tg);
   }
 
-  if(m.content)col.appendChild(el("div","bubble",m.content));
+  if(m.content){
+    var bubble=el("div","bubble");
+    renderMessageContent(bubble,m);
+    col.appendChild(bubble);
+  }
 
   var filesBox=el("div","attachment-list");
   filesBox.hidden=true;
@@ -1604,10 +1648,147 @@ document.addEventListener("pointerdown",function(e){
   });
 },true);
 
+
+function closeMentionSuggestions(){
+  mentionState=null;mentionActiveIndex=0;
+  var box=$("mention-suggestions");
+  if(box){box.hidden=true;box.textContent=""}
+}
+function codePointLength(value){return Array.from(value||"").length}
+function syncMentionOffsets(nextValue){
+  var oldChars=Array.from(mentionLastValue||"");
+  var newChars=Array.from(nextValue||"");
+  var prefix=0;
+  while(prefix<oldChars.length&&prefix<newChars.length&&oldChars[prefix]===newChars[prefix])prefix++;
+  var suffix=0;
+  while(suffix<oldChars.length-prefix&&suffix<newChars.length-prefix&&
+        oldChars[oldChars.length-1-suffix]===newChars[newChars.length-1-suffix])suffix++;
+  var oldEnd=oldChars.length-suffix,newEnd=newChars.length-suffix;
+  var delta=newEnd-oldEnd;
+  selectedMentions=selectedMentions.filter(function(m){
+    return m.end<=prefix||m.start>=oldEnd;
+  }).map(function(m){
+    if(m.start>=oldEnd)return Object.assign({},m,{start:m.start+delta,end:m.end+delta});
+    return m;
+  });
+  mentionLastValue=nextValue;
+}
+async function loadMentionMembers(){
+  var room=current;if(!room)return;
+  try{
+    var data=await api("/api/rooms/"+room.room_id+"/people");
+    if(current!==room)return;
+    mentionMembers=(data.people||[]).filter(function(person){
+      return !person.me&&!person.banned&&person.name;
+    }).map(function(person){
+      return {user_id:person.user_id,name:person.name,username:person.username||""};
+    });
+    mentionRoomId=room.room_id;
+  }catch(error){
+    if(current===room){mentionMembers=[];mentionRoomId=null}
+  }
+}
+function drawMentionSuggestions(){
+  var box=$("mention-suggestions");
+  if(!mentionState||!sub||sub.thread_id){closeMentionSuggestions();return}
+  var query=mentionState.query.toLocaleLowerCase();
+  var matches=mentionMembers.filter(function(person){
+    return person.name.toLocaleLowerCase().startsWith(query);
+  }).sort(function(a,b){
+    return a.name.localeCompare(b.name)||a.username.localeCompare(b.username);
+  }).slice(0,8);
+  box.textContent="";
+  if(!matches.length){
+    box.appendChild(el("div","mention-empty","No matching room members"));
+    box.hidden=false;return;
+  }
+  mentionActiveIndex=Math.min(mentionActiveIndex,matches.length-1);
+  matches.forEach(function(person,index){
+    var button=el("button","mention-option");
+    button.type="button";button.setAttribute("role","option");
+    button.setAttribute("aria-selected",String(index===mentionActiveIndex));
+    var copy=el("span","mention-option-copy");
+    copy.appendChild(el("strong",null,person.name));
+    copy.appendChild(el("small",null,"@"+person.username));
+    button.appendChild(copy);
+    button.onclick=function(){insertMention(person)};
+    box.appendChild(button);
+  });
+  box.hidden=false;
+}
+function insertMention(person){
+  var input=$("msg"),state=mentionState;
+  if(!state)return;
+  var value=input.value,caret=input.selectionStart;
+  var before=value.slice(0,state.start),after=value.slice(caret);
+  var token="@"+person.name;
+  var inserted=token+" ";
+  var nextValue=before+inserted+after;
+  syncMentionOffsets(nextValue);
+  var start=codePointLength(before);
+  selectedMentions.push({
+    user_id:person.user_id,start:start,end:start+codePointLength(token),
+    name:person.name,username:person.username
+  });
+  input.value=nextValue;
+  var nextCaret=before.length+inserted.length;
+  input.setSelectionRange(nextCaret,nextCaret);
+  closeMentionSuggestions();input.focus();
+}
+async function updateMentionSuggestions(){
+  var input=$("msg"),value=input.value,caret=input.selectionStart;
+  if(!sub||sub.thread_id){closeMentionSuggestions();return}
+  var at=value.lastIndexOf("@",Math.max(0,caret-1));
+  if(at<0||(at>0&&/[\p{L}\p{N}_]/u.test(value.slice(at-1,at)))){
+    closeMentionSuggestions();return;
+  }
+  var query=value.slice(at+1,caret);
+  if(/[\r\n]/.test(query)||query.length>60){closeMentionSuggestions();return}
+  mentionState={start:at,query:query};
+  mentionActiveIndex=0;
+  if(mentionRoomId!==current.room_id)await loadMentionMembers();
+  if(!mentionState||!sub||sub.thread_id)return;
+  drawMentionSuggestions();
+}
+$("msg").addEventListener("input",function(){
+  syncMentionOffsets(this.value);
+  updateMentionSuggestions();
+});
+$("msg").addEventListener("click",updateMentionSuggestions);
+$("msg").addEventListener("keyup",function(event){
+  if(["ArrowUp","ArrowDown","Enter","Escape"].includes(event.key))return;
+  updateMentionSuggestions();
+});
+$("msg").addEventListener("keydown",function(event){
+  var box=$("mention-suggestions");
+  if(box.hidden)return;
+  var options=box.querySelectorAll(".mention-option");
+  if(event.key==="Escape"){event.preventDefault();closeMentionSuggestions();return}
+  if((event.key==="ArrowDown"||event.key==="ArrowUp")&&options.length){
+    event.preventDefault();
+    mentionActiveIndex=(mentionActiveIndex+(event.key==="ArrowDown"?1:-1)+options.length)%options.length;
+    options.forEach(function(option,index){
+      option.setAttribute("aria-selected",String(index===mentionActiveIndex));
+    });
+    return;
+  }
+  if(event.key==="Enter"&&options.length){
+    event.preventDefault();
+    options[mentionActiveIndex].click();
+  }
+});
+
 $("composer").onsubmit=async function(e){
   e.preventDefault();
 
-  var text=$("msg").value.trim();
+  var rawText=$("msg").value;
+  var text=rawText.trim();
+  var leadingTrim=codePointLength(rawText.slice(0,rawText.length-rawText.trimStart().length));
+  var sendMentions=selectedMentions.map(function(m){
+    return {user_id:m.user_id,start:m.start-leadingTrim,end:m.end-leadingTrim};
+  }).filter(function(m){return m.start>=0&&m.end<=codePointLength(text)}).map(function(m){
+    return {user_id:m.user_id,start:m.start,end:m.end};
+  });
   var tag=$("tag").value;
   var st=$("cst");
   var files=selectedFiles.slice();
@@ -1635,7 +1816,8 @@ $("composer").onsubmit=async function(e){
     text:$("msg").value,
     tag:tag,
     label:$("label").value,
-    files:files.slice()
+    files:files.slice(),
+    mentions:selectedMentions.map(function(m){return Object.assign({},m)})
   };
   sending=true;
   setComposer(composerWritable,composerUploads);
@@ -1650,6 +1832,7 @@ $("composer").onsubmit=async function(e){
       var form=new FormData();
       form.append("content",text);
       form.append("tag",tag);
+      form.append("mentions",JSON.stringify(sendMentions));
 
       if(tag==="other"){
         form.append("tag_label",label);
@@ -1677,13 +1860,15 @@ $("composer").onsubmit=async function(e){
         body:JSON.stringify({
           content:text,
           tag:tag,
-          tag_label:tag==="other"?label:null
+          tag_label:tag==="other"?label:null,
+          mentions:sendMentions
         })
       });
     }
 
     if(sub===mine){
       $("msg").value="";
+      selectedMentions=[];mentionLastValue="";closeMentionSuggestions();
       $("tag").value="none";
       $("label").value="";
       $("label").hidden=true;
@@ -1810,10 +1995,18 @@ async function pollUnread(){
     if(me.presence_status!==ownPresence)applyPresence({presence_status:ownPresence});
     unreadAll=list;unreadByRoom={};unreadByThread={};
     roomList.forEach(function(x){unreadByRoom[x.room_id]=x.n});
+    unreadByRoom={};unreadBySubroom={};mentionByRoom={};mentionBySubroom={};
+    roomList.forEach(function(x){
+      unreadByRoom[x.room_id]=x.n||0;
+      mentionByRoom[x.room_id]=x.mentions||0;
+    });
+    (results[1].subrooms||[]).forEach(function(x){
+      unreadBySubroom[x.sub_room_id]=x.n||0;
+      mentionBySubroom[x.sub_room_id]=x.mentions||0;
+    });
     list.forEach(function(u){
       if(sub&&sub.thread_id===u.thread_id)return;
       total+=u.n;
-      unreadByRoom[u.room_id]=(unreadByRoom[u.room_id]||0)+u.n;
       unreadByThread[u.thread_id]=u.n;
       if(current&&current.room_id===u.room_id&&
          !dms.some(function(d){return d.thread_id===u.thread_id}))missing=true;
@@ -1824,8 +2017,9 @@ async function pollUnread(){
         toast("✉ "+f.from_name+" · "+f.room_name,function(){openThread(f.room_id,f.thread_id)})}
     }
     lastDm=total;roomUnreadEnabled=notificationsEnabled;
-    var sig=JSON.stringify([unreadByRoom,unreadByThread,unreadAll.length]);
-    if(sig!==unreadSig){unreadSig=sig;drawRail();drawDms();drawInbox()}
+    var sig=JSON.stringify([unreadByRoom,unreadBySubroom,mentionByRoom,
+      mentionBySubroom,unreadByThread,unreadAll.length]);
+    if(sig!==unreadSig){unreadSig=sig;drawRail();drawSubs();drawDms();drawInbox()}
     if(missing)loadDms();
   }catch(e){}
 }

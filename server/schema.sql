@@ -296,3 +296,15 @@ create index flagged_messages_time on flagged_messages (flagged_at desc);
 update rooms r set department_id = u.school_department_id,
                    department_name = u.school_department_name
 from users u where u.user_id = r.host_id and r.department_id is null;
+-- Room mentions are stored by user ID and content position so duplicate full names remain unambiguous.
+create table message_mentions (
+  mention_id bigint generated always as identity primary key,
+  message_id bigint not null references messages(message_id) on delete cascade,
+  user_id bigint not null references users(user_id) on delete cascade,
+  start_index integer not null check (start_index >= 0),
+  end_index integer not null check (end_index > start_index),
+  mention_text text not null check (char_length(mention_text) between 2 and 101),
+  created_at timestamptz not null default now(),
+  constraint message_mentions_unique_position unique (message_id, user_id, start_index)
+);
+create index message_mentions_user_message on message_mentions (user_id, message_id);

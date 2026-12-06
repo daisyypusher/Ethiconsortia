@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
+import json
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from .moderation import screen
 from .rate_limits import enforce_message_rate
 from .auth import current_user
@@ -14,11 +15,97 @@ TAGS = {"none": "No tag", "announcement": "Announcement", "question": "Question"
         "emergency": "Emergency", "other": "Other"}
 
 
+class MentionIn(BaseModel):
+    user_id: int = Field(gt=0)
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
+
+
 class SendIn(BaseModel):
     content: str = Field(default="", max_length=4000)
     tag: str = "none"
     tag_label: str | None = Field(default=None, max_length=20)
     attachment_only: bool = False
+    mentions: list[MentionIn] = Field(default_factory=list, max_length=20)
+
+
+def parse_mentions_payload(raw: str | None) -> list[MentionIn]:
+    try:
+        payload = json.loads(raw or "[]")
+        if not isinstance(payload, list) or len(payload) > 20:
+            raise ValueError
+        return [MentionIn.model_validate(item) for item in payload]
+    except (TypeError, ValueError, ValidationError):
+        raise HTTPException(400, "The mention data is invalid. Select members from the suggestions.")
+
+
+def _validate_mention_positions(content: str, mentions: list[MentionIn],
+                                member_names: dict[int, str]) -> None:
+    previous_end = -1
+    for mention in sorted(mentions, key=lambda item: item.start):
+        if (mention.end <= mention.start or mention.end > len(content)
+                or mention.start < previous_end
+                or mention.user_id not in member_names
+                or content[mention.start:mention.end] != "@" + member_names[mention.user_id]):
+            raise HTTPException(
+                400, "A mention is no longer valid. Select a room member from the suggestions."
+            )
+        previous_end = mention.end
+
+
+async def _store_mentions(conn, message_id: int, sub_room_id: int, user_id: int,
+                          content: str, mentions: list[MentionIn]) -> None:
+    if not mentions:
+        return
+    cur = await conn.execute(
+        "select room_id from sub_rooms where sub_room_id = %s "
+        "and visibility = 'public' and not is_deleted", (sub_room_id,))
+    subroom = await cur.fetchone()
+    if not subroom:
+        raise HTTPException(404, "No such sub-room.")
+    target_ids = list(dict.fromkeys(item.user_id for item in mentions))
+    cur = await conn.execute(
+        "select u.user_id, coalesce(nullif(u.full_name, ''), u.username) as display_name "
+        "from room_members rm join users u on u.user_id = rm.user_id "
+        "where rm.room_id = %s and rm.user_id = any(%s) and rm.user_id <> %s "
+        "and u.account_deleted_at is null "
+        "and not exists (select 1 from room_bans b "
+        "where b.room_id = rm.room_id and b.user_id = rm.user_id) "
+        "and not exists (select 1 from rooms r join department_bans b "
+        "on b.department_id = r.department_id "
+        "where r.room_id = rm.room_id and b.user_id = rm.user_id)",
+        (subroom["room_id"], target_ids, user_id))
+    member_names = {row["user_id"]: row["display_name"] for row in await cur.fetchall()}
+    _validate_mention_positions(content, mentions, member_names)
+    for mention in mentions:
+        await conn.execute(
+            "insert into message_mentions "
+            "(message_id, user_id, start_index, end_index, mention_text) "
+            "values (%s, %s, %s, %s, %s) on conflict do nothing",
+            (message_id, mention.user_id, mention.start, mention.end,
+             content[mention.start:mention.end]))
+
+
+async def _load_message_mentions(conn, rows):
+    if not rows:
+        return rows
+    ids = [row["message_id"] for row in rows]
+    cur = await conn.execute(
+        "select mm.message_id, mm.user_id, mm.start_index, mm.end_index, "
+        "mm.mention_text, coalesce(nullif(u.full_name, ''), u.username) as name, u.username "
+        "from message_mentions mm join users u on u.user_id = mm.user_id "
+        "where mm.message_id = any(%s) order by mm.message_id, mm.start_index",
+        (ids,))
+    grouped = {}
+    for item in await cur.fetchall():
+        grouped.setdefault(item["message_id"], []).append({
+            "user_id": item["user_id"], "start": item["start_index"],
+            "end": item["end_index"], "text": item["mention_text"],
+            "name": item["name"], "username": item["username"],
+        })
+    for row in rows:
+        row["mentions"] = grouped.get(row["message_id"], [])
+    return rows
 
 
 class EditIn(BaseModel):
@@ -61,6 +148,7 @@ def _msg(r: dict, me: int) -> dict:
         "is_edited": r["is_edited"], "is_system": bool(r.get("is_system", False)),
         "created_at": r["created_at"],
         "mine": r["sender_id"] == me,
+        "mentions": r.get("mentions", []),
     }
 
 async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
@@ -145,7 +233,10 @@ async def _access(conn, sub_room_id: int, user_id: int):
 
 async def _fetch_one(conn, message_id: int):
     cur = await conn.execute(_SELECT + "where m.message_id = %s", (message_id,))
-    return await cur.fetchone()
+    row = await cur.fetchone()
+    if row:
+        await _load_message_mentions(conn, [row])
+    return row
 
 
 @router.get("/rooms/{room_id}/sub-rooms")
@@ -192,6 +283,8 @@ async def room_unread(user=Depends(current_user)):
             (uid, uid, uid))
         subrooms = await cur.fetchall()
         counts = {}
+        room_mentions = {}
+        subroom_counts = []
         for item in subrooms:
             access = await _access(conn, item["sub_room_id"], uid)
             if not access["can_read"]:
@@ -203,13 +296,34 @@ async def room_unread(user=Depends(current_user)):
                 "and m.message_id > coalesce(c.last_read_message_id, 0)",
                 (uid, item["sub_room_id"], uid))
             n = (await cur.fetchone())["n"]
+            cur = await conn.execute(
+                "select count(*) as n from message_mentions mm "
+                "join messages m on m.message_id = mm.message_id "
+                "left join room_read_cursors c on c.sub_room_id = m.sub_room_id and c.user_id = %s "
+                "where mm.user_id = %s and m.sub_room_id = %s and m.sender_id <> %s "
+                "and m.message_id > coalesce(c.last_read_message_id, 0)",
+                (uid, uid, item["sub_room_id"], uid))
+            mentions = (await cur.fetchone())["n"]
+            if n or mentions:
+                subroom_counts.append({
+                    "room_id": item["room_id"], "sub_room_id": item["sub_room_id"],
+                    "n": n, "mentions": mentions,
+                })
             if n:
                 counts[item["room_id"]] = counts.get(item["room_id"], 0) + n
+            if mentions:
+                room_mentions[item["room_id"]] = room_mentions.get(item["room_id"], 0) + mentions
         cur = await conn.execute("select " + PRESENCE_SQL + " as presence_status from users u where u.user_id = %s", (uid,))
         presence = await cur.fetchone()
-    return {"rooms": [{"room_id": room_id, "n": n} for room_id, n in counts.items()],
-            "presence_status": presence["presence_status"] if presence else "online",
-            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
+    room_ids = counts.keys() | room_mentions.keys()
+    return {
+        "rooms": [{"room_id": room_id, "n": counts.get(room_id, 0),
+                   "mentions": room_mentions.get(room_id, 0)}
+                  for room_id in room_ids],
+        "subrooms": subroom_counts,
+        "presence_status": presence["presence_status"] if presence else "online",
+        "notifications_enabled": bool(presence and presence["presence_status"] != "dnd"),
+    }
 
 
 @router.get("/sub-rooms/{sub_room_id}/messages")
@@ -230,6 +344,7 @@ async def messages(sub_room_id: int, after: int | None = None,
                 "or (m.is_edited and m.edited_at > %s)) order by m.message_id",
                 (sub_room_id, after, since or datetime(1970, 1, 1, tzinfo=timezone.utc)))
         rows = await cur.fetchall()
+        await _load_message_mentions(conn, rows)
         cur = await conn.execute(
             "select coalesce(max(message_id), 0) as last_id from messages where sub_room_id = %s",
             (sub_room_id,))
@@ -268,6 +383,8 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
                 "values (%s, %s, %s, %s, %s) returning message_id",
                 (sub_room_id, user["user_id"], content, tag, label))
             mid = (await cur.fetchone())["message_id"]
+            await _store_mentions(conn, mid, sub_room_id, user["user_id"],
+                                  content, body.mentions)
             row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
@@ -323,6 +440,8 @@ async def edit_message(message_id: int, body: EditIn, user=Depends(current_user)
                 await conn.execute(
                     "insert into message_edits (message_id, old_content, new_content) "
                     "values (%s, %s, %s)", (message_id, m["content"], new))
+                await conn.execute(
+                    "delete from message_mentions where message_id = %s", (message_id,))
                 await conn.execute(
                     "update messages set content = %s, is_edited = true, edited_at = now() "
                     "where message_id = %s", (new, message_id))

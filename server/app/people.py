@@ -61,6 +61,7 @@ async def people(room_id: int, user=Depends(current_user)):
             (r["room_role"] != "host" and r["role"] != "admin") or v["admin"])
         item = {
             "user_id": r["user_id"], "name": r["full_name"] or r["username"],
+            "username": r["username"],
             "bio": r["bio"] or "", "avatar_url": await signed_avatar_url(r["avatar_path"]),
             "role": r["role"], "room_role": r["room_role"],
             "presence_status": r["presence_status"],

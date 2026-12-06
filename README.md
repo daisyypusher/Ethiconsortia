@@ -14,8 +14,9 @@ This guide explains how to use the app. Account access and available controls de
    - **Student** — join rooms and participate in conversations.
    - **Professor** — register using an access code provided by your school or department administrator.
    - **Administrator** — register using an administrator access code.
-4. Complete the requested details and submit the form.
-5. Return to the sign-in page and sign in with your account.
+4. Choose a username that no one else has registered. Usernames are unique, including differences in capitalization; if a username is taken, choose another.
+5. Complete the requested details and submit the form. If the username is already in use, the registration form will ask you to choose another.
+6. Return to the sign-in page and sign in with your account.
 
 If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
@@ -37,7 +38,9 @@ A room host can share the room's invite code with people they want to invite. Ke
 
 A room can contain separate sub-rooms for different topics.
 
-- Select a sub-room to open its conversation.
+- Select a sub-room to open its conversation. The selected sub-room name is highlighted.
+- A small dot beside a sub-room name means it has unread messages. A red badge beside the name means you have unread mentions there.
+- To mention someone, type **@** followed by the beginning of their full name. Choose the matching room member from the suggestions; their unique username appears below their name to distinguish people with the same full name.
 - Room and sub-room names can include letters, numbers, emoji, and other Unicode characters.
 - A room host, department administrator, or member with **Manage Room Settings** can rename every sub-room, including the built-in **General** and **Announcements** channels, using a single name field.
 - The built-in **General** and **Announcements** sub-rooms display as plain names without a hashtag, channel symbol, or extra emoji.
@@ -87,8 +90,10 @@ Direct Messages keep their own message history and follow the room's existing me
 - Select **Members** in a conversation to view members of the selected room.
 - Use **Search room members** to find a member in that room. Members with Offline status remain in search results.
 - Profile pictures show a bottom-right presence indicator: green for Online, 💤 for Idle, 🔕 for Do Not Disturb, and gray for Offline.
-- The room rail shows unread message counts on each room icon. Counts are abbreviated for large totals.
-- Do Not Disturb suppresses notification alerts and pop-ups while preserving unread messages and room counts.
+- A small dot beside a room icon means at least one of its sub-rooms has unread messages. Selecting that room turns the dot into the selected-room indicator.
+- A red badge on a room icon appears only when you have unread mentions in that room. Counts are abbreviated for large totals.
+- Reading a sub-room clears its unread dot and any mention badge for that sub-room.
+- Do Not Disturb suppresses notification alerts and pop-ups while preserving unread messages and mention badges.
 - The flagged-messages control, when available to your account, opens messages that have been flagged for review.
 
 ## 7. Manage your profile and account

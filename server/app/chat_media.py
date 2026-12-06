@@ -7,7 +7,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from .auth import current_user
-from .chat import _access, _msg, _tag
+from .chat import (
+    MentionIn, _access, _load_message_mentions, _msg, _store_mentions, _tag,
+    parse_mentions_payload,
+)
 from .config import settings
 from .db import pool
 from .dm import _thread
@@ -273,6 +276,7 @@ async def _create_message_with_files(
     tag: str,
     tag_label: str | None,
     is_dm: bool,
+    mentions: list[MentionIn] | None = None,
 ):
     content = (content or "").strip()
 
@@ -412,6 +416,11 @@ async def _create_message_with_files(
 
                 message_id = (await cur.fetchone())["message_id"]
 
+                if not is_dm and mentions:
+                    await _store_mentions(
+                        conn, message_id, parent_id, user_id, content, mentions
+                    )
+
                 for attachment in attachment_data:
                     await conn.execute(
                         attachment_insert_sql,
@@ -427,6 +436,8 @@ async def _create_message_with_files(
 
                 cur = await conn.execute(message_select_sql, (message_id,))
                 message = await cur.fetchone()
+                if not is_dm:
+                    await _load_message_mentions(conn, [message])
 
         return _msg(message, user_id)
 
@@ -443,6 +454,7 @@ async def create_room_message_with_attachments(
     content: str = Form(""),
     tag: str = Form("none"),
     tag_label: str | None = Form(None),
+    mentions: str = Form("[]"),
     files: list[UploadFile] = File(...),
     user=Depends(current_user),
 ):
@@ -454,6 +466,7 @@ async def create_room_message_with_attachments(
         tag=tag,
         tag_label=tag_label,
         is_dm=False,
+        mentions=parse_mentions_payload(mentions),
     )
 
 
