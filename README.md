@@ -42,7 +42,7 @@ A room can contain separate sub-rooms for different topics.
 
 - Select a sub-room to open its conversation. The selected sub-room name is highlighted.
 - A small dot beside a sub-room name means it has unread messages. A red badge beside the name means you have unread mentions there.
-- To mention someone, type **@** followed by the beginning of their full name. Choose the matching room member from the suggestions; their unique username appears below their name to distinguish people with the same full name.
+- To mention someone, type **@** followed by the beginning of their full name or username. Choose the matching room member from the suggestions; their profile picture and unique username help distinguish people with the same full name.
 - Room and sub-room names can include letters, numbers, emoji, and other Unicode characters.
 - A room host, department administrator, or member with **Manage Room Settings** can rename every sub-room, including the built-in **General** and **Announcements** channels, using a single name field.
 - The built-in **General** and **Announcements** sub-rooms display as plain names without a hashtag, channel symbol, or extra emoji.
@@ -58,7 +58,9 @@ Some rooms may have restricted sub-rooms. If you cannot see or participate in on
 2. Select the message field at the bottom.
 3. Type your message and select **Send**.
 4. To attach images or videos, use the attachment button, choose the files, review the attachments, and send your message.
-5. Use the emoji button to insert an emoji into your message.
+5. Use the emoji button to open the categorized emoji picker. **Frequently Used** appears first and syncs across your signed-in devices as you use emojis.
+
+The attachment button is on the left of the composer and the emoji button is on the right. The app shows a warning only when a selected attachment exceeds a file-size limit.
 
 You can attach up to five files to a message. Images are limited to 10 MB each, videos to 50 MB each, and combined attachments to 100 MB per message. Upload availability and limits are enforced by the app. To reduce spam, each member can send up to 10 messages in the same conversation within 10 seconds.
 
