@@ -504,16 +504,26 @@ function showActionDialog(kind,message,initialValue,options){
   var run=function(){return new Promise(function(resolve){
     var dlg=$("actiondlg"),input=$("action-input"),cancel=$("action-cancel"),
         ok=$("action-ok"),close=$("action-close"),title=$("action-title"),
-        copy=$("action-message"),settled=false;
-    var fallback=kind==="confirm"?false:null;
+        copy=$("action-message"),settled=false,resultValue=kind==="confirm"?false:null;
+    // A dialog's native "close" event is queued after close(). Keep this
+    // promise pending until that event fires so the next queued prompt cannot
+    // accidentally consume the previous prompt's close event.
+    function onClose(){
+      if(!settled){settled=true;resultValue=kind==="confirm"?false:null}
+      dlg.removeEventListener("close",onClose);
+      resolve(resultValue);
+    }
     function finish(value){
       if(settled)return;
       settled=true;
-      dlg.removeEventListener("close",onClose);
-      dlg.close();
-      resolve(value);
+      resultValue=value;
+      if(dlg.open)dlg.close();
+      else{
+        dlg.removeEventListener("close",onClose);
+        resolve(resultValue);
+      }
     }
-    function onClose(){if(!settled){settled=true;resolve(fallback)}}
+    var fallback=kind==="confirm"?false:null;
     dlg.addEventListener("close",onClose,{once:true});
     dlg.setAttribute("role",kind==="prompt"?"dialog":"alertdialog");
     title.textContent=kind==="alert"?"Notice":kind==="confirm"?"Please confirm":"Enter details";
