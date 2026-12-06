@@ -50,7 +50,7 @@ class LoginSecurityTests(unittest.IsolatedAsyncioTestCase):
         password_hash = auth.ph.hash("CorrectHorseBatteryStaple")
         self.assertTrue(auth.ph.verify(password_hash, "CorrectHorseBatteryStaple"))
         with self.assertRaises(auth.VerificationError):
-            auth.ph.verify(password_hash, "correcthorsebattery staple")
+            auth.ph.verify(password_hash, "correcthorsebatterystaple")
 
     def test_rate_limit_bucket_is_a_non_reversible_username_digest(self):
         bucket = auth._login_bucket("Student")
