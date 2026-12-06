@@ -14,9 +14,11 @@ This guide explains how to use the app. Account access and available controls de
    - **Student** — join rooms and participate in conversations.
    - **Professor** — register using an access code provided by your school or department administrator.
    - **Administrator** — register using an administrator access code.
-4. Choose a username that no one else has registered. Usernames are unique, including differences in capitalization; if a username is taken, choose another.
-5. Complete the requested details and submit the form. If the username is already in use, the registration form will ask you to choose another.
-6. Return to the sign-in page and sign in with your account.
+4. Choose a username that no one else has registered. Usernames are case-sensitive, so `Renzo`, `renzo`, and `RENZO` are different usernames. The exact spelling and capitalization must be unique.
+5. Enter your email address. Email addresses are case-insensitive, so capitalization differences do not create separate accounts.
+6. Choose a password. Passwords are case-sensitive; remember the exact capitalization you use.
+7. Complete the requested details and submit the form. If the exact username or email address is already in use, the registration form will ask you to choose another.
+8. Return to the sign-in page and sign in using your exact username capitalization or your email address, plus your case-sensitive password.
 
 If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
