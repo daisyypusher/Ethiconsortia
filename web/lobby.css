@@ -1806,3 +1806,37 @@ a:focus:not(:focus-visible) { outline: none; }
   .mention-suggestions { left: 58px; width: calc(100% - 68px); }
   .emoji-picker { right: 6px; width: min(380px, calc(100vw - 24px)); }
 }
+
+
+/* Keep mention autocomplete anchored to the exact text-entry field. */
+.composer-row .message-input-wrap {
+  position: relative;
+  order: 3;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.composer-row .message-input-wrap #msg {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.composer-row .mention-suggestions {
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: min(360px, calc(100vw - 32px));
+}
+@media (max-width: 640px) {
+  .composer-row .message-input-wrap {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+  }
+  .composer-row .message-input-wrap #msg {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .composer-row .mention-suggestions {
+    left: 0;
+    width: min(360px, calc(100vw - 24px));
+  }
+}
