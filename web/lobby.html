@@ -1681,7 +1681,7 @@ async function loadMentionMembers(){
     var data=await api("/api/sub-rooms/"+activeSub.sub_room_id+"/mention-members");
     if(current!==room||sub!==activeSub)return;
     mentionMembers=(data.people||[]).map(function(person){
-      return {user_id:person.user_id,name:person.name,username:person.username||""};
+      return {user_id:person.user_id,name:person.name,username:person.username||"",avatar_url:person.avatar_url||null};
     });
     mentionSubroomId=activeSub.sub_room_id;
     if(mentionState)drawMentionSuggestions();
@@ -1694,7 +1694,8 @@ function drawMentionSuggestions(){
   if(!mentionState||!sub||sub.thread_id){closeMentionSuggestions();return}
   var query=mentionState.query.toLocaleLowerCase();
   var matches=mentionMembers.filter(function(person){
-    return person.name.toLocaleLowerCase().startsWith(query);
+    return person.name.toLocaleLowerCase().startsWith(query)||
+      person.username.toLocaleLowerCase().startsWith(query);
   }).sort(function(a,b){
     return a.name.localeCompare(b.name)||a.username.localeCompare(b.username);
   }).slice(0,8);
@@ -1708,9 +1709,12 @@ function drawMentionSuggestions(){
     var button=el("button","mention-option");
     button.type="button";button.setAttribute("role","option");
     button.setAttribute("aria-selected",String(index===mentionActiveIndex));
+    var avatar=el("span","avatar mention-avatar");
+    setProfileAvatar(avatar,person.avatar_url,person.name);
     var copy=el("span","mention-option-copy");
     copy.appendChild(el("strong",null,person.name));
     copy.appendChild(el("small",null,"@"+person.username));
+    button.appendChild(avatar);
     button.appendChild(copy);
     button.onclick=function(){insertMention(person)};
     box.appendChild(button);
