@@ -990,7 +990,7 @@ var COUNTRY_FLAG_CODES=("ad ae af ag ai al am ao aq ar as at au aw ax az ba bb b
 var countryDisplayNames=null;
 try{countryDisplayNames=new Intl.DisplayNames(["en"],{type:"region"})}catch(error){}
 function countryFlagEmoji(code){
-  return Array.from(code).map(function(letter){
+  return Array.from(code.toUpperCase()).map(function(letter){
     return String.fromCodePoint(127397+letter.charCodeAt(0));
   }).join("");
 }
