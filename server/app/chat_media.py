@@ -704,7 +704,7 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
                 "from message_attachments where message_id = %s order by attachment_id"
             )
             reaction_query = (
-                "select r.emoji, r.user_id, u.full_name, u.username "
+                "select r.emoji, r.user_id, u.full_name, u.username, u.avatar_path "
                 "from message_reactions r join users u on u.user_id = r.user_id "
                 "where r.message_id = %s "
                 "order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id"
