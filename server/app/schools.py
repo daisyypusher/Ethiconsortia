@@ -23,7 +23,7 @@ class StaffRecord:
 
 
 class SchoolVerifier(Protocol):
-    async def redeem(self, code: str, role: str, consume: bool = True) -> StaffRecord: ...
+    async def redeem(self, code: str, role: str | None, consume: bool = True) -> StaffRecord: ...
 
 
 _FIND_CODE = """
@@ -55,7 +55,7 @@ class DbSchoolVerifier:
             async with conn.transaction():
                 cur = await conn.execute(_FIND_CODE, (hash_code(code),))
                 row = await cur.fetchone()
-                if not row or row["role"] != role:
+                if not row or (role is not None and row["role"] != role):
                     raise CodeRejected()
                 if consume:
                     await conn.execute(
