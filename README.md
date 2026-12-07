@@ -60,7 +60,7 @@ Some rooms may have restricted sub-rooms. If you cannot see or participate in on
 4. To attach images or videos, use the attachment button, choose the files, review the attachments, and send your message.
 5. Use the emoji button to open the categorized emoji picker. **Frequently Used** appears first and syncs across your signed-in devices as you use emojis.
 
-The attachment button is on the left of the composer and the emoji button is on the right. The app shows a warning only when a selected attachment exceeds a file-size limit.
+The attachment, emoji, and send controls sit inside one rounded message field: attachment on the left, emoji on the right, and a send arrow at the far right. The send arrow appears only while the message contains non-whitespace text. The emoji picker's Flags category shows country and territory flags as SVG images; selecting one inserts its Unicode flag character. The app shows a warning only when a selected attachment exceeds a file-size limit.
 
 You can attach up to five files to a message. Images are limited to 10 MB each, videos to 50 MB each, and combined attachments to 100 MB per message. Upload availability and limits are enforced by the app. To reduce spam, each member can send up to 10 messages in the same conversation within 10 seconds.
 
