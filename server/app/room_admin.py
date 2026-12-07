@@ -125,8 +125,7 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
     department_admin = await _department_admin(conn, user_id, room["department_id"])
     admin = bool(department_admin or (member and member["account_role"] == "admin"))
     host = bool(member and member["room_role"] == "host")
-    # Host-only configuration routes are separate; member management follows
-    # the stored permission, with only department admins bypassing it.
+    # Hosts and verified administrators bypass room permission restrictions.
     can_manage = _can_manage_members(member, admin)
     can_manage_settings = _can_manage_room_settings(member, admin)
     if not member and not admin:
@@ -681,8 +680,8 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
             raise HTTPException(404, "That person isn't in this room.")
         if target["room_role"] == "host" and not v["admin"]:
             raise HTTPException(403, "Only a department administrator can change the host's permissions.")
-        if target["role"] == "admin" and not v["admin"]:
-            raise HTTPException(403, "You can't change an administrator's permissions.")
+        if target["role"] == "admin":
+            raise HTTPException(400, "Administrators bypass room restrictions and can't have individual permission overrides.")
         if (body.can_manage_room_settings is not None
                 and body.can_manage_room_settings != target["can_manage_room_settings"]
                 and not (v["admin"] or v["host"])):
