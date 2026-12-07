@@ -11,6 +11,8 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 </script>
 <meta name="description" content="Ethiconsortia — a focused space for school communities to connect and collaborate.">
 <link rel="stylesheet" href="lobby.css">
+<!-- FLAG_SVG_DATA_START -->
+<!-- FLAG_SVG_DATA_END -->
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to conversation</a>
@@ -75,6 +77,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
               aria-label="Attach images or videos" title="Attach files">＋</button>
       <input id="msg" maxlength="4000" placeholder="Message"
              autocomplete="off" aria-label="Message">
+      <div class="composer-flag-preview" id="composer-flag-preview" hidden aria-label="Selected flag previews"></div>
       <button class="composer-tool" id="emoji-toggle" type="button"
               aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
       <button class="send" id="send" type="submit" aria-label="Send" hidden>↑</button>
@@ -769,6 +772,7 @@ function closeChat(){
 }
 function updateSendVisibility(){
   $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0);
+  renderComposerFlagPreview();
 }
 function setComposer(ok,canUpload){
   composerWritable=!!ok;
@@ -1010,14 +1014,38 @@ function flagCountryCode(emoji){
 }
 function flagSvgUrl(emoji){
   var countryCode=flagCountryCode(emoji);
-  if(countryCode)return "/assets/flags/countries/"+countryCode+".svg";
+  if(countryCode){
+    return window.FLAG_SVG_DATA&&window.FLAG_SVG_DATA["country:"+countryCode]||null;
+  }
   var special={
     "🏁":"1f3c1","🚩":"1f6a9","🎌":"1f38c","🏴":"1f3f4",
     "🏳️":"1f3f3","🏳️‍🌈":"1f3f3-fe0f-200d-1f308",
     "🏳️‍⚧️":"1f3f3-fe0f-200d-26a7-fe0f",
     "🏴‍☠️":"1f3f4-200d-2620-fe0f"
   };
-  return special[emoji]?"/assets/flags/emoji/"+special[emoji]+".svg":null;
+  var key=special[emoji];
+  return key&&window.FLAG_SVG_DATA&&window.FLAG_SVG_DATA["emoji:"+key]||null;
+}
+function renderComposerFlagPreview(){
+  var box=$("composer-flag-preview");
+  var input=$("msg");
+  if(!box||!input)return;
+  box.textContent="";
+  var flags=/[\u{1F1E6}-\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\u{E0061}-\u{E007A}]+\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
+  var match;
+  while((match=flags.exec(input.value))){
+    var source=flagSvgUrl(match[0]);
+    if(!source)continue;
+    var label=flagEmojiName(match[0]);
+    var image=el("img","composer-flag-preview-image");
+    image.src=source;
+    image.alt=label;
+    image.title=label;
+    image.loading="lazy";
+    image.decoding="async";
+    box.appendChild(image);
+  }
+  box.hidden=!box.childElementCount;
 }
 function flagEmojiName(emoji){
   var countryCode=flagCountryCode(emoji);

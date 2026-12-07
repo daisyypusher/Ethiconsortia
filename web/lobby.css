@@ -1927,6 +1927,31 @@ a:focus:not(:focus-visible) { outline: none; }
 .emoji-option.emoji-flag { display:grid; place-items:center; width:100%; min-width:0; overflow:hidden; }
 .emoji-flag-image { display:block; width:26px; height:19px; max-width:100%; object-fit:contain; border-radius:3px; }
 .emoji-flag-fallback { display:grid; place-items:center; width:26px; height:19px; font:700 9px/1 var(--text); letter-spacing:.02em; color:var(--muted); }
+.composer-flag-preview {
+  display:flex;
+  flex:0 1 auto;
+  align-items:center;
+  gap:3px;
+  max-width:78px;
+  min-width:0;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+}
+.composer-flag-preview::-webkit-scrollbar { display:none; }
+.composer-flag-preview[hidden] { display:none !important; }
+.composer-flag-preview-image {
+  display:block;
+  flex:0 0 22px;
+  width:22px;
+  height:16px;
+  object-fit:contain;
+  border-radius:2px;
+}
+@media (max-width:640px) {
+  .composer-flag-preview { max-width:56px; }
+  .composer-flag-preview-image { flex-basis:20px; width:20px; height:15px; }
+}
 @media (max-width:640px) {
   .composer-row { display:flex; flex-wrap:wrap; align-items:center; }
   .composer-row #tag { flex:1 1 140px; min-width:0; }

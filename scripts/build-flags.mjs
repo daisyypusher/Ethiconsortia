@@ -1,15 +1,10 @@
-import { copyFile, mkdir, readdir } from "node:fs/promises";
+import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const root = process.cwd();
 const countrySource = resolve(root, "node_modules/flag-icons/flags/4x3");
 const emojiSource = resolve(root, "node_modules/@twemoji/svg");
-const outputRoot = resolve(root, "web/assets/flags");
-const countryOutput = join(outputRoot, "countries");
-const emojiOutput = join(outputRoot, "emoji");
-
-await mkdir(countryOutput, { recursive: true });
-await mkdir(emojiOutput, { recursive: true });
+const htmlPath = resolve(root, "web/lobby.html");
 
 const countryFiles = (await readdir(countrySource)).filter((file) =>
   /^[a-z0-9-]+\.svg$/i.test(file)
@@ -18,11 +13,6 @@ if (!countryFiles.includes("us.svg") || !countryFiles.includes("un.svg") ||
     !countryFiles.includes("gb-eng.svg")) {
   throw new Error("The flag-icons package is missing required country or regional SVG assets.");
 }
-await Promise.all(
-  countryFiles.map((file) =>
-    copyFile(join(countrySource, file), join(countryOutput, file))
-  )
-);
 
 const specialEmojiFiles = [
   "1f38c.svg",
@@ -34,12 +24,36 @@ const specialEmojiFiles = [
   "1f3f4-200d-2620-fe0f.svg",
   "1f6a9.svg"
 ];
-await Promise.all(
-  specialEmojiFiles.map((file) =>
-    copyFile(join(emojiSource, file), join(emojiOutput, file))
-  )
+
+const svgData = {};
+for (const file of countryFiles) {
+  const svg = await readFile(join(countrySource, file));
+  svgData["country:" + file.slice(0, -4)] =
+    "data:image/svg+xml;base64," + svg.toString("base64");
+}
+for (const file of specialEmojiFiles) {
+  const svg = await readFile(join(emojiSource, file));
+  svgData["emoji:" + file.slice(0, -4)] =
+    "data:image/svg+xml;base64," + svg.toString("base64");
+}
+
+const html = await readFile(htmlPath, "utf8");
+const start = "<!-- FLAG_SVG_DATA_START -->";
+const end = "<!-- FLAG_SVG_DATA_END -->";
+if (!html.includes(start) || !html.includes(end)) {
+  throw new Error("The HTML flag-data insertion markers are missing.");
+}
+const embedded = start +
+  "\n<script id=\"bundled-flag-svg-data\">window.FLAG_SVG_DATA=" +
+  JSON.stringify(svgData) +
+  ";</script>\n" + end;
+const nextHtml = html.replace(
+  /<!-- FLAG_SVG_DATA_START -->[\s\S]*?<!-- FLAG_SVG_DATA_END -->/,
+  embedded
 );
+await writeFile(htmlPath, nextHtml, "utf8");
 
 console.log(
-  `Bundled ${countryFiles.length} country/regional flags and ${specialEmojiFiles.length} special flag emojis.`
+  "Embedded " + countryFiles.length + " country/regional flags and " +
+  specialEmojiFiles.length + " special flags as self-contained SVG data in lobby.html."
 );
