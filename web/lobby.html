@@ -917,7 +917,17 @@ function setComposer(ok,canUpload){
   if(!ok)$("emoji-picker").hidden=true;
 }
 function nearBottom(){var f=$("feed");return f.scrollHeight-f.scrollTop-f.clientHeight<80}
-function scrollDown(){var f=$("feed");f.scrollTop=f.scrollHeight}
+function scrollDown(instant){
+  var f=$("feed");
+  if(instant){
+    var previousBehavior=f.style.scrollBehavior;
+    f.style.scrollBehavior="auto";
+    f.scrollTop=f.scrollHeight;
+    f.style.scrollBehavior=previousBehavior;
+    return;
+  }
+  f.scrollTop=f.scrollHeight;
+}
 
 function sessionDraftKey(c){
   var account=me&&(me.user_id||me.username)||"unknown";
@@ -1057,7 +1067,7 @@ async function poll(first){
     since=d.now;setComposer(d.can_send,d.can_upload);
     var stick=first||nearBottom();
     d.messages.forEach(upsert);
-    if(d.messages.length&&stick)scrollDown();
+    if(d.messages.length&&stick)scrollDown(!!first);
   }catch(e){if(sub===mine)setConnectionStatus("Connection interrupted. Retrying…")}
   finally{busy=false}
 }
@@ -1546,7 +1556,21 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
     .concat(reactors.filter(function(person){return !person.mine;}));
   people.forEach(function(person){
     var item=el("div","reaction-person");
+    var avatar=el("span","reaction-person-avatar",
+      (Array.from((person.name||"?").trim())[0]||"?").toUpperCase());
+    if(person.avatar_url){
+      avatar.textContent="";
+      var image=document.createElement("img");
+      image.src=person.avatar_url;
+      image.alt="";
+      image.onerror=function(){
+        image.remove();
+        avatar.textContent=(Array.from((person.name||"?").trim())[0]||"?").toUpperCase();
+      };
+      avatar.appendChild(image);
+    }
     var name=el("span","reaction-person-name",person.name);
+    item.appendChild(avatar);
     item.appendChild(name);
     if(person.mine){
       var remove=el("button","reaction-person-remove","Remove");
