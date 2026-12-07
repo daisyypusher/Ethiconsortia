@@ -342,7 +342,9 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
             "from sub_rooms where room_id = %s and visibility = 'public' and not is_deleted "
             "order by position, sub_room_id", (room_id,))
         rows = await cur.fetchall()
-        manager = m["room_role"] == "host" or m["is_dept_admin"] or m.get("can_manage_room_settings", False)
+        manager = (m["room_role"] == "host" or m["is_dept_admin"]
+                   or m.get("account_role") == "admin"
+                   or m.get("can_manage_room_settings", False))
         role_flags = {}
         if m["is_member"]:
             cur = await conn.execute(
