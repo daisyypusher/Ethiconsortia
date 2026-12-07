@@ -16,6 +16,7 @@ from .db import pool
 from .dm import _thread
 from .moderation import screen
 from .rate_limits import enforce_message_rate
+from .profile import signed_avatar_url
 router = APIRouter(prefix="/api", tags=["chat media"])
 
 IMAGE_LIMIT = 10 * 1024 * 1024
@@ -660,6 +661,7 @@ def _group_reaction_rows(rows, user_id: int):
         reaction["mine"] = reaction["mine"] or mine
         reaction["reactors"].append({
             "name": row["full_name"] or row["username"] or "Unknown member",
+            "avatar_path": row["avatar_path"],
             "mine": mine,
         })
     return list(grouped.values())
@@ -681,7 +683,7 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
                 "from dm_message_attachments where message_id = %s order by attachment_id"
             )
             reaction_query = (
-                "select r.emoji, r.user_id, u.full_name, u.username "
+                "select r.emoji, r.user_id, u.full_name, u.username, u.avatar_path "
                 "from dm_message_reactions r join users u on u.user_id = r.user_id "
                 "where r.message_id = %s "
                 "order by r.emoji, lower(coalesce(u.full_name, u.username)), r.user_id"
@@ -713,6 +715,13 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
 
         cur = await conn.execute(reaction_query, (message_id,))
         reactions = _group_reaction_rows(await cur.fetchall(), user_id)
+        avatar_urls = {}
+        for reaction in reactions:
+            for reactor in reaction["reactors"]:
+                avatar_path = reactor.pop("avatar_path", None)
+                if avatar_path and avatar_path not in avatar_urls:
+                    avatar_urls[avatar_path] = await signed_avatar_url(avatar_path)
+                reactor["avatar_url"] = avatar_urls.get(avatar_path) if avatar_path else None
 
     return {
         "attachments": [
