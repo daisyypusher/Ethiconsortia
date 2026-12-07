@@ -690,8 +690,6 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
         if mute_override_supplied:
             if not (v["admin"] or v["host"]):
                 raise HTTPException(403, "Only the host or an administrator can set individual mute permissions.")
-            if target["role"] == "admin" and body.can_mute_subrooms is not None:
-                raise HTTPException(400, "Administrators bypass mute restrictions and can't have individual overrides.")
         cur = await conn.execute(
             "update room_members set can_send_messages = %s, can_read_history = %s, "
             "can_manage_members = %s, can_manage_room_settings = coalesce(%s, can_manage_room_settings), "
