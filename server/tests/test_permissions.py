@@ -5,7 +5,7 @@ import unittest
 # A dummy URL keeps these pure permission tests independent of a live database.
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 
-from app.chat import _perms
+from app.chat import _perms, resolve_mute_permission
 from app.room_admin import _can_manage_members, _can_manage_room_settings
 
 
@@ -97,6 +97,46 @@ class RoomPermissionTests(unittest.TestCase):
         self.assertTrue(_can_manage_room_settings(
             {"room_role": "host", "can_manage_room_settings": False}, False))
         self.assertTrue(_can_manage_room_settings(None, True))
+
+
+
+
+class SubRoomMutePermissionTests(unittest.TestCase):
+    def test_new_rooms_deny_mute_by_default(self):
+        self.assertFalse(resolve_mute_permission(
+            "student", None, [], False, kind="text"))
+        self.assertFalse(resolve_mute_permission(
+            "professor", None, [], False, kind="text"))
+
+    def test_builtin_role_default_applies_when_no_higher_override_exists(self):
+        self.assertTrue(resolve_mute_permission(
+            "professor", None, [], True, kind="text"))
+        self.assertFalse(resolve_mute_permission(
+            "student", None, [], False, kind="text"))
+
+    def test_custom_role_overrides_builtin_default(self):
+        self.assertTrue(resolve_mute_permission(
+            "student", None, [True], False, kind="text"))
+        self.assertFalse(resolve_mute_permission(
+            "professor", None, [False], True, kind="text"))
+
+    def test_custom_role_deny_wins_when_roles_conflict(self):
+        self.assertFalse(resolve_mute_permission(
+            "student", None, [True, False], True, kind="text"))
+
+    def test_individual_permission_has_highest_priority(self):
+        self.assertTrue(resolve_mute_permission(
+            "student", True, [False], False, kind="text"))
+        self.assertFalse(resolve_mute_permission(
+            "professor", False, [True], True, kind="text"))
+
+    def test_administrators_bypass_mute_restrictions(self):
+        self.assertTrue(resolve_mute_permission(
+            "admin", False, [False], False, kind="text"))
+
+    def test_announcement_subrooms_can_never_be_muted(self):
+        self.assertFalse(resolve_mute_permission(
+            "admin", True, [True], True, kind="announcement"))
 
 
 if __name__ == "__main__":
