@@ -46,7 +46,7 @@ class DbSchoolVerifier:
     def __init__(self, url: str):
         self.url = url
 
-    async def redeem(self, code: str, role: str, consume: bool = True) -> StaffRecord:
+    async def redeem(self, code: str, role: str | None, consume: bool = True) -> StaffRecord:
         if not self.url:
             raise RuntimeError("DEMO_SCHOOL_DATABASE_URL is not set")
         conn = await psycopg.AsyncConnection.connect(
