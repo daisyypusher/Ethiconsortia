@@ -396,6 +396,24 @@ async def messages(sub_room_id: int, after: int | None = None,
             "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
 
 
+@router.get("/sub-rooms/{sub_room_id}/messages/preview")
+async def preview_messages(sub_room_id: int, user=Depends(current_user)):
+    """Read the latest messages for client-side preloading without marking them read."""
+    async with pool.connection() as conn:
+        a = await _access(conn, sub_room_id, user["user_id"])
+        if not a["can_read"]:
+            raise HTTPException(403, "You can't read this sub-room.")
+        cur = await conn.execute(
+            "select * from (" + _SELECT + " where m.sub_room_id = %s "
+            "order by m.message_id desc limit 50) t order by message_id", (sub_room_id,))
+        rows = await cur.fetchall()
+        await _load_message_mentions(conn, rows)
+        cur = await conn.execute("select now() as now")
+        now = (await cur.fetchone())["now"]
+    return {"messages": [_msg(r, user["user_id"]) for r in rows],
+            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
+
+
 @router.post("/sub-rooms/{sub_room_id}/messages", status_code=201)
 async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
     content = body.content.strip()
