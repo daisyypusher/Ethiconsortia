@@ -29,9 +29,9 @@ class ChatMediaAuthorizationTests(unittest.IsolatedAsyncioTestCase):
 
     def test_reaction_rows_group_by_emoji_and_identify_current_user(self):
         rows = [
-            {"emoji": "😢", "user_id": 2, "full_name": "Alex Rivera", "username": "alex"},
-            {"emoji": "😢", "user_id": 3, "full_name": "Sam Lee", "username": "sam"},
-            {"emoji": "❤️", "user_id": 2, "full_name": "Alex Rivera", "username": "alex"},
+            {"emoji": "😢", "user_id": 2, "full_name": "Alex Rivera", "username": "alex", "avatar_path": "avatars/alex.webp"},
+            {"emoji": "😢", "user_id": 3, "full_name": "Sam Lee", "username": "sam", "avatar_path": None},
+            {"emoji": "❤️", "user_id": 2, "full_name": "Alex Rivera", "username": "alex", "avatar_path": "avatars/alex.webp"},
         ]
         result = chat_media._group_reaction_rows(rows, 2)
         self.assertEqual([item["emoji"] for item in result], ["😢", "❤️"])
@@ -40,11 +40,11 @@ class ChatMediaAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             result[0]["reactors"],
             [
-                {"name": "Alex Rivera", "mine": True},
-                {"name": "Sam Lee", "mine": False},
+                {"name": "Alex Rivera", "avatar_path": "avatars/alex.webp", "mine": True},
+                {"name": "Sam Lee", "avatar_path": None, "mine": False},
             ],
         )
-        self.assertEqual(result[1]["reactors"], [{"name": "Alex Rivera", "mine": True}])
+        self.assertEqual(result[1]["reactors"], [{"name": "Alex Rivera", "avatar_path": "avatars/alex.webp", "mine": True}])
 
     async def test_room_reaction_requires_send_permission(self):
         with patch.object(
