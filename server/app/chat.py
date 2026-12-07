@@ -430,6 +430,8 @@ async def room_unread(user=Depends(current_user)):
 async def set_sub_room_mute(sub_room_id: int, body: MuteIn, user=Depends(current_user)):
     async with pool.connection() as conn:
         access = await _access(conn, sub_room_id, user["user_id"])
+        if not access["can_read"]:
+            raise HTTPException(403, "You can't mute a sub-room you can't read.")
         if access["kind"] == "announcement":
             raise HTTPException(403, "Announcement sub-rooms can't be muted.")
         if body.muted and not access["can_mute"]:
