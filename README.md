@@ -174,6 +174,10 @@ Ethiconsortia is a browser-based app and its layout adapts to different screen s
 
 For the best experience, use an up-to-date browser and keep your device connected to the internet.
 
+## Flag display
+
+Flags in the emoji picker and chat messages use SVG artwork bundled with the web app. Country, territory, United Nations, pride, and special flags load from the app itself instead of an external image CDN.
+
 ## Need help?
 
 For account access, invite codes, department membership, room permissions, or moderation questions, contact your room host or school/department administrator.

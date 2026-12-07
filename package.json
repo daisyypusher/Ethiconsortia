@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@vercel/functions": "3.9.11"
+    "@vercel/functions": "3.9.11",
+    "@twemoji/svg": "15.0.0",
+    "flag-icons": "7.5.0"
+  },
+  "scripts": {
+    "build": "node scripts/build-flags.mjs"
   }
 }

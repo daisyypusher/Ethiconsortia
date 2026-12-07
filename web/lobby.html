@@ -992,46 +992,72 @@ function countryFlagEmoji(code){
 function countryFlagName(code){
   return countryDisplayNames?countryDisplayNames.of(code):code;
 }
-function flagSvgUrl(emoji){
-  var codepoints=Array.from(emoji).map(function(char){
-    return char.codePointAt(0).toString(16);
-  }).filter(function(code){return code!=="fe0f"});
-  return "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/"+
-    codepoints.join("-")+".svg";
-}
-function flagEmojiName(emoji){
-  var regional=Array.from(emoji);
-  if(regional.length===2&&regional.every(function(char){
+function flagCountryCode(emoji){
+  var chars=Array.from(emoji);
+  if(chars.length===2&&chars.every(function(char){
     var point=char.codePointAt(0);
     return point>=0x1f1e6&&point<=0x1f1ff;
   })){
-    var code=regional.map(function(char){
+    return chars.map(function(char){
       return String.fromCharCode(char.codePointAt(0)-127397);
-    }).join("");
-    return countryFlagName(code.toUpperCase());
+    }).join("").toLowerCase();
+  }
+  var tagFlags={};
+  tagFlags[String.fromCodePoint(0x1f3f4,0xe0067,0xe0062,0xe0065,0xe006e,0xe0067,0xe007f)]="gb-eng";
+  tagFlags[String.fromCodePoint(0x1f3f4,0xe0067,0xe0062,0xe0073,0xe0063,0xe0074,0xe007f)]="gb-sct";
+  tagFlags[String.fromCodePoint(0x1f3f4,0xe0067,0xe0062,0xe0077,0xe006c,0xe0073,0xe007f)]="gb-wls";
+  return tagFlags[emoji]||null;
+}
+function flagSvgUrl(emoji){
+  var countryCode=flagCountryCode(emoji);
+  if(countryCode)return "/assets/flags/countries/"+countryCode+".svg";
+  var special={
+    "🏁":"1f3c1","🚩":"1f6a9","🎌":"1f38c","🏴":"1f3f4",
+    "🏳️":"1f3f3","🏳️‍🌈":"1f3f3-fe0f-200d-1f308",
+    "🏳️‍⚧️":"1f3f3-fe0f-200d-26a7-fe0f",
+    "🏴‍☠️":"1f3f4-200d-2620-fe0f"
+  };
+  return special[emoji]?"/assets/flags/emoji/"+special[emoji]+".svg":null;
+}
+function flagEmojiName(emoji){
+  var countryCode=flagCountryCode(emoji);
+  if(countryCode){
+    var subdivisions={"gb-eng":"England","gb-sct":"Scotland","gb-wls":"Wales","un":"United Nations"};
+    return (subdivisions[countryCode]||countryFlagName(countryCode.toUpperCase()))+" flag";
   }
   var names={
     "🏁":"Chequered flag","🚩":"Triangular flag","🎌":"Crossed flags",
     "🏴":"Black flag","🏳️":"White flag","🏳️‍🌈":"Rainbow pride flag",
-    "🏳️‍⚧️":"Transgender pride flag","🏴‍☠️":"Pirate flag","🇺🇳":"United Nations flag"
+    "🏳️‍⚧️":"Transgender pride flag","🏴‍☠️":"Pirate flag"
   };
   return names[emoji]||"Flag";
 }
+function flagFallbackText(emoji,label){
+  var code=flagCountryCode(emoji);
+  if(code)return code.slice(0,2).toUpperCase();
+  return label.split(/\\s+/).filter(Boolean).map(function(word){
+    return word.charAt(0);
+  }).join("").slice(0,2).toUpperCase()||"FL";
+}
 function addFlagOption(grid,emoji,label,onPick){
   var button=el("button","emoji-option emoji-flag");
-  var flag=el("img","emoji-flag-image");
+  var source=flagSvgUrl(emoji);
   button.type="button";
   button.setAttribute("aria-label","Insert "+label);
   button.title=label;
-  flag.src=flagSvgUrl(emoji);
-  flag.alt=label;
-  flag.loading="lazy";
-  flag.onerror=function(){
-    flag.remove();
-    button.textContent=label;
-    button.classList.remove("emoji-flag");
-  };
-  button.appendChild(flag);
+  if(source){
+    var flag=el("img","emoji-flag-image");
+    flag.src=source;
+    flag.alt=label;
+    flag.loading="lazy";
+    flag.decoding="async";
+    flag.onerror=function(){
+      flag.replaceWith(el("span","emoji-flag-fallback",flagFallbackText(emoji,label)));
+    };
+    button.appendChild(flag);
+  }else{
+    button.appendChild(el("span","emoji-flag-fallback",flagFallbackText(emoji,label)));
+  }
   button.onclick=function(){onPick(emoji)};
   grid.appendChild(button);
 }
@@ -1565,16 +1591,22 @@ function appendMessageText(parent,text){
     if(match.index>cursor){
       parent.appendChild(document.createTextNode(text.slice(cursor,match.index)));
     }
-    var flag=el("img","message-flag");
-    var label=flagEmojiName(match[0]);
-    flag.src=flagSvgUrl(match[0]);
-    flag.alt=label;
-    flag.title=label;
-    flag.loading="lazy";
-    flag.onerror=function(){
-      flag.replaceWith(document.createTextNode("["+label+"]"));
-    };
-    parent.appendChild(flag);
+    var source=flagSvgUrl(match[0]);
+    if(!source){
+      parent.appendChild(document.createTextNode(match[0]));
+    }else{
+      var flag=el("img","message-flag");
+      var label=flagEmojiName(match[0]);
+      flag.src=source;
+      flag.alt=label;
+      flag.title=label;
+      flag.loading="lazy";
+      flag.decoding="async";
+      flag.onerror=function(){
+        flag.replaceWith(el("span","message-flag-fallback","["+label+"]"));
+      };
+      parent.appendChild(flag);
+    }
     cursor=match.index+match[0].length;
   }
   if(cursor<text.length){
