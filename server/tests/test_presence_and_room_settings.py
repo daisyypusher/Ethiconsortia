@@ -29,7 +29,7 @@ class PresenceTests(unittest.TestCase):
 
     def test_presence_migrations_limit_status_to_online_and_offline(self):
         migrations = Path(__file__).resolve().parents[1] / "migrations"
-        binary = (migrations / "20261207_binary_automatic_presence.sql").read_text().lower()
+        binary = (migrations / "20261210_binary_automatic_presence.sql").read_text().lower()
         self.assertIn("check (presence_status in ('online', 'offline'))", binary)
         automatic = (migrations / "20261209_automatic_presence.sql").read_text().lower()
         self.assertIn("presence_manual", automatic)
