@@ -1,4 +1,5 @@
 
+import asyncio
 import uuid
 from urllib.parse import quote
 
@@ -715,12 +716,25 @@ async def _message_extras(message_id: int, user_id: int, is_dm: bool):
 
         cur = await conn.execute(reaction_query, (message_id,))
         reactions = _group_reaction_rows(await cur.fetchall(), user_id)
-        avatar_urls = {}
+        avatar_paths = {
+            reactor["avatar_path"]
+            for reaction in reactions
+            for reactor in reaction["reactors"]
+            if reactor.get("avatar_path")
+        }
+
+        async def resolve_avatar(path: str):
+            try:
+                return path, await signed_avatar_url(path)
+            except HTTPException:
+                return path, None
+
+        avatar_urls = dict(await asyncio.gather(
+            *(resolve_avatar(path) for path in avatar_paths)
+        ))
         for reaction in reactions:
             for reactor in reaction["reactors"]:
                 avatar_path = reactor.pop("avatar_path", None)
-                if avatar_path and avatar_path not in avatar_urls:
-                    avatar_urls[avatar_path] = await signed_avatar_url(avatar_path)
                 reactor["avatar_url"] = avatar_urls.get(avatar_path) if avatar_path else None
 
     return {
