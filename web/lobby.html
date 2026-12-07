@@ -992,6 +992,49 @@ function countryFlagEmoji(code){
 function countryFlagName(code){
   return countryDisplayNames?countryDisplayNames.of(code):code;
 }
+function flagSvgUrl(emoji){
+  var codepoints=Array.from(emoji).map(function(char){
+    return char.codePointAt(0).toString(16);
+  }).filter(function(code){return code!=="fe0f"});
+  return "https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/"+
+    codepoints.join("-")+".svg";
+}
+function flagEmojiName(emoji){
+  var regional=Array.from(emoji);
+  if(regional.length===2&&regional.every(function(char){
+    var point=char.codePointAt(0);
+    return point>=0x1f1e6&&point<=0x1f1ff;
+  })){
+    var code=regional.map(function(char){
+      return String.fromCharCode(char.codePointAt(0)-127397);
+    }).join("");
+    return countryFlagName(code.toUpperCase());
+  }
+  var names={
+    "🏁":"Chequered flag","🚩":"Triangular flag","🎌":"Crossed flags",
+    "🏴":"Black flag","🏳️":"White flag","🏳️‍🌈":"Rainbow pride flag",
+    "🏳️‍⚧️":"Transgender pride flag","🏴‍☠️":"Pirate flag","🇺🇳":"United Nations flag"
+  };
+  return names[emoji]||"Flag";
+}
+function addFlagOption(grid,emoji,label,onPick){
+  var button=el("button","emoji-option emoji-flag");
+  var flag=el("img","emoji-flag-image");
+  button.type="button";
+  button.setAttribute("aria-label","Insert "+label);
+  button.title=label;
+  flag.src=flagSvgUrl(emoji);
+  flag.alt=label;
+  flag.loading="lazy";
+  flag.onerror=function(){
+    flag.remove();
+    button.textContent=label;
+    button.classList.remove("emoji-flag");
+  };
+  button.appendChild(flag);
+  button.onclick=function(){onPick(emoji)};
+  grid.appendChild(button);
+}
 function addEmojiOption(grid,emoji,onPick){
   var button=el("button","emoji-option",emoji);
   button.type="button";
@@ -1040,44 +1083,17 @@ function fillEmojiPicker(box,onPick){
     var items=id==="frequent"
       ?(frequentEmojiUsage.length?frequentEmojiUsage:["😂","❤️","👍","😭","🥰","🔥","🎉","🙏","✨","😊","💯","👏"])
       :category.emojis;
-    items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
     if(id==="flags"){
-      var unButton=el("button","emoji-option emoji-flag");
-      var unImage=el("img","emoji-flag-image");
-      unButton.type="button";
-      unButton.setAttribute("aria-label","Insert United Nations flag");
-      unButton.title="United Nations";
-      unImage.src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/1f1fa-1f1f3.svg";
-      unImage.alt="United Nations flag";
-      unImage.loading="lazy";
-      unImage.onerror=function(){
-        unImage.remove();
-        unButton.textContent="🇺🇳";
-        unButton.classList.remove("emoji-flag");
-      };
-      unButton.appendChild(unImage);
-      unButton.onclick=function(){onPick("🇺🇳")};
-      grid.appendChild(unButton);
-      COUNTRY_FLAG_CODES.forEach(function(code){
-        var name=countryFlagName(code);
-        var button=el("button","emoji-option emoji-flag");
-        var flag=el("img","emoji-flag-image");
-        var emoji=countryFlagEmoji(code);
-        button.type="button";
-        button.setAttribute("aria-label","Insert "+name+" flag");
-        button.title=name;
-        flag.src="https://cdn.jsdelivr.net/npm/flag-icons@7.5.0/flags/4x3/"+code+".svg";
-        flag.alt=name+" flag";
-        flag.loading="lazy";
-        flag.onerror=function(){
-          flag.remove();
-          button.textContent=emoji;
-          button.classList.remove("emoji-flag");
-        };
-        button.appendChild(flag);
-        button.onclick=function(){onPick(emoji)};
-        grid.appendChild(button);
+      items.forEach(function(emoji){
+        addFlagOption(grid,emoji,flagEmojiName(emoji),onPick);
       });
+      addFlagOption(grid,"🇺🇳","United Nations flag",onPick);
+      COUNTRY_FLAG_CODES.forEach(function(code){
+        var emoji=countryFlagEmoji(code);
+        addFlagOption(grid,emoji,countryFlagName(code.toUpperCase())+" flag",onPick);
+      });
+    }else{
+      items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
     }
   }
   EMOJI_CATEGORIES.forEach(function(category){
@@ -1542,19 +1558,43 @@ async function startDirectMessage(userId){
     if(d)openChat(d);
   }catch(err){uiAlert(err.message)}
 }
+function appendMessageText(parent,text){
+  var flags=/[\u{1F1E6}-\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\u{E0061}-\u{E007A}]+\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
+  var cursor=0,match;
+  while((match=flags.exec(text))){
+    if(match.index>cursor){
+      parent.appendChild(document.createTextNode(text.slice(cursor,match.index)));
+    }
+    var flag=el("img","message-flag");
+    var label=flagEmojiName(match[0]);
+    flag.src=flagSvgUrl(match[0]);
+    flag.alt=label;
+    flag.title=label;
+    flag.loading="lazy";
+    flag.onerror=function(){
+      flag.replaceWith(document.createTextNode("["+label+"]"));
+    };
+    parent.appendChild(flag);
+    cursor=match.index+match[0].length;
+  }
+  if(cursor<text.length){
+    parent.appendChild(document.createTextNode(text.slice(cursor)));
+  }
+}
 function renderMessageContent(bubble,message){
   var chars=Array.from(message.content||"");
   var mentions=(message.mentions||[]).slice().sort(function(a,b){return a.start-b.start});
   var cursor=0;
   mentions.forEach(function(mention){
     if(mention.start<cursor||mention.end<=mention.start||mention.end>chars.length)return;
-    bubble.appendChild(document.createTextNode(chars.slice(cursor,mention.start).join("")));
-    var span=el("span","message-mention",chars.slice(mention.start,mention.end).join(""));
+    appendMessageText(bubble,chars.slice(cursor,mention.start).join(""));
+    var span=el("span","message-mention");
+    appendMessageText(span,chars.slice(mention.start,mention.end).join(""));
     span.title="@"+(mention.username||mention.name||"member");
     bubble.appendChild(span);
     cursor=mention.end;
   });
-  bubble.appendChild(document.createTextNode(chars.slice(cursor).join("")));
+  appendMessageText(bubble,chars.slice(cursor).join(""));
 }
 
 function build(m){
