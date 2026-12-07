@@ -1707,8 +1707,20 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
       remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
       remove.onclick=function(){
         closeReactionPeopleModal(false);
+        var messageNode=seen[m.message_id];
+        if(messageNode&&sub===chat){
+          var reactions=Array.isArray(messageNode._reactionState)?messageNode._reactionState:[];
+          var ownReaction=reactions.find(function(entry){return entry.emoji===reaction.emoji});
+          if(ownReaction&&ownReaction.mine){
+            ownReaction.reactors=(ownReaction.reactors||[]).filter(function(person){return !person.mine});
+            ownReaction.count=Math.max(0,(ownReaction.count||0)-1);
+            ownReaction.mine=false;
+            if(!ownReaction.count)messageNode._reactionState=reactions.filter(function(entry){return entry!==ownReaction});
+            messageNode._reactionVersion=(messageNode._reactionVersion||0)+1;
+            renderReactionState(m,messageNode,chat);
+          }
+        }
         toggleReaction(m,reaction.emoji,chat,function(){
-          var messageNode=seen[m.message_id];
           if(messageNode&&sub===chat)refreshReactionState(m,messageNode,chat);
         });
       };
