@@ -391,7 +391,7 @@ function composerSetSelection(start,end){
   selection.removeAllRanges();selection.addRange(range);
 }
 function composerAppendTextWithFlags(parent,value){
-  var flags=/[\\u{1F1E6}-\\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\\u{E0061}-\\u{E007A}]+\\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
+  var flags=/[\u{1F1E6}-\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\u{E0061}-\u{E007A}]+\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
   var cursor=0,match;
   while((match=flags.exec(value))){
     if(match.index>cursor)parent.appendChild(document.createTextNode(value.slice(cursor,match.index)));
@@ -418,12 +418,12 @@ function setupComposerEditor(){
     value:{configurable:true,get:function(){return composerNodeText(root)},set:composerSetValue},
     selectionStart:{configurable:true,get:function(){
       var selection=window.getSelection();
-      if(!selection||!selection.rangeCount||!root.contains(selection.anchorNode))return composerNodeText(root).length;
+      if(!selection||!selection.rangeCount||!(root===selection.anchorNode||root.contains(selection.anchorNode)))return composerNodeText(root).length;
       return composerOffsetAt(root,selection.anchorNode,selection.anchorOffset);
     }},
     selectionEnd:{configurable:true,get:function(){
       var selection=window.getSelection();
-      if(!selection||!selection.rangeCount||!root.contains(selection.focusNode))return composerNodeText(root).length;
+      if(!selection||!selection.rangeCount||!(root===selection.focusNode||root.contains(selection.focusNode)))return composerNodeText(root).length;
       return composerOffsetAt(root,selection.focusNode,selection.focusOffset);
     }}
   });
@@ -432,7 +432,7 @@ function setupComposerEditor(){
   root.addEventListener("paste",function(event){
     event.preventDefault();
     var clipboard=event.clipboardData||window.clipboardData;
-    var value=clipboard?clipboard.getData("text/plain").replace(/[\\r\\n]+/g," "):"";
+    var value=clipboard?clipboard.getData("text/plain").replace(/[\r\n]+/g," "):"";
     var selection=window.getSelection();if(!selection||!selection.rangeCount)return;
     var range=selection.getRangeAt(0);range.deleteContents();
     var text=document.createTextNode(value);range.insertNode(text);
@@ -1363,7 +1363,7 @@ function insertEmoji(emoji){
   var source=flagSvgUrl(emoji);
   if(source){
     var selection=window.getSelection(),range=null;
-    if(selection&&selection.rangeCount&&input.contains(selection.anchorNode))range=selection.getRangeAt(0);
+    if(selection&&selection.rangeCount&&(input===selection.anchorNode||input.contains(selection.anchorNode)))range=selection.getRangeAt(0);
     else{composerSetSelection(start,end);selection=window.getSelection();range=selection.getRangeAt(0)}
     range.deleteContents();
     var image=document.createElement("img");
