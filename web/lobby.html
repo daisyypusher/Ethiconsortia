@@ -2712,7 +2712,7 @@ function drawPeople(l){
       var info=el("div","person-info");
       info.appendChild(el("div","person-name",p.name+(p.me?" (you)":"")));
       if(p.bio)info.appendChild(el("div","person-sub",p.bio));
-      info.appendChild(el("div","person-sub presence-label",p.presence_status==="dnd"?"Do Not Disturb":p.presence_status==="idle"?"Idle":p.presence_status==="offline"?"Offline":"Online"));
+      info.appendChild(el("div","person-sub presence-label",p.presence_status==="offline"?"Offline":"Online"));
       if(p.banned)info.appendChild(el("div","person-sub","Banned"));
       row.appendChild(info);
       var base="/api/rooms/"+current.room_id+"/members/"+p.user_id;
