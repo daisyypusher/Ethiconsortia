@@ -36,6 +36,18 @@ class MemberPermsIn(BaseModel):
     can_read_history: bool
     can_manage_members: bool
     can_manage_room_settings: bool | None = None
+    can_mute_subrooms: bool | None = None
+
+
+class RoleMutePermIn(BaseModel):
+    role_id: int
+    can_mute: bool | None = None
+
+
+class RoomMutePermsIn(BaseModel):
+    student: bool = False
+    professor: bool = False
+    roles: list[RoleMutePermIn] = Field(default_factory=list, max_length=100)
 
 
 class RolePermIn(BaseModel):
@@ -106,10 +118,12 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
         if await cur.fetchone():
             raise HTTPException(403, "You are banned from this department.")
     cur = await conn.execute(
-        "select room_role, can_manage_members, can_manage_room_settings from room_members "
-        "where room_id = %s and user_id = %s", (room_id, user_id))
+        "select rm.room_role, rm.can_manage_members, rm.can_manage_room_settings, u.role as account_role "
+        "from room_members rm join users u on u.user_id = rm.user_id "
+        "where rm.room_id = %s and rm.user_id = %s", (room_id, user_id))
     member = await cur.fetchone()
-    admin = await _department_admin(conn, user_id, room["department_id"])
+    department_admin = await _department_admin(conn, user_id, room["department_id"])
+    admin = bool(department_admin or (member and member["account_role"] == "admin"))
     host = bool(member and member["room_role"] == "host")
     # Host-only configuration routes are separate; member management follows
     # the stored permission, with only department admins bypassing it.
@@ -514,6 +528,58 @@ async def set_sub_room_permissions(room_id: int, sub_room_id: int, body: SubRoom
     return await get_sub_room_permissions(room_id, sub_room_id, user)
 
 
+
+@router.get("/rooms/{room_id}/mute-permissions")
+async def get_room_mute_permissions(room_id: int, user=Depends(current_user)):
+    async with pool.connection() as conn:
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
+        if not (v["host"] or v["admin"]):
+            raise HTTPException(403, "Only the host or an administrator can change mute permissions.")
+        cur = await conn.execute(
+            "select account_role, can_mute from room_mute_default_permissions where room_id = %s",
+            (room_id,))
+        defaults = {row["account_role"]: row["can_mute"] for row in await cur.fetchall()}
+        cur = await conn.execute(
+            "select rr.role_id, rr.role_name, p.can_mute from room_roles rr "
+            "left join room_role_mute_permissions p on p.room_id = rr.room_id and p.role_id = rr.role_id "
+            "where rr.room_id = %s order by lower(rr.role_name)", (room_id,))
+        roles = await cur.fetchall()
+    return {"defaults": {"student": bool(defaults.get("student", False)),
+                         "professor": bool(defaults.get("professor", False))},
+            "roles": roles}
+
+
+@router.put("/rooms/{room_id}/mute-permissions")
+async def set_room_mute_permissions(room_id: int, body: RoomMutePermsIn,
+                                    user=Depends(current_user)):
+    role_ids = list(dict.fromkeys(item.role_id for item in body.roles))
+    async with pool.connection() as conn:
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
+        if not (v["host"] or v["admin"]):
+            raise HTTPException(403, "Only the host or an administrator can change mute permissions.")
+        if role_ids:
+            cur = await conn.execute(
+                "select count(*) as n from room_roles where room_id = %s and role_id = any(%s)",
+                (room_id, role_ids))
+            if (await cur.fetchone())["n"] != len(role_ids):
+                raise HTTPException(400, "One or more roles do not belong to this room.")
+        async with conn.transaction():
+            for account_role, allowed in (("student", body.student), ("professor", body.professor)):
+                await conn.execute(
+                    "insert into room_mute_default_permissions (room_id, account_role, can_mute) "
+                    "values (%s, %s, %s) on conflict (room_id, account_role) "
+                    "do update set can_mute = excluded.can_mute",
+                    (room_id, account_role, allowed))
+            await conn.execute(
+                "delete from room_role_mute_permissions where room_id = %s", (room_id,))
+            for item in body.roles:
+                if item.can_mute is not None:
+                    await conn.execute(
+                        "insert into room_role_mute_permissions (room_id, role_id, can_mute) "
+                        "values (%s, %s, %s)", (room_id, item.role_id, item.can_mute))
+    return await get_room_mute_permissions(room_id, user)
+
+
 @router.get("/rooms/{room_id}/roles")
 async def room_roles(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
@@ -564,8 +630,8 @@ async def assign_roles(room_id: int, target_id: int, body: RoleAssignmentIn,
         target = await cur.fetchone()
         if not target:
             raise HTTPException(404, "That person isn't in this room.")
-        if target["room_role"] == "host" or target["role"] == "admin":
-            raise HTTPException(400, "Custom roles can only be assigned to non-host, non-admin members.")
+        if target["room_role"] == "host":
+            raise HTTPException(400, "Custom roles can't be assigned to the room host.")
         if role_ids:
             cur = await conn.execute(
                 "select count(*) as n from room_roles where room_id = %s and role_id = any(%s)",
@@ -588,8 +654,8 @@ async def get_member_permissions(room_id: int, target_id: int, user=Depends(curr
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], manager=True)
         cur = await conn.execute(
-            "select can_send_messages, can_read_history, can_manage_members, can_manage_room_settings "
-            "from room_members where room_id = %s and user_id = %s", (room_id, target_id))
+            "select can_send_messages, can_read_history, can_manage_members, can_manage_room_settings, "
+            "can_mute_subrooms from room_members where room_id = %s and user_id = %s", (room_id, target_id))
         row = await cur.fetchone()
         if not row:
             raise HTTPException(404, "That person isn't in this room.")
@@ -621,13 +687,22 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
                 and body.can_manage_room_settings != target["can_manage_room_settings"]
                 and not (v["admin"] or v["host"])):
             raise HTTPException(403, "Only the host or a department administrator can change Manage Room Settings.")
+        mute_override_supplied = "can_mute_subrooms" in body.model_fields_set
+        if mute_override_supplied:
+            if not (v["admin"] or v["host"]):
+                raise HTTPException(403, "Only the host or an administrator can set individual mute permissions.")
+            if target["role"] == "admin" and body.can_mute_subrooms is not None:
+                raise HTTPException(400, "Administrators bypass mute restrictions and can't have individual overrides.")
         cur = await conn.execute(
             "update room_members set can_send_messages = %s, can_read_history = %s, "
-            "can_manage_members = %s, can_manage_room_settings = coalesce(%s, can_manage_room_settings) "
+            "can_manage_members = %s, can_manage_room_settings = coalesce(%s, can_manage_room_settings), "
+            "can_mute_subrooms = case when %s then %s else can_mute_subrooms end "
             "where room_id = %s and user_id = %s "
-            "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings",
+            "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings, "
+            "can_mute_subrooms",
             (body.can_send_messages, body.can_read_history, body.can_manage_members,
-             body.can_manage_room_settings, room_id, target_id))
+             body.can_manage_room_settings, mute_override_supplied, body.can_mute_subrooms,
+             room_id, target_id))
         return await cur.fetchone()
 
 
