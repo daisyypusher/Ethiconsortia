@@ -1,5 +1,6 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { Script } from "node:vm";
 
 const root = process.cwd();
 const countrySource = resolve(root, "node_modules/flag-icons/flags/4x3");
@@ -66,6 +67,20 @@ const nextHtml = html.replace(
   /<!-- FLAG_SVG_DATA_START -->[\s\S]*?<!-- FLAG_SVG_DATA_END -->/,
   embedded
 );
+
+// Parse every inline script before deployment so composer changes cannot ship
+// with a JavaScript syntax error hidden in the static HTML.
+const inlineScripts = [...nextHtml.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+if (!inlineScripts.length) {
+  throw new Error("No inline scripts were found in web/lobby.html.");
+}
+for (const [index, match] of inlineScripts.entries()) {
+  new Script(match[1], { filename: "web/lobby.html:inline-script-" + (index + 1) });
+}
+if (!/id="msg" class="composer-editor"[^>]*contenteditable="true"/.test(nextHtml) ||
+    /composerFlags|composer-flag-preview/.test(nextHtml)) {
+  throw new Error("The composer must use inline editable flag tokens, not a detached flag preview.");
+}
 await writeFile(htmlPath, nextHtml, "utf8");
 
 console.log(
