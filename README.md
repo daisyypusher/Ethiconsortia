@@ -70,7 +70,7 @@ Depending on the message and your permissions, you may be able to:
 
 - React to a message with an emoji. The message reaction picker includes a search field that searches across all emoji categories and flag names, regardless of the selected category. On phones, the reaction picker uses a compact six-column grid with larger touch targets; desktop keeps a denser grid.
 - Use different emoji reactions on the same message.
-- Select a reaction to see who reacted. You can remove your own reaction from that list; the people popup closes after the removal succeeds.
+- Select a reaction to see who reacted. You can remove your own reaction from that list; the people popup closes immediately, then the server confirms the change. If removal fails or the reaction is still present, it remains in the reaction list so you can try again.
 - Edit your own message. The room can see its edit history.
 - Copy message text from the message actions menu.
 - Use message tags where they are available, such as **Announcement** or **Question**.
