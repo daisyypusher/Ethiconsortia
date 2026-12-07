@@ -75,9 +75,9 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="message-input-wrap">
       <button class="composer-tool" id="attach" type="button"
               aria-label="Attach images or videos" title="Attach files">＋</button>
-      <input id="msg" maxlength="4000" placeholder="Message"
-             autocomplete="off" aria-label="Message">
-      <div class="composer-flag-preview" id="composer-flag-preview" hidden aria-label="Selected flag previews"></div>
+      <div id="msg" class="composer-editor" role="textbox" aria-label="Message"
+           aria-multiline="false" contenteditable="true" data-placeholder="Message"
+           spellcheck="true"></div>
       <button class="composer-tool" id="emoji-toggle" type="button"
               aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
       <button class="send" id="send" type="submit" aria-label="Send" hidden>↑</button>
@@ -345,8 +345,112 @@ var mentionMembers=[],mentionSubroomId=null,selectedMentions=[],mentionState=nul
     mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var frequentEmojiUsage=[],emojiUsageSave=Promise.resolve(),activeEmojiCategory="frequent";
-var composerFlags=[];
 var reactionQueues={},reactionFailures={};
+
+function composerNodeText(node){
+  if(node.nodeType===Node.TEXT_NODE)return node.nodeValue||"";
+  if(node.nodeType!==Node.ELEMENT_NODE)return "";
+  if(node.matches&&node.matches("img[data-flag-emoji]"))return node.getAttribute("data-flag-emoji")||"";
+  if(node.tagName==="BR")return "\n";
+  return Array.from(node.childNodes).map(composerNodeText).join("");
+}
+function composerSelectionPoint(root,offset){
+  var remaining=Math.max(0,offset),result=null;
+  function visit(node){
+    if(result)return;
+    if(node.nodeType===Node.TEXT_NODE){
+      var length=(node.nodeValue||"").length;
+      if(remaining<=length){result={node:node,offset:remaining};return}
+      remaining-=length;return;
+    }
+    if(node.nodeType===Node.ELEMENT_NODE&&node.matches&&node.matches("img[data-flag-emoji]")){
+      var length=(node.getAttribute("data-flag-emoji")||"").length;
+      var index=Array.prototype.indexOf.call(node.parentNode.childNodes,node);
+      if(remaining===0){result={node:node.parentNode,offset:index};return}
+      if(remaining<=length){result={node:node.parentNode,offset:index+1};return}
+      remaining-=length;return;
+    }
+    Array.from(node.childNodes||[]).forEach(visit);
+  }
+  visit(root);
+  if(!result)result={node:root,offset:root.childNodes.length};
+  return result;
+}
+function composerOffsetAt(root,node,offset){
+  var range=document.createRange();
+  range.selectNodeContents(root);
+  try{range.setEnd(node,offset)}catch(error){return composerNodeText(root).length}
+  return composerNodeText(range.cloneContents()).length;
+}
+function composerSetSelection(start,end){
+  var root=$("msg"),selection=window.getSelection();
+  if(!root||!selection)return;
+  var a=composerSelectionPoint(root,start),b=composerSelectionPoint(root,end===undefined?start:end);
+  var range=document.createRange();
+  range.setStart(a.node,a.offset);range.setEnd(b.node,b.offset);
+  selection.removeAllRanges();selection.addRange(range);
+}
+function composerAppendTextWithFlags(parent,value){
+  var flags=/[\\u{1F1E6}-\\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\\u{E0061}-\\u{E007A}]+\\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
+  var cursor=0,match;
+  while((match=flags.exec(value))){
+    if(match.index>cursor)parent.appendChild(document.createTextNode(value.slice(cursor,match.index)));
+    var source=flagSvgUrl(match[0]);
+    if(source){
+      var image=document.createElement("img");
+      image.className="composer-inline-flag";image.setAttribute("data-flag-emoji",match[0]);
+      image.src=source;image.alt=flagEmojiName(match[0]);image.title=flagEmojiName(match[0]);
+      image.draggable=false;image.contentEditable="false";image.decoding="async";
+      parent.appendChild(image);
+    }else parent.appendChild(document.createTextNode(match[0]));
+    cursor=match.index+match[0].length;
+  }
+  if(cursor<value.length)parent.appendChild(document.createTextNode(value.slice(cursor)));
+}
+function composerSetValue(value){
+  var root=$("msg");if(!root)return;
+  root.textContent="";composerAppendTextWithFlags(root,String(value||""));
+  root.dataset.empty=composerNodeText(root).length?"false":"true";
+}
+function setupComposerEditor(){
+  var root=$("msg");if(!root)return;
+  Object.defineProperties(root,{
+    value:{configurable:true,get:function(){return composerNodeText(root)},set:composerSetValue},
+    selectionStart:{configurable:true,get:function(){
+      var selection=window.getSelection();
+      if(!selection||!selection.rangeCount||!root.contains(selection.anchorNode))return composerNodeText(root).length;
+      return composerOffsetAt(root,selection.anchorNode,selection.anchorOffset);
+    }},
+    selectionEnd:{configurable:true,get:function(){
+      var selection=window.getSelection();
+      if(!selection||!selection.rangeCount||!root.contains(selection.focusNode))return composerNodeText(root).length;
+      return composerOffsetAt(root,selection.focusNode,selection.focusOffset);
+    }}
+  });
+  root.setSelectionRange=composerSetSelection;
+  root.addEventListener("keydown",function(event){if(event.key==="Enter")event.preventDefault()});
+  root.addEventListener("paste",function(event){
+    event.preventDefault();
+    var clipboard=event.clipboardData||window.clipboardData;
+    var value=clipboard?clipboard.getData("text/plain").replace(/[\\r\\n]+/g," "):"";
+    var selection=window.getSelection();if(!selection||!selection.rangeCount)return;
+    var range=selection.getRangeAt(0);range.deleteContents();
+    var text=document.createTextNode(value);range.insertNode(text);
+    range.setStartAfter(text);range.collapse(true);selection.removeAllRanges();selection.addRange(range);
+    root.dispatchEvent(new Event("input",{bubbles:true}));
+  });
+  root.addEventListener("input",function(){
+    var value=composerNodeText(root);
+    if(value.length>4000){
+      var caret=root.selectionStart;composerSetValue(value.slice(0,4000));
+      composerSetSelection(Math.min(caret,4000));
+    }
+    root.dataset.empty=composerNodeText(root).length?"false":"true";
+  });
+  root.dataset.empty="true";
+}
+
+setupComposerEditor();
 var lastDm=null,alertN=null;
 var adms=[];
 var peopleOpen=false,peopleSig="",peopleMeta={canAssign:false},hostSkip=null,MEMBER=null,peopleData=[];
@@ -772,14 +876,15 @@ function closeChat(){
   $("chat").hidden=true;$("stage").hidden=false;
 }
 function updateSendVisibility(){
-  $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0||composerFlags.length>0);
-  renderComposerFlagPreview();
+  $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0);
 }
 function setComposer(ok,canUpload){
   composerWritable=!!ok;
   composerUploads=canUpload===undefined?composerWritable:!!canUpload;
   var locked=!composerWritable||sending;
-  $("msg").disabled=locked;
+  $("msg").contentEditable=String(!locked);
+  $("msg").setAttribute("aria-disabled",String(locked));
+  $("msg").tabIndex=locked?-1:0;
   $("tag").disabled=locked;
   $("label").disabled=locked;
   $("file-input").disabled=locked||!composerUploads;
@@ -789,7 +894,7 @@ function setComposer(ok,canUpload){
   updateSendVisibility();
   updateDraftRecovery();
 
-  $("msg").placeholder=ok?"Message":
+  $("msg").dataset.placeholder=ok?"Message":
     (sub&&sub.admin_view?"Read-only: admin view.":
     (sub&&sub.thread_id?"You can't send private messages here.":
      (sub&&sub.kind==="announcement"?"Only the host can post here.":"You can't post here.")));
@@ -1027,23 +1132,6 @@ function flagSvgUrl(emoji){
   var key=special[emoji];
   return key&&window.FLAG_SVG_DATA&&window.FLAG_SVG_DATA["emoji:"+key]||null;
 }
-function renderComposerFlagPreview(){
-  var box=$("composer-flag-preview");
-  if(!box)return;
-  box.textContent="";
-  composerFlags.forEach(function(emoji){
-    var source=flagSvgUrl(emoji);
-    if(!source)return;
-    var label=flagEmojiName(emoji);
-    var image=el("img","composer-flag-preview-image");
-    image.src=source;
-    image.alt=label;
-    image.title=label;
-    image.decoding="async";
-    box.appendChild(image);
-  });
-  box.hidden=!box.childElementCount;
-}
 function flagEmojiName(emoji){
   var countryCode=flagCountryCode(emoji);
   if(countryCode){
@@ -1270,24 +1358,25 @@ async function copyMessageText(value){
 
 function insertEmoji(emoji){
   var input=$("msg");
-  if(flagSvgUrl(emoji)){
-    composerFlags.push(emoji);
-    renderComposerFlagPreview();
-    updateSendVisibility();
-    input.focus();
-    rememberEmojiUsage(emoji);
-    $("emoji-picker").hidden=true;
-    $("emoji-toggle").setAttribute("aria-expanded","false");
-    return;
-  }
   var start=input.selectionStart===null?input.value.length:input.selectionStart;
   var end=input.selectionEnd===null?input.value.length:input.selectionEnd;
-
-  input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
-  input.focus();
-  var pos=start+emoji.length;
-  input.setSelectionRange(pos,pos);
-  input.dispatchEvent(new Event("input",{bubbles:true}));
+  var source=flagSvgUrl(emoji);
+  if(source){
+    var selection=window.getSelection(),range=null;
+    if(selection&&selection.rangeCount&&input.contains(selection.anchorNode))range=selection.getRangeAt(0);
+    else{composerSetSelection(start,end);selection=window.getSelection();range=selection.getRangeAt(0)}
+    range.deleteContents();
+    var image=document.createElement("img");
+    image.className="composer-inline-flag";image.setAttribute("data-flag-emoji",emoji);
+    image.src=source;image.alt=flagEmojiName(emoji);image.title=flagEmojiName(emoji);
+    image.draggable=false;image.contentEditable="false";image.decoding="async";
+    range.insertNode(image);range.setStartAfter(image);range.collapse(true);
+    selection.removeAllRanges();selection.addRange(range);
+  }else{
+    input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
+    input.setSelectionRange(start+emoji.length,start+emoji.length);
+  }
+  input.focus();input.dispatchEvent(new Event("input",{bubbles:true}));
   rememberEmojiUsage(emoji);
   $("emoji-picker").hidden=true;
   $("emoji-toggle").setAttribute("aria-expanded","false");
@@ -2036,7 +2125,6 @@ $("composer").onsubmit=async function(e){
 
   var rawText=$("msg").value;
   var text=rawText.trim();
-  if(composerFlags.length)text=(text?text+" ":"")+composerFlags.join("");
   var leadingTrim=codePointLength(rawText.slice(0,rawText.length-rawText.trimStart().length));
   var sendMentions=selectedMentions.map(function(m){
     return {user_id:m.user_id,start:m.start-leadingTrim,end:m.end-leadingTrim};
@@ -2122,8 +2210,6 @@ $("composer").onsubmit=async function(e){
 
     if(sub===mine){
       $("msg").value="";
-      composerFlags=[];
-      renderComposerFlagPreview();
       $("send").hidden=true;
       selectedMentions=[];mentionLastValue="";closeMentionSuggestions();
       $("tag").value="none";
@@ -2157,7 +2243,7 @@ $("composer").onsubmit=async function(e){
 
 $("msg").addEventListener("input",updateDraftRecovery);
 $("draft-send-without-files").onclick=function(){
-  if(!draftFilesMissingCount||!($("msg").value.trim()||selectedFiles.length||composerFlags.length))return;
+  if(!draftFilesMissingCount||!($("msg").value.trim()||selectedFiles.length))return;
   allowMissingFiles=true;
   $("composer").requestSubmit();
 };
