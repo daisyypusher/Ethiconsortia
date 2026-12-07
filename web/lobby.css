@@ -1656,6 +1656,7 @@ a:focus:not(:focus-visible) { outline: none; }
   background:var(--alert);color:#fff;font:700 10px/18px var(--text);text-align:center;
   font-variant-numeric:tabular-nums;margin-left:8px}
 .message-mention{color:var(--link);font-weight:600}
+.message-flag{display:inline-block;width:1.35em;height:1.35em;object-fit:contain;vertical-align:-.28em;margin:0 .04em;}
 .composer{position:relative}
 .mention-suggestions{position:absolute;z-index:15;left:16px;bottom:calc(100% - 8px);
   width:min(360px,calc(100% - 32px));max-height:280px;overflow-y:auto;
