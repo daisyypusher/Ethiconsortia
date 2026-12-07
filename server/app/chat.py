@@ -419,7 +419,7 @@ async def room_unread(user=Depends(current_user)):
                   for room_id in room_ids],
         "subrooms": subroom_counts,
         "presence_status": presence["presence_status"] if presence else "online",
-        "notifications_enabled": bool(presence and presence["presence_status"] != "dnd"),
+        "notifications_enabled": True,
     }
 
 
