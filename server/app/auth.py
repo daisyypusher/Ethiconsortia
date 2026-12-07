@@ -128,29 +128,33 @@ async def _start_session(conn, response: Response, user_id: int):
 
 @router.post("/register", status_code=201)
 async def register(body: RegisterIn, response: Response):
-    role = body.role.strip().lower()
+    requested_role = body.role.strip().lower()
     username = body.username.strip()
     full_name = body.full_name.strip()
     email = body.email.strip().lower()
     if not EMAIL_RE.match(email):
         raise HTTPException(400, "Enter a valid email.")
-    if role not in ROLES:
-        raise HTTPException(400, "Pick student, professor or admin.")
-    if role == "student" and not full_name:
-        raise HTTPException(400, "Enter your full name.")
+    if requested_role not in ROLES | {"staff"}:
+        raise HTTPException(400, "Choose Student or Staff.")
     code = (body.code or "").strip()
-    if role != "student" and not code:
-        raise HTTPException(400, "Staff accounts need an access code.")
-
-    # staff: look at the code first WITHOUT burning it
     verifier = get_verifier(SCHOOL_ADAPTER)
     staff = None
-    if role != "student":
+    if code:
+        # The school record, not the user's selection, determines the staff role.
         try:
-            staff = await verifier.redeem(code, role, consume=False)
+            staff = await verifier.redeem(code, None, consume=False)
         except CodeRejected:
             raise HTTPException(400, "That code isn't valid.")
-        full_name = staff.full_name        # trust the school's name for staff
+        role = staff.role
+        if role not in {"professor", "admin"}:
+            raise HTTPException(400, "That code isn't valid.")
+        full_name = staff.full_name
+    else:
+        role = "student"
+        if requested_role != "student":
+            raise HTTPException(400, "Staff accounts need an access code.")
+        if not full_name:
+            raise HTTPException(400, "Enter your full name.")
 
     pw_hash = await asyncio.to_thread(ph.hash, body.password)
     try:
