@@ -1505,23 +1505,37 @@ $("file-input").onchange=function(){
   this.value="";
 };
 
-function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
-  var popover=node.querySelector(".reaction-people-popover");
-  if(!popover)return;
-  var alreadyOpen=!forceOpen&&!popover.hidden&&popover.dataset.emoji===reaction.emoji;
-  document.querySelectorAll(".reaction-people-popover:not([hidden])").forEach(function(other){
-    if(other===popover)return;
-    other.hidden=true;
-    var otherRow=other.closest(".reaction-row");
-    if(otherRow)otherRow.querySelectorAll(".reaction-chip[aria-expanded='true']").forEach(function(item){
-      item.setAttribute("aria-expanded","false");
-    });
-  });
-  if(alreadyOpen){
+function closeReactionPeopleModal(restoreFocus){
+  var overlay=$("reaction-people-overlay");
+  if(!overlay)return;
+  var popover=overlay.querySelector(".reaction-people-popover");
+  var owner=popover&&popover._ownerNode;
+  if(popover){
     popover.hidden=true;
-    chip.setAttribute("aria-expanded","false");
-    return;
+    if(owner){
+      var row=owner.querySelector(".reaction-row");
+      if(row)row.appendChild(popover);
+    }
+    popover._ownerNode=null;
   }
+  overlay.hidden=true;
+  document.body.classList.remove("reaction-modal-open");
+  document.querySelectorAll(".reaction-chip[aria-expanded='true']").forEach(function(chip){
+    chip.setAttribute("aria-expanded","false");
+  });
+  if(restoreFocus&&window._reactionPeopleTrigger&&document.contains(window._reactionPeopleTrigger)){
+    window._reactionPeopleTrigger.focus();
+  }
+  window._reactionPeopleTrigger=null;
+}
+function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
+  var popover=node._reactionPeoplePopover||node.querySelector(".reaction-people-popover");
+  var overlay=$("reaction-people-overlay");
+  if(!popover||!overlay)return;
+  node._reactionPeoplePopover=popover;
+  var alreadyOpen=!forceOpen&&!overlay.hidden&&popover.dataset.emoji===reaction.emoji;
+  if(alreadyOpen){closeReactionPeopleModal(true);return}
+  closeReactionPeopleModal(false);
   popover.textContent="";
   popover.dataset.emoji=reaction.emoji;
   var heading=el("div","reaction-people-heading",reaction.emoji+" reactions");
@@ -1536,16 +1550,23 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
       var remove=el("button","reaction-person-remove","Remove");
       remove.type="button";
       remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
-      remove.onclick=function(){
-        toggleReaction(m,reaction.emoji,chat);
-      };
+      remove.onclick=function(){toggleReaction(m,reaction.emoji,chat)};
       item.appendChild(remove);
     }
     popover.appendChild(item);
   });
   if(!people.length)popover.appendChild(el("div","reaction-people-empty","No reactions yet."));
+  var title=$("reaction-people-title");
+  if(title)title.textContent=reaction.emoji+" reactions";
   popover.hidden=false;
+  popover._ownerNode=node;
+  overlay.hidden=false;
+  overlay.querySelector(".reaction-people-dialog").appendChild(popover);
+  document.body.classList.add("reaction-modal-open");
+  window._reactionPeopleTrigger=chip;
   chip.setAttribute("aria-expanded","true");
+  var close=$("reaction-people-close");
+  if(close)close.focus();
 }
 
 async function refreshReactionState(m,node,chat){
@@ -1561,7 +1582,7 @@ async function refreshReactionState(m,node,chat){
 
 function renderReactionState(m,node,chat){
   var reactionList=node.querySelector(".reaction-list");
-  var popover=node.querySelector(".reaction-people-popover");
+  var popover=node._reactionPeoplePopover||node.querySelector(".reaction-people-popover");
   if(!reactionList)return;
   var openEmoji=popover&&!popover.hidden?popover.dataset.emoji:null;
   reactionList.textContent="";
@@ -1940,6 +1961,7 @@ function build(m){
 
   var reactions=el("div","reaction-row");
   var peoplePopover=el("div","reaction-people-popover");
+  node._reactionPeoplePopover=peoplePopover;
   peoplePopover.hidden=true;
   peoplePopover.setAttribute("role","dialog");
   peoplePopover.setAttribute("aria-label","People who reacted");
@@ -1971,6 +1993,33 @@ function build(m){
   return row;
 }
 
+// The reactor list is displayed in a centered modal, independent of message position.
+(function(){
+  var overlay=el("div","reaction-people-overlay");
+  overlay.id="reaction-people-overlay";
+  overlay.hidden=true;
+  var dialog=el("section","reaction-people-dialog");
+  dialog.setAttribute("role","dialog");
+  dialog.setAttribute("aria-modal","true");
+  dialog.setAttribute("aria-labelledby","reaction-people-title");
+  var header=el("div","reaction-people-modal-header");
+  var title=el("h2","reaction-people-modal-title","Reactions");
+  title.id="reaction-people-title";
+  var close=el("button","reaction-people-modal-close","×");
+  close.id="reaction-people-close";close.type="button";
+  close.setAttribute("aria-label","Close reactions");
+  close.onclick=function(){closeReactionPeopleModal(true)};
+  header.appendChild(title);header.appendChild(close);dialog.appendChild(header);
+  overlay.appendChild(dialog);
+  overlay.addEventListener("click",function(event){
+    if(event.target===overlay)closeReactionPeopleModal(true);
+  });
+  document.body.appendChild(overlay);
+  document.addEventListener("keydown",function(event){
+    if(event.key==="Escape"&&!overlay.hidden){event.preventDefault();closeReactionPeopleModal(true)}
+  });
+})();
+ 
 // Dismiss every open reaction control immediately when a pointer lands outside it.
 document.addEventListener("pointerdown",function(e){
   var target=e.target;
@@ -1987,17 +2036,11 @@ document.addEventListener("pointerdown",function(e){
     if(menu)menu.hidden=true;
     if(actionTrigger)actionTrigger.setAttribute("aria-expanded","false");
   });
-  document.querySelectorAll(".reaction-people-popover:not([hidden])").forEach(function(popover){
-    if(popover===targetPopover||popover.contains(target))return;
-    var sameChip=targetChip&&popover.dataset.emoji===targetChip.dataset.emoji
-      &&popover.closest(".msg")===targetChip.closest(".msg");
-    if(sameChip)return;
-    popover.hidden=true;
-    var row=popover.closest(".reaction-row");
-    if(row)row.querySelectorAll(".reaction-chip[aria-expanded='true']").forEach(function(chip){
-      chip.setAttribute("aria-expanded","false");
-    });
-  });
+  var modal=$("reaction-people-overlay");
+  if(modal&&!modal.hidden){
+    if(target.closest("#reaction-people-overlay"))return;
+    closeReactionPeopleModal(false);
+  }
 },true);
 
 
