@@ -9,52 +9,39 @@ class PresenceTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
 
-    def test_automatic_presence_is_online_while_app_is_active(self):
+    def test_automatic_presence_is_online_while_recently_active(self):
         self.assertEqual(resolve_presence_status(
-            "online", None, manual=False, active=True, now=self.now), "online")
+            active=True, last_active_at=self.now, now=self.now), "online")
 
-    def test_automatic_presence_is_offline_when_app_is_inactive(self):
+    def test_automatic_presence_is_offline_when_inactive(self):
         self.assertEqual(resolve_presence_status(
-            "online", None, manual=False, active=False, now=self.now), "offline")
+            active=False, last_active_at=self.now, now=self.now), "offline")
 
-    def test_manual_statuses_override_automatic_presence(self):
-        for status in ("online", "idle", "dnd", "offline"):
+    def test_active_session_goes_offline_after_heartbeat_timeout(self):
+        stale = self.now - timedelta(seconds=91)
+        self.assertEqual(resolve_presence_status(
+            active=True, last_active_at=stale, now=self.now), "offline")
+
+    def test_notifications_are_not_disabled_by_presence(self):
+        for status in ("online", "offline", "idle", "dnd"):
             with self.subTest(status=status):
-                self.assertEqual(resolve_presence_status(
-                    status, None, manual=True, active=False, now=self.now), status)
+                self.assertTrue(notifications_enabled(status))
 
-    def test_expired_manual_status_returns_to_automatic_presence(self):
-        expired = self.now - timedelta(seconds=1)
-        self.assertEqual(resolve_presence_status(
-            "dnd", expired, manual=True, active=True, now=self.now), "online")
-        self.assertEqual(resolve_presence_status(
-            "dnd", expired, manual=True, active=False, now=self.now), "offline")
-
-    def test_manual_status_remains_until_expiry(self):
-        future = self.now + timedelta(hours=1)
-        for status in ("idle", "dnd", "offline"):
-            with self.subTest(status=status):
-                self.assertEqual(resolve_presence_status(
-                    status, future, manual=True, active=True, now=self.now), status)
-                self.assertEqual(resolve_presence_status(
-                    status, future, manual=True, active=False, now=self.now), status)
-
-    def test_only_dnd_disables_notifications(self):
-        self.assertFalse(notifications_enabled("dnd"))
-        for status in ("online", "idle", "offline"):
-            self.assertTrue(notifications_enabled(status))
-
-    def test_migration_contains_read_cursors_and_presence(self):
-        sql = (Path(__file__).resolve().parents[1] / "migrations" /
-               "20261207_presence_room_unread.sql").read_text().lower()
-        for value in ("room_read_cursors", "enable row level security",
-                      "seed_room_read_cursors_for_member", "can_manage_room_settings",
-                      "presence_expires_at"):
-            self.assertIn(value, sql)
-        automatic = (Path(__file__).resolve().parents[1] / "migrations" /
-                     "20261209_automatic_presence.sql").read_text().lower()
+    def test_presence_migrations_limit_status_to_online_and_offline(self):
+        migrations = Path(__file__).resolve().parents[1] / "migrations"
+        binary = (migrations / "20261207_binary_automatic_presence.sql").read_text().lower()
+        self.assertIn("check (presence_status in ('online', 'offline'))", binary)
+        automatic = (migrations / "20261209_automatic_presence.sql").read_text().lower()
         self.assertIn("presence_manual", automatic)
         self.assertIn("presence_active", automatic)
+
+    def test_mute_migration_creates_room_and_member_permission_storage(self):
+        sql = (Path(__file__).resolve().parents[1] / "migrations" /
+               "20261207_sub_room_mute_permissions.sql").read_text().lower()
+        for value in ("can_mute_subrooms", "room_mute_default_permissions",
+                      "room_role_mute_permissions", "sub_room_mutes",
+                      "enable row level security"):
+            self.assertIn(value, sql)
 
 
 if __name__ == "__main__":
