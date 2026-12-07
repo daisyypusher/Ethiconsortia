@@ -97,11 +97,10 @@ Direct Messages keep their own message history and follow the room's existing me
 
 - Select **Members** in a conversation to view members of the selected room.
 - Use **Search room members** to find a member in that room. Members with Offline status remain in search results.
-- Profile pictures show a bottom-right presence indicator: green for Online, 💤 for Idle, 🔕 for Do Not Disturb, and gray for Offline.
+- Profile pictures show a bottom-right presence indicator: green for Online and gray for Offline.
 - A small dot beside a room icon means at least one of its sub-rooms has unread messages. Selecting that room turns the dot into the selected-room indicator.
 - A red badge on a room icon appears only when you have unread mentions in that room. Counts are abbreviated for large totals.
 - Reading a sub-room clears its unread dot and any mention badge for that sub-room.
-- Do Not Disturb suppresses notification alerts and pop-ups while preserving unread messages and mention badges.
 - The flagged-messages control, when available to your account, opens messages that have been flagged for review.
 
 ## 7. Manage your profile and account
@@ -115,7 +114,7 @@ You can:
 - Save your profile changes.
 - Sign out using the sign-out control.
 
-Your automatic presence is **Online** while you're actively using Ethiconsortia and changes to **Offline** when the app is closed or its tab becomes inactive. The app sends an immediate inactive signal when the browser reports that state; a 90-second heartbeat timeout also catches abrupt disconnects. Manually selected statuses (**Online**, **Idle**, **Do Not Disturb**, or **Offline**) override automatic presence until their reset time. Your selected presence is shared across rooms. When you choose **Offline**, other users can't see that you're online, but you remain in room membership and searchable in room member lists.
+Your presence is automatic and shared across rooms: **Online** while you're actively using Ethiconsortia and **Offline** when the app is inactive. The app sends an immediate inactive signal when the browser reports that state; a 90-second heartbeat timeout also catches abrupt disconnects. Members can't manually set their presence.
 
 Your registered name is fixed in the profile editor.
 
