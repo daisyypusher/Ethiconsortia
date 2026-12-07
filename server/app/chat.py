@@ -232,11 +232,28 @@ async def _role_permissions(conn, room_id: int, sub_room_id: int, user_id: int):
 
 
 
-async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
+def resolve_mute_permission(account_role, individual_override, role_permissions,
+                            default_permission, *, kind, is_admin=False) -> bool:
     if kind == "announcement":
         return False
-    if member.get("account_role") == "admin" or member.get("is_dept_admin"):
+    if account_role == "admin" or is_admin:
         return True
+    if individual_override is not None:
+        return bool(individual_override)
+    role_permissions = role_permissions or []
+    # Deny wins if a member has conflicting custom-role overrides.
+    if False in role_permissions:
+        return False
+    if True in role_permissions:
+        return True
+    return bool(default_permission)
+
+
+async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
+    if kind == "announcement" or member.get("account_role") == "admin" or member.get("is_dept_admin"):
+        return resolve_mute_permission(
+            member.get("account_role"), None, (), False,
+            kind=kind, is_admin=bool(member.get("is_dept_admin")))
     cur = await conn.execute(
         "select rm.can_mute_subrooms, "
         "coalesce((select d.can_mute from room_mute_default_permissions d "
@@ -250,16 +267,9 @@ async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind:
     row = await cur.fetchone()
     if not row:
         return False
-    individual = row["can_mute_subrooms"]
-    if individual is not None:
-        return bool(individual)
-    role_permissions = row["role_permissions"] or []
-    # Deny wins if a member has conflicting custom-role overrides.
-    if False in role_permissions:
-        return False
-    if True in role_permissions:
-        return True
-    return bool(row["default_permission"])
+    return resolve_mute_permission(
+        member.get("account_role"), row["can_mute_subrooms"],
+        row["role_permissions"], row["default_permission"], kind=kind)
 
 
 async def _is_sub_room_muted(conn, sub_room_id: int, user_id: int) -> bool:
