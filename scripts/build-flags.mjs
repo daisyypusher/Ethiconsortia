@@ -38,6 +38,21 @@ for (const file of specialEmojiFiles) {
 }
 
 const html = await readFile(htmlPath, "utf8");
+const flagConverterDefinitions = [...html.matchAll(/function\s+countryFlagEmoji\s*\(/g)];
+if (flagConverterDefinitions.length !== 1) {
+  throw new Error(
+    "Expected exactly one countryFlagEmoji() definition; found " +
+    flagConverterDefinitions.length + ". Duplicate declarations can override the valid flag converter."
+  );
+}
+const flagConverterStart = flagConverterDefinitions[0].index;
+const flagConverterEnd = html.indexOf("\n}", flagConverterStart);
+const flagConverterBody = html.slice(flagConverterStart, flagConverterEnd);
+if (!flagConverterBody.includes("code.toUpperCase()")) {
+  throw new Error(
+    "countryFlagEmoji() must uppercase ISO country codes before converting them to regional indicator symbols."
+  );
+}
 const start = "<!-- FLAG_SVG_DATA_START -->";
 const end = "<!-- FLAG_SVG_DATA_END -->";
 if (!html.includes(start) || !html.includes(end)) {
