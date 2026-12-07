@@ -206,17 +206,17 @@ async def _member(conn, room_id: int, user_id: int):
 
 def _perms(m: dict, banned: bool, sr: dict, role_perms=()):
     host = m["room_role"] == "host"
-    dept_admin = m["is_dept_admin"] or m.get("account_role") == "admin"
+    admin = m["is_dept_admin"] or m.get("account_role") == "admin"
     can_read_role = any(p["can_read"] for p in role_perms)
     can_send_role = any(p["can_send"] for p in role_perms)
     can_upload_role = any(p["can_upload"] for p in role_perms)
-    can_read = host or dept_admin or (
+    can_read = host or admin or (
         m["is_member"] and m["can_read_history"]
         and (sr["everyone_read"] or can_read_role))
-    can_send = not banned and not m["is_archived"] and (host or dept_admin or (
+    can_send = not banned and not m["is_archived"] and (host or admin or (
         m["is_member"] and m["can_send_messages"]
         and (sr["everyone_send"] or can_send_role)))
-    can_upload = not banned and not m["is_archived"] and (host or dept_admin or (
+    can_upload = not banned and not m["is_archived"] and (host or admin or (
         can_send and (sr["everyone_upload"] or can_upload_role)))
     return bool(can_read), bool(can_send), bool(can_upload)
 
