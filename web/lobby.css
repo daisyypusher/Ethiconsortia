@@ -627,6 +627,22 @@ dialog.wide{width:min(92vw,640px)}
 
 .reaction-trigger:active { transform: scale(.94); }
 
+/* Global search for message reactions */
+.reaction-emoji-search-wrap { flex: none; width: 100%; margin: 0 0 8px; }
+.reaction-emoji-search {
+  box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 1px solid var(--hairline); border-radius: 11px;
+  background: var(--canvas); color: var(--ink);
+  font: 400 14px/1.4 var(--text); letter-spacing: -.12px;
+}
+.reaction-emoji-search:focus-visible {
+  outline: 2px solid var(--primary-focus, #0071e3); outline-offset: 2px;
+}
+.reaction-picker .emoji-search-empty {
+  grid-column: 1 / -1; padding: 18px 8px; color: var(--muted);
+  font: 400 14px/1.4 var(--text); text-align: center;
+}
+
 /* Reaction emoji picker: keep the category controls and emoji grid in one panel. */
 .reaction-picker {
   position: absolute;
