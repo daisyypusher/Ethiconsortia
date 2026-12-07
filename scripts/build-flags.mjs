@@ -12,7 +12,7 @@ await mkdir(countryOutput, { recursive: true });
 await mkdir(emojiOutput, { recursive: true });
 
 const countryFiles = (await readdir(countrySource)).filter((file) =>
-  /^[a-z0-9-]+\\.svg$/i.test(file)
+  /^[a-z0-9-]+\.svg$/i.test(file)
 );
 if (!countryFiles.includes("us.svg") || !countryFiles.includes("un.svg") ||
     !countryFiles.includes("gb-eng.svg")) {
