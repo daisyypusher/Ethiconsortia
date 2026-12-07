@@ -16,6 +16,10 @@ TAGS = {"none": "No tag", "announcement": "Announcement", "question": "Question"
         "emergency": "Emergency", "other": "Other"}
 
 
+class MuteIn(BaseModel):
+    muted: bool
+
+
 class MentionIn(BaseModel):
     user_id: int = Field(gt=0)
     start: int = Field(ge=0)
@@ -171,8 +175,10 @@ async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
 
 async def _member(conn, room_id: int, user_id: int):
     cur = await conn.execute(
-        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members, rm.can_manage_room_settings "
-        "from room_members rm where rm.room_id = %s and rm.user_id = %s",
+        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members, "
+        "rm.can_manage_room_settings, u.role as account_role "
+        "from room_members rm join users u on u.user_id = rm.user_id "
+        "where rm.room_id = %s and rm.user_id = %s",
         (room_id, user_id))
     m = await cur.fetchone()
     dept_admin = await _is_dept_admin(conn, room_id, user_id)
@@ -182,7 +188,7 @@ async def _member(conn, room_id: int, user_id: int):
         m["is_member"] = True
         m["is_dept_admin"] = dept_admin
     else:
-        m = {"room_role": "admin", "can_send_messages": False,
+        m = {"room_role": "admin", "account_role": "admin", "can_send_messages": False,
              "can_read_history": True, "can_manage_members": True,
              "can_manage_room_settings": True, "is_member": False, "is_dept_admin": True}
     cur = await conn.execute(
@@ -200,7 +206,7 @@ async def _member(conn, room_id: int, user_id: int):
 
 def _perms(m: dict, banned: bool, sr: dict, role_perms=()):
     host = m["room_role"] == "host"
-    dept_admin = m["is_dept_admin"]
+    dept_admin = m["is_dept_admin"] or m.get("account_role") == "admin"
     can_read_role = any(p["can_read"] for p in role_perms)
     can_send_role = any(p["can_send"] for p in role_perms)
     can_upload_role = any(p["can_upload"] for p in role_perms)
@@ -224,6 +230,45 @@ async def _role_permissions(conn, room_id: int, sub_room_id: int, user_id: int):
     return await cur.fetchall()
 
 
+
+
+async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
+    if kind == "announcement":
+        return False
+    if member.get("account_role") == "admin" or member.get("is_dept_admin"):
+        return True
+    cur = await conn.execute(
+        "select rm.can_mute_subrooms, "
+        "coalesce((select d.can_mute from room_mute_default_permissions d "
+        "where d.room_id = rm.room_id and d.account_role = u.role), false) as default_permission, "
+        "coalesce((select array_agg(p.can_mute) from room_member_roles mr "
+        "join room_role_mute_permissions p on p.room_id = mr.room_id and p.role_id = mr.role_id "
+        "where mr.room_id = rm.room_id and mr.user_id = rm.user_id), ARRAY[]::boolean[]) as role_permissions "
+        "from room_members rm join users u on u.user_id = rm.user_id "
+        "where rm.room_id = %s and rm.user_id = %s",
+        (room_id, user_id))
+    row = await cur.fetchone()
+    if not row:
+        return False
+    individual = row["can_mute_subrooms"]
+    if individual is not None:
+        return bool(individual)
+    role_permissions = row["role_permissions"] or []
+    # Deny wins if a member has conflicting custom-role overrides.
+    if False in role_permissions:
+        return False
+    if True in role_permissions:
+        return True
+    return bool(row["default_permission"])
+
+
+async def _is_sub_room_muted(conn, sub_room_id: int, user_id: int) -> bool:
+    cur = await conn.execute(
+        "select exists (select 1 from sub_room_mutes where sub_room_id = %s and user_id = %s) as muted",
+        (sub_room_id, user_id))
+    return bool((await cur.fetchone())["muted"])
+
+
 async def _access(conn, sub_room_id: int, user_id: int):
     cur = await conn.execute(
         "select sub_room_id, room_id, name, kind, visibility, everyone_read, everyone_send, everyone_upload "
@@ -234,7 +279,10 @@ async def _access(conn, sub_room_id: int, user_id: int):
     m, banned = await _member(conn, sr["room_id"], user_id)
     role_perms = await _role_permissions(conn, sr["room_id"], sub_room_id, user_id)
     can_read, can_send, can_upload = _perms(m, banned, sr, role_perms)
-    return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload}
+    can_mute = await _mute_permission(conn, sr["room_id"], user_id, m, sr["kind"])
+    muted = bool(can_mute and await _is_sub_room_muted(conn, sub_room_id, user_id))
+    return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload,
+            "can_mute": can_mute, "muted": muted, "kind": sr["kind"]}
 
 @router.get("/sub-rooms/{sub_room_id}/mention-members")
 async def mention_members(sub_room_id: int, user=Depends(current_user)):
@@ -297,9 +345,12 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
     out = []
     for r in rows:
         can_read, can_send, can_upload = _perms(m, banned, r, role_flags.get(r["sub_room_id"], ()))
+        can_mute = await _mute_permission(conn, room_id, user["user_id"], m, r["kind"])
+        muted = bool(can_mute and await _is_sub_room_muted(conn, r["sub_room_id"], user["user_id"]))
         item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
                 "channel_symbol": r["channel_symbol"], "emoji": r["emoji"],
-                "can_read": can_read, "can_send": can_send, "can_upload": can_upload}
+                "can_read": can_read, "can_send": can_send, "can_upload": can_upload,
+                "can_mute": can_mute, "muted": muted}
         if manager:
             item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],
                          "everyone_upload": r["everyone_upload"]})
@@ -323,7 +374,7 @@ async def room_unread(user=Depends(current_user)):
         subroom_counts = []
         for item in subrooms:
             access = await _access(conn, item["sub_room_id"], uid)
-            if not access["can_read"]:
+            if not access["can_read"] or access["muted"]:
                 continue
             cur = await conn.execute(
                 "select count(*) as n from messages m left join room_read_cursors c "
@@ -362,6 +413,26 @@ async def room_unread(user=Depends(current_user)):
     }
 
 
+
+@router.put("/sub-rooms/{sub_room_id}/mute")
+async def set_sub_room_mute(sub_room_id: int, body: MuteIn, user=Depends(current_user)):
+    async with pool.connection() as conn:
+        access = await _access(conn, sub_room_id, user["user_id"])
+        if access["kind"] == "announcement":
+            raise HTTPException(403, "Announcement sub-rooms can't be muted.")
+        if body.muted and not access["can_mute"]:
+            raise HTTPException(403, "You don't have permission to mute sub-rooms in this room.")
+        if body.muted:
+            await conn.execute(
+                "insert into sub_room_mutes (user_id, sub_room_id) values (%s, %s) "
+                "on conflict do nothing", (user["user_id"], sub_room_id))
+        else:
+            await conn.execute(
+                "delete from sub_room_mutes where user_id = %s and sub_room_id = %s",
+                (user["user_id"], sub_room_id))
+    return {"sub_room_id": sub_room_id, "muted": body.muted}
+
+
 @router.get("/sub-rooms/{sub_room_id}/messages")
 async def messages(sub_room_id: int, after: int | None = None,
                    since: datetime | None = None, user=Depends(current_user)):
@@ -393,7 +464,8 @@ async def messages(sub_room_id: int, after: int | None = None,
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, user["user_id"]) for r in rows],
-            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
+            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"],
+            "can_mute": a["can_mute"], "muted": a["muted"]}
 
 
 @router.get("/sub-rooms/{sub_room_id}/messages/preview")
@@ -411,7 +483,8 @@ async def preview_messages(sub_room_id: int, user=Depends(current_user)):
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, user["user_id"]) for r in rows],
-            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
+            "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"],
+            "can_mute": a["can_mute"], "muted": a["muted"]}
 
 
 @router.post("/sub-rooms/{sub_room_id}/messages", status_code=201)
