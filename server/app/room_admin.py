@@ -552,6 +552,8 @@ async def get_room_mute_permissions(room_id: int, user=Depends(current_user)):
 async def set_room_mute_permissions(room_id: int, body: RoomMutePermsIn,
                                     user=Depends(current_user)):
     role_ids = list(dict.fromkeys(item.role_id for item in body.roles))
+    if len(role_ids) != len(body.roles):
+        raise HTTPException(400, "Each custom role can only be configured once.")
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         if not (v["host"] or v["admin"]):
