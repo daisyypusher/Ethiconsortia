@@ -345,6 +345,7 @@ var mentionMembers=[],mentionSubroomId=null,selectedMentions=[],mentionState=nul
     mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var frequentEmojiUsage=[],emojiUsageSave=Promise.resolve(),activeEmojiCategory="frequent";
+var composerFlags=[];
 var reactionQueues={},reactionFailures={};
 var lastDm=null,alertN=null;
 var adms=[];
@@ -771,7 +772,7 @@ function closeChat(){
   $("chat").hidden=true;$("stage").hidden=false;
 }
 function updateSendVisibility(){
-  $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0);
+  $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0||composerFlags.length>0);
   renderComposerFlagPreview();
 }
 function setComposer(ok,canUpload){
@@ -1028,23 +1029,19 @@ function flagSvgUrl(emoji){
 }
 function renderComposerFlagPreview(){
   var box=$("composer-flag-preview");
-  var input=$("msg");
-  if(!box||!input)return;
+  if(!box)return;
   box.textContent="";
-  var flags=/[\u{1F1E6}-\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\u{E0061}-\u{E007A}]+\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
-  var match;
-  while((match=flags.exec(input.value))){
-    var source=flagSvgUrl(match[0]);
-    if(!source)continue;
-    var label=flagEmojiName(match[0]);
+  composerFlags.forEach(function(emoji){
+    var source=flagSvgUrl(emoji);
+    if(!source)return;
+    var label=flagEmojiName(emoji);
     var image=el("img","composer-flag-preview-image");
     image.src=source;
     image.alt=label;
     image.title=label;
-    image.loading="lazy";
     image.decoding="async";
     box.appendChild(image);
-  }
+  });
   box.hidden=!box.childElementCount;
 }
 function flagEmojiName(emoji){
@@ -1278,6 +1275,16 @@ async function copyMessageText(value){
 
 function insertEmoji(emoji){
   var input=$("msg");
+  if(flagSvgUrl(emoji)){
+    composerFlags.push(emoji);
+    renderComposerFlagPreview();
+    updateSendVisibility();
+    input.focus();
+    rememberEmojiUsage(emoji);
+    $("emoji-picker").hidden=true;
+    $("emoji-toggle").setAttribute("aria-expanded","false");
+    return;
+  }
   var start=input.selectionStart===null?input.value.length:input.selectionStart;
   var end=input.selectionEnd===null?input.value.length:input.selectionEnd;
 
@@ -2034,6 +2041,7 @@ $("composer").onsubmit=async function(e){
 
   var rawText=$("msg").value;
   var text=rawText.trim();
+  if(composerFlags.length)text=(text?text+" ":"")+composerFlags.join("");
   var leadingTrim=codePointLength(rawText.slice(0,rawText.length-rawText.trimStart().length));
   var sendMentions=selectedMentions.map(function(m){
     return {user_id:m.user_id,start:m.start-leadingTrim,end:m.end-leadingTrim};
@@ -2119,6 +2127,8 @@ $("composer").onsubmit=async function(e){
 
     if(sub===mine){
       $("msg").value="";
+      composerFlags=[];
+      renderComposerFlagPreview();
       $("send").hidden=true;
       selectedMentions=[];mentionLastValue="";closeMentionSuggestions();
       $("tag").value="none";
@@ -2152,7 +2162,7 @@ $("composer").onsubmit=async function(e){
 
 $("msg").addEventListener("input",updateDraftRecovery);
 $("draft-send-without-files").onclick=function(){
-  if(!draftFilesMissingCount||!($("msg").value.trim()||selectedFiles.length))return;
+  if(!draftFilesMissingCount||!($("msg").value.trim()||selectedFiles.length||composerFlags.length))return;
   allowMissingFiles=true;
   $("composer").requestSubmit();
 };
