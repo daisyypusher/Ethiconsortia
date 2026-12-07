@@ -767,6 +767,9 @@ function closeChat(){
   closeMentionSuggestions();
   $("chat").hidden=true;$("stage").hidden=false;
 }
+function updateSendVisibility(){
+  $("send").hidden=!($("msg").value.trim()||selectedFiles.length>0);
+}
 function setComposer(ok,canUpload){
   composerWritable=!!ok;
   composerUploads=canUpload===undefined?composerWritable:!!canUpload;
@@ -778,7 +781,7 @@ function setComposer(ok,canUpload){
   $("attach").disabled=locked||!composerUploads;
   $("emoji-toggle").disabled=locked;
   $("send").disabled=locked;
-  $("send").hidden=!$("msg").value.trim();
+  updateSendVisibility();
   updateDraftRecovery();
 
   $("msg").placeholder=ok?"Message":
@@ -975,7 +978,7 @@ var EMOJI_CATEGORIES=[
   {id:"activities",label:"Activities",icon:"⚽",emojis:"⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🏇 🧘 🏄 🏊 🚣 🧗 🚴 🚵 🎯 🪄 🪅 🎮 🕹️ 🎰 🎲 🧩 🧸 🪆 ♟️ 🎭 🎨 🧵 🪡 🧶 🪢 🎼 🎤 🎧 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 🪇 🪈 📯 🎬 🎳 🎟️ 🎫 🎖️ 🏆 🥇 🥈 🥉 🏅 🎗️ 🎉 🎊 🎈 🎂 🎀 🎁 🎄 🎃 🎆 🎇 🧨 ✨ 🎍 🎎 🎏 🎐 🎑 🧧".split(" ")},
   {id:"objects",label:"Objects",icon:"💡",emojis:"👓 🕶️ 🥽 🥼 🦺 👔 👕 👖 🧣 🧤 🧥 🧦 👗 👘 🥻 🩱 🩲 🩳 👙 👚 🪭 👛 👜 👝 🎒 🩴 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 🪖 ⛑️ 📿 💄 💍 💎 🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕 🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻 📱 📲 ☎️ 📞 📟 📠 🔋 🪫 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮 🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔 📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️ 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 🗳️ ✏️ ✒️ 🖋️ 🖊️ 🖌️ 🖍️ 📝 📁 📂 🗂️ 📅 📆 🗒️ 📇 📈 📉 📊 📋 📌 📍 📎 🖇️ 📏 📐 ✂️ 🗃️ 🗄️ 🗑️ 🔒 🔓 🔏 🔐 🔑 🗝️ 🔨 🪓 ⛏️ ⚒️ 🛠️ 🗡️ ⚔️ 🛡️ 🔧 🪛 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🪝 🧰 🧲 🪜 🧪 🧫 🧬 🔬 🔭 📡 💉 🩸 💊 🩹 🩼 🩺 🚪 🛏️ 🛋️ 🪑 🚽 🚿 🛁 🪠 🧻 🪣 🧼 🫧 🪥 🧽 🧯 🛒".split(" ")},
   {id:"symbols",label:"Symbols",icon:"💬",emojis:"❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ ☑️ ✔️ ❎ ➕ ➖ ➗ ✖️ 🟰 ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 🔃 🔄 🔁 🔂 ▶️ ⏩ ⏭️ ⏯️ ◀️ ⏪ ⏮️ 🔼 ⏫ 🔽 ⏬ ⏸️ ⏹️ ⏺️ ⏏️ 🎦 🔀 🔇 🔈 🔉 🔊 🔔 🔕 ♠️ ♥️ ♦️ ♣️ 🃏 🀄 🎴 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ ◼️ ◻️ ▪️ ▫️ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲".split(" ")},
-  {id:"flags",label:"Flags",icon:"🏳️",emojis:"🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ 🇺🇳".split(" ")}
+  {id:"flags",label:"Flags",icon:"🏳️",emojis:"🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️".split(" ")}
 ];
 
 var COUNTRY_FLAG_CODES=("ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg eh er es et fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw").split(" ");
@@ -1039,6 +1042,22 @@ function fillEmojiPicker(box,onPick){
       :category.emojis;
     items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
     if(id==="flags"){
+      var unButton=el("button","emoji-option emoji-flag");
+      var unImage=el("img","emoji-flag-image");
+      unButton.type="button";
+      unButton.setAttribute("aria-label","Insert United Nations flag");
+      unButton.title="United Nations";
+      unImage.src="https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/1f1fa-1f1f3.svg";
+      unImage.alt="United Nations flag";
+      unImage.loading="lazy";
+      unImage.onerror=function(){
+        unImage.remove();
+        unButton.textContent="🇺🇳";
+        unButton.classList.remove("emoji-flag");
+      };
+      unButton.appendChild(unImage);
+      unButton.onclick=function(){onPick("🇺🇳")};
+      grid.appendChild(unButton);
       COUNTRY_FLAG_CODES.forEach(function(code){
         var name=countryFlagName(code);
         var button=el("button","emoji-option emoji-flag");
@@ -1223,6 +1242,7 @@ function renderSelectedFiles(){
   var box=$("attachment-preview");
   box.textContent="";
   box.hidden=!selectedFiles.length;
+  updateSendVisibility();
 
   selectedFiles.forEach(function(item,index){
     var card=el("div","attachment-preview-item");
@@ -1882,7 +1902,7 @@ async function updateMentionSuggestions(){
 }
 $("msg").addEventListener("input",function(){
   syncMentionOffsets(this.value);
-  $("send").hidden=!this.value.trim();
+  updateSendVisibility();
   updateMentionSuggestions();
 });
 $("msg").addEventListener("click",updateMentionSuggestions);
