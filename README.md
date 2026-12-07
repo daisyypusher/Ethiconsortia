@@ -68,7 +68,7 @@ You can attach up to five files to a message. Images are limited to 10 MB each, 
 
 Depending on the message and your permissions, you may be able to:
 
-- React to a message with an emoji. Select an existing reaction to add or remove your reaction.
+- React to a message with an emoji. Select an existing reaction to add or remove your reaction. On phones, the reaction picker uses a compact six-column grid with larger touch targets; desktop keeps a denser grid.
 - Use different emoji reactions on the same message.
 - Select a reaction to see who reacted. You can remove your own reaction from that list.
 - Edit your own message. The room can see its edit history.
