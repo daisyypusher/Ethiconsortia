@@ -382,6 +382,14 @@ function composerOffsetAt(root,node,offset){
   try{range.setEnd(node,offset)}catch(error){return composerNodeText(root).length}
   return composerNodeText(range.cloneContents()).length;
 }
+function composerRememberSelection(){
+  var root=$("msg"),selection=window.getSelection();
+  if(!root||!selection||!selection.rangeCount)return;
+  if(selection.anchorNode!==root&&!root.contains(selection.anchorNode))return;
+  if(selection.focusNode!==root&&!root.contains(selection.focusNode))return;
+  root._composerSelectionStart=composerOffsetAt(root,selection.anchorNode,selection.anchorOffset);
+  root._composerSelectionEnd=composerOffsetAt(root,selection.focusNode,selection.focusOffset);
+}
 function composerSetSelection(start,end){
   var root=$("msg"),selection=window.getSelection();
   if(!root||!selection)return;
@@ -389,6 +397,7 @@ function composerSetSelection(start,end){
   var range=document.createRange();
   range.setStart(a.node,a.offset);range.setEnd(b.node,b.offset);
   selection.removeAllRanges();selection.addRange(range);
+  root._composerSelectionStart=start;root._composerSelectionEnd=end===undefined?start:end;
 }
 function composerAppendTextWithFlags(parent,value){
   var flags=/[\u{1F1E6}-\u{1F1FF}]{2}|🏳️‍🌈|🏳️‍⚧️|🏴‍☠️|🏴[\u{E0061}-\u{E007A}]+\u{E007F}|🏁|🚩|🎌|🏴|🏳️/gu;
@@ -410,6 +419,7 @@ function composerAppendTextWithFlags(parent,value){
 function composerSetValue(value){
   var root=$("msg");if(!root)return;
   root.textContent="";composerAppendTextWithFlags(root,String(value||""));
+  root._composerSelectionStart=root._composerSelectionEnd=composerNodeText(root).length;
   root.dataset.empty=composerNodeText(root).length?"false":"true";
 }
 function setupComposerEditor(){
@@ -418,16 +428,21 @@ function setupComposerEditor(){
     value:{configurable:true,get:function(){return composerNodeText(root)},set:composerSetValue},
     selectionStart:{configurable:true,get:function(){
       var selection=window.getSelection();
-      if(!selection||!selection.rangeCount||!(root===selection.anchorNode||root.contains(selection.anchorNode)))return composerNodeText(root).length;
+      if(!selection||!selection.rangeCount||!(root===selection.anchorNode||root.contains(selection.anchorNode)))return Number.isInteger(root._composerSelectionStart)?root._composerSelectionStart:composerNodeText(root).length;
       return composerOffsetAt(root,selection.anchorNode,selection.anchorOffset);
     }},
     selectionEnd:{configurable:true,get:function(){
       var selection=window.getSelection();
-      if(!selection||!selection.rangeCount||!(root===selection.focusNode||root.contains(selection.focusNode)))return composerNodeText(root).length;
+      if(!selection||!selection.rangeCount||!(root===selection.focusNode||root.contains(selection.focusNode)))return Number.isInteger(root._composerSelectionEnd)?root._composerSelectionEnd:composerNodeText(root).length;
       return composerOffsetAt(root,selection.focusNode,selection.focusOffset);
     }}
   });
   root.setSelectionRange=composerSetSelection;
+  root._composerSelectionStart=0;root._composerSelectionEnd=0;
+  ["keyup","mouseup","input","focus"].forEach(function(type){
+    root.addEventListener(type,composerRememberSelection);
+  });
+  $("emoji-toggle").addEventListener("pointerdown",composerRememberSelection);
   root.addEventListener("keydown",function(event){if(event.key==="Enter")event.preventDefault()});
   root.addEventListener("paste",function(event){
     event.preventDefault();
