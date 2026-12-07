@@ -1541,10 +1541,12 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
   var heading=el("div","reaction-people-heading",reaction.emoji+" reactions");
   heading.setAttribute("aria-live","polite");
   popover.appendChild(heading);
-  var people=Array.isArray(reaction.reactors)?reaction.reactors:[];
+  var reactors=Array.isArray(reaction.reactors)?reaction.reactors:[];
+  var people=reactors.filter(function(person){return person.mine;})
+    .concat(reactors.filter(function(person){return !person.mine;}));
   people.forEach(function(person){
     var item=el("div","reaction-person");
-    var name=el("span","reaction-person-name",person.name+(person.mine?" · You":""));
+    var name=el("span","reaction-person-name",person.name);
     item.appendChild(name);
     if(person.mine){
       var remove=el("button","reaction-person-remove","Remove");
