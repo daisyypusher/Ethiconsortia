@@ -93,7 +93,7 @@ async def _department_admin(conn, user_id: int, department_id: str | None) -> bo
 
 
 def _can_manage_members(member: dict | None, admin: bool) -> bool:
-    # Only department admins bypass this stored permission in the legacy TK app.
+    # Room administrators bypass stored permissions; other members use their assigned flag.
     return bool(admin or (member and member["can_manage_members"]))
 
 
