@@ -57,8 +57,7 @@ async def people(room_id: int, user=Depends(current_user)):
     out = []
     for r in rows:
         me = r["user_id"] == user["user_id"]
-        can_edit_permissions = v["manage"] and (
-            (r["room_role"] != "host" and r["role"] != "admin") or v["admin"])
+        can_edit_permissions = v["manage"] and r["room_role"] != "host" and r["role"] != "admin"
         item = {
             "user_id": r["user_id"], "name": r["full_name"] or r["username"],
             "username": r["username"],
