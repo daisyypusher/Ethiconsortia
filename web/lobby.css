@@ -1981,3 +1981,63 @@ a:focus:not(:focus-visible) { outline: none; }
   .composer .composer-editor { min-height: 38px; max-height: 128px; font-size: 16px; }
   .composer-inline-flag { width: 20px; height: 15px; }
 }
+
+
+/* Centered reactor dialog: viewport-based sizing avoids off-screen popovers. */
+.reaction-people-overlay {
+  position: fixed; inset: 0; z-index: 1200;
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px; background: rgba(15, 18, 24, .48);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.reaction-people-overlay[hidden] { display: none !important; }
+.reaction-people-dialog {
+  display: flex; flex-direction: column; width: min(420px, 100%);
+  max-height: min(620px, calc(100dvh - 48px)); overflow: hidden;
+  border: 1px solid var(--hairline); border-radius: 18px;
+  background: var(--card); color: var(--ink);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .24);
+}
+.reaction-people-modal-header {
+  display: flex; flex: none; align-items: center; justify-content: space-between;
+  gap: 12px; min-height: 58px; padding: 12px 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+.reaction-people-modal-title { min-width: 0; margin: 0; font: 600 16px/1.3 var(--text); }
+.reaction-people-modal-close {
+  display: grid; flex: none; place-items: center; width: 36px; height: 36px;
+  border: 0; border-radius: 50%; background: var(--chip); color: var(--ink);
+  font: 400 25px/1 var(--text); cursor: pointer;
+}
+.reaction-people-modal-close:hover { background: var(--hairline); }
+.reaction-people-popover {
+  position: static; z-index: auto; width: 100%; max-width: none;
+  max-height: none; min-height: 0; padding: 8px 16px 12px;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  border: 0; border-radius: 0; background: var(--card); color: var(--ink);
+  font: 400 14px/1.45 var(--text); scrollbar-width: thin;
+}
+.reaction-people-popover[hidden] { display: none !important; }
+.reaction-people-heading { display: none; }
+.reaction-person { min-height: 48px; }
+.reaction-person-name { flex: 1 1 auto; overflow-wrap: anywhere; }
+body.reaction-modal-open { overflow: hidden; }
+@media (max-width: 640px) {
+  .reaction-people-overlay {
+    padding: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .reaction-people-dialog {
+    width: 100%; max-height: min(72dvh, 560px); border-radius: 18px;
+  }
+  .reaction-people-modal-header { min-height: 60px; padding: 12px 16px; }
+  .reaction-people-modal-close { width: 40px; height: 40px; }
+  .reaction-people-popover { padding: 6px 16px 12px; }
+  .reaction-person { min-height: 52px; }
+  .reaction-person-remove { min-height: 44px; padding-inline: 12px; }
+}
+@media (max-height: 480px) {
+  .reaction-people-dialog { max-height: calc(100dvh - 24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reaction-people-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
