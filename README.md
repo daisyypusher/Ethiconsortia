@@ -10,10 +10,9 @@ This guide explains how to use the app. Account access and available controls de
 
 1. Open Ethiconsortia in your browser.
 2. Select **Create account**.
-3. Choose the account type that applies to you:
-   - **Student** — join rooms and participate in conversations.
-   - **Professor** — register using an access code provided by your school or department administrator.
-   - **Administrator** — register using an administrator access code.
+3. Choose **Student** or **Professor or administrator**:
+   - **Student** — accounts without a school staff code default to Student.
+   - **Professor or administrator** — enter your school-issued access code. The school record determines whether your account role is Professor or Administrator.
 4. Choose a username that no one else has registered. Usernames are case-sensitive, so `Renzo`, `renzo`, and `RENZO` are different usernames. The exact spelling and capitalization must be unique.
 5. Enter your email address. Email addresses are case-insensitive, so capitalization differences do not create separate accounts.
 6. Choose a password. Passwords are case-sensitive; remember the exact capitalization you use.
