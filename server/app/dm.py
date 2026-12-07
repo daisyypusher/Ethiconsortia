@@ -195,7 +195,7 @@ async def unread(user=Depends(current_user)):
                       "from_name": r["full_name"] or r["username"], "n": r["n"], "last_at": r["last_at"]}
                      for r in rows],
         "presence_status": presence["presence_status"] if presence else "online",
-        "notifications_enabled": bool(presence and presence["presence_status"] != "dnd"),
+        "notifications_enabled": True,
     }
 
 
