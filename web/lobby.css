@@ -520,7 +520,14 @@ dialog.wide{width:min(92vw,640px)}
 }
 
 .reaction-person:last-child { border-bottom: 0; }
-.reaction-person-name { min-width: 0; overflow-wrap: anywhere; }
+.reaction-person-avatar {
+  display: grid; flex: none; place-items: center;
+  width: 36px; height: 36px; overflow: hidden;
+  border-radius: 50%; background: var(--chip); color: var(--ink);
+  font: 600 13px/1 var(--text);
+}
+.reaction-person-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reaction-person-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 
 .reaction-person-remove {
   flex: none;
