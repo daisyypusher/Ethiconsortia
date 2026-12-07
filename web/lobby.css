@@ -627,23 +627,34 @@ dialog.wide{width:min(92vw,640px)}
 
 .reaction-trigger:active { transform: scale(.94); }
 
-/* Reaction emoji picker */
+/* Reaction emoji picker: keep the category controls and emoji grid in one panel. */
 .reaction-picker {
   position: absolute;
   z-index: 7;
   right: 0;
   bottom: calc(100% + 7px);
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
-  width: min(244px, 80vw);
-  max-height: 180px;
-  padding: 8px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(440px, 62dvh);
+  min-width: 0;
+  padding: 10px;
+  overflow: hidden;
   border: 1px solid var(--hairline);
-  border-radius: 11px;
+  border-radius: 14px;
   background: var(--card);
   box-shadow: 0 8px 24px rgba(0,0,0,.14);
+}
+
+.reaction-picker .emoji-grid {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  min-width: 0;
+  width: 100%;
+}
+
+.reaction-picker .emoji-grid .emoji-option {
+  min-height: 40px;
 }
 
 @media (hover: none) {
@@ -654,6 +665,37 @@ dialog.wide{width:min(92vw,640px)}
   .reaction-toolbar.is-open {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .reaction-picker {
+    right: 0;
+    width: min(340px, calc(100vw - 24px));
+    max-height: min(420px, 58dvh);
+    padding: 10px;
+    border-radius: 14px;
+  }
+
+  .reaction-picker .emoji-category-tabs {
+    gap: 4px;
+    padding-bottom: 8px;
+  }
+
+  .reaction-picker .emoji-category-tab {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+
+  .reaction-picker .emoji-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .reaction-picker .emoji-grid .emoji-option {
+    min-height: 44px;
+    font-size: 23px;
   }
 }
 
