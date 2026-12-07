@@ -134,6 +134,16 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         self.assertTrue(resolve_mute_permission(
             "admin", False, [False], False, kind="text"))
 
+    def test_admin_account_bypasses_room_channel_restrictions(self):
+        admin = {
+            "room_role": "member", "account_role": "admin",
+            "is_dept_admin": False, "is_member": True,
+            "can_read_history": False, "can_send_messages": False,
+            "is_archived": False,
+        }
+        locked = {"everyone_read": False, "everyone_send": False, "everyone_upload": False}
+        self.assertEqual(_perms(admin, False, locked), (True, True, True))
+
     def test_announcement_subrooms_can_never_be_muted(self):
         self.assertFalse(resolve_mute_permission(
             "admin", True, [True], True, kind="announcement"))
