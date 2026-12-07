@@ -46,5 +46,6 @@
       ]
     }
   ],
-  "skipMiddlewareRequestBody": true
+  "skipMiddlewareRequestBody": true,
+  "buildCommand": "npm run build"
 }
