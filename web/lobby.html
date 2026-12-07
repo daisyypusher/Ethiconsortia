@@ -65,23 +65,23 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
          accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
 
   <div class="attachment-preview" id="attachment-preview" hidden></div>
-  <div class="emoji-picker" id="emoji-picker" hidden aria-label="Choose an emoji"></div>
 
   <div class="composer-row">
-    <button class="composer-tool" id="attach" type="button"
-            aria-label="Attach images or videos" title="Attach files">＋</button>
     <select id="tag" aria-label="Message tag"></select>
     <input id="label" maxlength="20" placeholder="Label"
            aria-label="Tag label" hidden>
     <div class="message-input-wrap">
+      <button class="composer-tool" id="attach" type="button"
+              aria-label="Attach images or videos" title="Attach files">＋</button>
       <input id="msg" maxlength="4000" placeholder="Message"
              autocomplete="off" aria-label="Message">
+      <button class="composer-tool" id="emoji-toggle" type="button"
+              aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
+      <button class="send" id="send" type="submit" aria-label="Send" hidden>↑</button>
+      <div class="emoji-picker" id="emoji-picker" hidden aria-label="Choose an emoji"></div>
       <div class="mention-suggestions" id="mention-suggestions" role="listbox"
            aria-label="Room member suggestions" hidden></div>
     </div>
-    <button class="send" id="send" type="submit" aria-label="Send">↑</button>
-    <button class="composer-tool" id="emoji-toggle" type="button"
-            aria-label="Choose emoji" title="Choose emoji" aria-expanded="false">☺</button>
   </div>
 
   <div class="draft-recovery" id="draft-recovery" role="group" aria-labelledby="draft-recovery-text" hidden>
@@ -778,6 +778,7 @@ function setComposer(ok,canUpload){
   $("attach").disabled=locked||!composerUploads;
   $("emoji-toggle").disabled=locked;
   $("send").disabled=locked;
+  $("send").hidden=!$("msg").value.trim();
   updateDraftRecovery();
 
   $("msg").placeholder=ok?"Message":
@@ -974,8 +975,48 @@ var EMOJI_CATEGORIES=[
   {id:"activities",label:"Activities",icon:"⚽",emojis:"⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🎱 🪀 🏓 🏸 🏒 🏑 🥍 🏏 🪃 🥅 ⛳ 🪁 🏹 🎣 🤿 🥊 🥋 🎽 🛹 🛼 🛷 ⛸️ 🥌 🎿 ⛷️ 🏂 🪂 🏋️ 🤼 🤸 ⛹️ 🤺 🏇 🧘 🏄 🏊 🚣 🧗 🚴 🚵 🎯 🪄 🪅 🎮 🕹️ 🎰 🎲 🧩 🧸 🪆 ♟️ 🎭 🎨 🧵 🪡 🧶 🪢 🎼 🎤 🎧 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 🪇 🪈 📯 🎬 🎳 🎟️ 🎫 🎖️ 🏆 🥇 🥈 🥉 🏅 🎗️ 🎉 🎊 🎈 🎂 🎀 🎁 🎄 🎃 🎆 🎇 🧨 ✨ 🎍 🎎 🎏 🎐 🎑 🧧".split(" ")},
   {id:"objects",label:"Objects",icon:"💡",emojis:"👓 🕶️ 🥽 🥼 🦺 👔 👕 👖 🧣 🧤 🧥 🧦 👗 👘 🥻 🩱 🩲 🩳 👙 👚 🪭 👛 👜 👝 🎒 🩴 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 🪖 ⛑️ 📿 💄 💍 💎 🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕 🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻 📱 📲 ☎️ 📞 📟 📠 🔋 🪫 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮 🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔 📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️ 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 🗳️ ✏️ ✒️ 🖋️ 🖊️ 🖌️ 🖍️ 📝 📁 📂 🗂️ 📅 📆 🗒️ 📇 📈 📉 📊 📋 📌 📍 📎 🖇️ 📏 📐 ✂️ 🗃️ 🗄️ 🗑️ 🔒 🔓 🔏 🔐 🔑 🗝️ 🔨 🪓 ⛏️ ⚒️ 🛠️ 🗡️ ⚔️ 🛡️ 🔧 🪛 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🪝 🧰 🧲 🪜 🧪 🧫 🧬 🔬 🔭 📡 💉 🩸 💊 🩹 🩼 🩺 🚪 🛏️ 🛋️ 🪑 🚽 🚿 🛁 🪠 🧻 🪣 🧼 🫧 🪥 🧽 🧯 🛒".split(" ")},
   {id:"symbols",label:"Symbols",icon:"💬",emojis:"❤️ 🩷 🧡 💛 💚 💙 🩵 💜 🤎 🖤 🩶 🤍 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 〽️ ⚠️ 🚸 🔱 ⚜️ 🔰 ♻️ ✅ ☑️ ✔️ ❎ ➕ ➖ ➗ ✖️ 🟰 ♾️ 💲 💱 ™️ ©️ ®️ 〰️ ➰ ➿ 🔚 🔙 🔛 🔝 🔜 🔃 🔄 🔁 🔂 ▶️ ⏩ ⏭️ ⏯️ ◀️ ⏪ ⏮️ 🔼 ⏫ 🔽 ⏬ ⏸️ ⏹️ ⏺️ ⏏️ 🎦 🔀 🔇 🔈 🔉 🔊 🔔 🔕 ♠️ ♥️ ♦️ ♣️ 🃏 🀄 🎴 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ ◼️ ◻️ ▪️ ▫️ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲".split(" ")},
-  {id:"flags",label:"Flags",icon:"🏳️",emojis:"🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ 🇵🇭 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇳🇿 🇯🇵 🇰🇷 🇨🇳 🇮🇳 🇸🇬 🇲🇾 🇮🇩 🇹🇭 🇻🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇧🇷 🇲🇽 🇿🇦 🇸🇦 🇦🇪 🇹🇷 🇺🇦 🇵🇸 🇺🇳".split(" ")}
+  {id:"flags",label:"Flags",icon:"🏳️",emojis:"🏁 🚩 🎌 🏴 🏳️ 🏳️‍🌈 🏳️‍⚧️ 🏴‍☠️ 🇺🇳".split(" ")}
 ];
+
+var COUNTRY_FLAG_CODES=("ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg eh er es et fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw").split(" ");
+var countryDisplayNames=null;
+try{countryDisplayNames=new Intl.DisplayNames(["en"],{type:"region"})}catch(error){}
+function countryFlagEmoji(code){
+  return Array.from(code).map(function(letter){
+    return String.fromCodePoint(127397+letter.charCodeAt(0));
+  }).join("");
+}
+function countryFlagName(code){
+  return countryDisplayNames?countryDisplayNames.of(code):code;
+}
+function addEmojiOption(grid,emoji,onPick){
+  var button=el("button","emoji-option",emoji);
+  button.type="button";
+  button.setAttribute("aria-label","Insert "+emoji);
+  button.title=emoji;
+  button.onclick=function(){onPick(emoji)};
+  grid.appendChild(button);
+}
+var COUNTRY_FLAG_CODES=("ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bl bm bn bo bq br bs bt bv bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg eh er es et fi fj fk fm fo fr ga gb gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mf mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug um us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw").split(" ");
+var countryDisplayNames=null;
+try{countryDisplayNames=new Intl.DisplayNames(["en"],{type:"region"})}catch(error){}
+function countryFlagEmoji(code){
+  return Array.from(code).map(function(letter){
+    return String.fromCodePoint(127397+letter.charCodeAt(0));
+  }).join("");
+}
+function countryFlagName(code){
+  return countryDisplayNames?countryDisplayNames.of(code):code;
+}
+function addEmojiOption(grid,emoji,onPick){
+  var button=el("button","emoji-option",emoji);
+  button.type="button";
+  button.setAttribute("aria-label","Insert "+emoji);
+  button.title=emoji;
+  button.onclick=function(){onPick(emoji)};
+  grid.appendChild(button);
+}
+
 function fillEmojiPicker(box,onPick){
   box.textContent="";
   var tabs=el("div","emoji-category-tabs");
@@ -996,14 +1037,29 @@ function fillEmojiPicker(box,onPick){
     var items=id==="frequent"
       ?(frequentEmojiUsage.length?frequentEmojiUsage:["😂","❤️","👍","😭","🥰","🔥","🎉","🙏","✨","😊","💯","👏"])
       :category.emojis;
-    items.forEach(function(emoji){
-      var button=el("button","emoji-option",emoji);
-      button.type="button";
-      button.setAttribute("aria-label","Insert "+emoji);
-      button.title=emoji;
-      button.onclick=function(){onPick(emoji)};
-      grid.appendChild(button);
-    });
+    items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
+    if(id==="flags"){
+      COUNTRY_FLAG_CODES.forEach(function(code){
+        var name=countryFlagName(code);
+        var button=el("button","emoji-option emoji-flag");
+        var flag=el("img","emoji-flag-image");
+        var emoji=countryFlagEmoji(code);
+        button.type="button";
+        button.setAttribute("aria-label","Insert "+name+" flag");
+        button.title=name;
+        flag.src="https://cdn.jsdelivr.net/npm/flag-icons@7.5.0/flags/4x3/"+code+".svg";
+        flag.alt=name+" flag";
+        flag.loading="lazy";
+        flag.onerror=function(){
+          flag.remove();
+          button.textContent=emoji;
+          button.classList.remove("emoji-flag");
+        };
+        button.appendChild(flag);
+        button.onclick=function(){onPick(emoji)};
+        grid.appendChild(button);
+      });
+    }
   }
   EMOJI_CATEGORIES.forEach(function(category){
     var tab=el("button","emoji-category-tab",category.icon);
@@ -1825,6 +1881,7 @@ async function updateMentionSuggestions(){
 }
 $("msg").addEventListener("input",function(){
   syncMentionOffsets(this.value);
+  $("send").hidden=!this.value.trim();
   updateMentionSuggestions();
 });
 $("msg").addEventListener("click",updateMentionSuggestions);
@@ -1941,6 +1998,7 @@ $("composer").onsubmit=async function(e){
 
     if(sub===mine){
       $("msg").value="";
+      $("send").hidden=true;
       selectedMentions=[];mentionLastValue="";closeMentionSuggestions();
       $("tag").value="none";
       $("label").value="";
