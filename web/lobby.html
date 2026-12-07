@@ -264,21 +264,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     </div>
     <section class="presence-editor" aria-labelledby="presence-title">
       <h3 id="presence-title">Presence</h3>
-      <div class="presence-controls">
-        <label for="presence-status">Status</label>
-        <select id="presence-status">
-          <option value="online">Online</option><option value="idle">Idle</option>
-          <option value="dnd">Do Not Disturb</option><option value="offline">Offline</option>
-        </select>
-        <label for="presence-expiry">Reset status after</label>
-        <select id="presence-expiry">
-          <option value="900">15 minutes</option><option value="3600">1 hour</option>
-          <option value="86400">1 day</option><option value="259200">3 days</option>
-          <option value="604800">1 week</option><option value="0" selected>Forever</option>
-        </select>
-        <button class="action-secondary" id="presence-save" type="button">Save presence</button>
-      </div>
-      <p class="note">Online is automatic while you're using Ethiconsortia. You're Offline when the app is closed or this tab is inactive. Manually selected statuses stay in effect until they reset. Do Not Disturb silences alerts but keeps unread counts. Offline: other users can't see that you're online.</p>
+      <p class="note">Your presence is automatic. You're Online while actively using Ethiconsortia and Offline when the app is inactive. Presence can't be set manually.</p>
     </section>
     <label for="profile-bio-input">About</label>
     <textarea id="profile-bio-input" maxlength="160" rows="3" placeholder="A little about you (optional)"></textarea>
@@ -528,8 +514,6 @@ async function openProfileEditor(){
     var profile=await api("/api/profile");
     applyProfile(profile);
     $("profile-bio-input").value=profile.bio||"";
-    $("presence-status").value=profile.presence_status||"online";
-    $("presence-expiry").value="0";
     $("profile-file").value="";
     $("profile-status").textContent="";
     $("profile-status").dataset.state="";
@@ -551,19 +535,6 @@ $("profile-file").onchange=async function(){
   }
   try{setProfileAvatar($("profile-preview"),await readImage(file),me.full_name)}
   catch(err){st.dataset.state="error";st.textContent=err.message}
-};
-$("presence-save").onclick=async function(){
-  var status=$("presence-status").value,expiry=Number($("presence-expiry").value);
-  var button=$("presence-save"),st=$("profile-status");
-  button.disabled=true;button.textContent="Saving…";
-  try{
-    var p=await api("/api/profile/presence",{method:"PATCH",headers:JH,
-      body:JSON.stringify({status:status,expires_in:expiry||null})});
-    applyPresence(p);
-    st.dataset.state="";st.textContent="Presence updated.";
-    peopleSig="";if(peopleOpen)loadPeople();
-  }catch(err){st.dataset.state="error";st.textContent=err.message}
-  finally{button.disabled=false;button.textContent="Save presence"}
 };
 $("profile-remove-photo").onclick=async function(){
   var st=$("profile-status");st.dataset.state="";st.textContent="Removing photo…";
@@ -835,13 +806,27 @@ async function loadDms(){
 function subRoomLabel(s){
   return s.name;
 }
+async function toggleSubRoomMute(channel,muted){
+  try{
+    await api("/api/sub-rooms/"+channel.sub_room_id+"/mute",{
+      method:"PUT",headers:JH,body:JSON.stringify({muted:muted})
+    });
+    channel.muted=muted;
+    if(sub&&keyOf(sub)===keyOf(channel))sub.muted=muted;
+    drawSubs();
+    unreadSig="";
+    await pollUnread();
+    toast(muted?"Sub-room muted":"Sub-room unmuted");
+  }catch(err){uiAlert(err.message)}
+}
 function drawSubs(){
   var box=$("subs");box.textContent="";
   subs.forEach(function(s){
+    var wrap=el("div","sub-row-wrap");
     var b=el("button","sub-row");
     b.type="button";
-    var unread=unreadBySubroom[s.sub_room_id]||0;
-    var mentions=mentionBySubroom[s.sub_room_id]||0;
+    var unread=s.muted?0:(unreadBySubroom[s.sub_room_id]||0);
+    var mentions=s.muted?0:(mentionBySubroom[s.sub_room_id]||0);
     if(unread)b.appendChild(el("span","sub-unread-dot"));
     b.appendChild(el("span","sub-row-label",subRoomLabel(s)));
     if(mentions)b.appendChild(el("span","sub-mention-badge",formatUnreadCount(mentions)));
@@ -853,7 +838,20 @@ function drawSubs(){
     }
     if(sub&&keyOf(sub)===keyOf(s))b.setAttribute("aria-current","true");
     b.onclick=function(){if(s.can_read)openChat(s)};
-    box.appendChild(b);
+    wrap.appendChild(b);
+    if(s.can_mute&&s.kind!=="announcement"){
+      var mute=el("button","sub-mute-btn",s.muted?"🔕":"🔔");
+      mute.type="button";
+      mute.title=s.muted?"Unmute sub-room":"Mute sub-room";
+      mute.setAttribute("aria-label",mute.title+" "+s.name);
+      mute.setAttribute("aria-pressed",String(!!s.muted));
+      mute.onclick=function(event){
+        event.stopPropagation();
+        toggleSubRoomMute(s,!s.muted);
+      };
+      wrap.appendChild(mute);
+    }
+    box.appendChild(wrap);
   });
 }
 function drawDms(){
@@ -2751,7 +2749,7 @@ function openMember(p){
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
   if(p.custom_roles&&p.custom_roles.length)rows.push(["Custom roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
-  rows.push(["Presence",p.presence_status==="dnd"?"Do Not Disturb":p.presence_status==="idle"?"Idle":p.presence_status==="offline"?"Offline":"Online"]);
+  rows.push(["Presence",p.presence_status==="offline"?"Offline":"Online"]);
   rows.push(["Room access",p.banned?"Banned":"Active"]);
   rows.forEach(function(r){
     var d=el("div","info-row");
@@ -2763,17 +2761,28 @@ function openMember(p){
     perms.onclick=async function(){
       try{
         var base="/api/rooms/"+current.room_id+"/members/"+p.user_id+"/permissions";
+        var items=[
+          {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat",checked:p.permissions.can_send_messages},
+          {key:"can_read_history",label:"Read message history",description:"View previous messages in this room",checked:p.permissions.can_read_history},
+          {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members},
+          {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words",checked:p.permissions.can_manage_room_settings,disabled:!p.can_edit_room_settings_permission}
+        ];
+        if(p.can_edit_mute_permission){
+          items.push(
+            {key:"mute_override",label:"Override role-based mute permission",description:"Set a personal allow or deny instead of using assigned roles",checked:p.permissions.can_mute_subrooms!==null},
+            {key:"mute_allowed",label:"Allow muting subrooms",description:"Only applies when the individual override is enabled",checked:p.permissions.can_mute_subrooms===true}
+          );
+        }
         var values=await showToggleSettings("Member permissions",
-          "Choose what this member can do in the current room.",[{
-            heading:"Room access",items:[
-              {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat",checked:p.permissions.can_send_messages},
-              {key:"can_read_history",label:"Read message history",description:"View previous messages in this room",checked:p.permissions.can_read_history},
-              {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members},
-              {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words",checked:p.permissions.can_manage_room_settings,disabled:!p.can_edit_room_settings_permission}
-            ]}]);
+          "Choose what this member can do in the current room.",[{heading:"Room access",items:items}]);
         if(!values)return;
+        if(p.can_edit_mute_permission){
+          values.can_mute_subrooms=values.mute_override?values.mute_allowed:null;
+          delete values.mute_override;delete values.mute_allowed;
+        }
         await api(base,{method:"PUT",headers:JH,body:JSON.stringify(values)});
         toast("Member permissions saved");
+        peopleSig="";loadPeople();
       }catch(e){uiAlert(e.message)}
     };
     box.appendChild(perms);
@@ -2910,6 +2919,34 @@ function roomTools(){
       everyone_send:values.everyone_send,everyone_upload:values.everyone_upload,roles:updated})});
     await refreshRoomFromTools(r);
   });
+  if(r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin"){
+  roomToolButton("Set sub-room mute permissions",async function(){
+    var base="/api/rooms/"+r.room_id+"/mute-permissions";
+    var data=await api(base),roles=data.roles||[];
+    var groups=[{heading:"Default account roles",items:[
+      {key:"student",label:"Students",description:"Allow students to mute sub-rooms",checked:data.defaults.student},
+      {key:"professor",label:"Professors",description:"Allow professors to mute sub-rooms",checked:data.defaults.professor}
+    ]}];
+    roles.forEach(function(role){
+      groups.push({heading:role.role_name,items:[
+        {key:"role_"+role.role_id+"_override",label:"Override built-in role default",description:"When off, this custom role inherits Student or Professor permission",checked:role.can_mute!==null},
+        {key:"role_"+role.role_id+"_allow",label:"Allow muting sub-rooms",description:"When override is on, unchecked means deny",checked:role.can_mute===true}
+      ]});
+    });
+    var values=await showToggleSettings("Sub-room mute permissions",
+      "New rooms deny muting by default. Individual overrides take priority. Custom-role denies win when assigned roles conflict. Administrators always bypass these restrictions; Announcements can never be muted.",groups);
+    if(!values)return;
+    var updated=roles.map(function(role){return {
+      role_id:role.role_id,
+      can_mute:values["role_"+role.role_id+"_override"]?values["role_"+role.role_id+"_allow"]:null
+    }});
+    await api(base,{method:"PUT",headers:JH,body:JSON.stringify({
+      student:values.student,professor:values.professor,roles:updated
+    })});
+    toast("Sub-room mute permissions saved");
+    await refreshRoomFromTools(r);
+  });
+  }
   roomToolButton("Manage custom roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
     var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
