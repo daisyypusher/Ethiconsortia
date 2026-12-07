@@ -58,7 +58,7 @@ async def alerts_count(user=Depends(current_user)):
         )
         presence = await cur.fetchone()
     return {"unread": n, "show": bool(p["admin"] or hosts or user["role"] == "professor"),
-            "notifications_enabled": bool(presence and presence["presence_status"] != "dnd")}
+            "notifications_enabled": True}
 
 
 @router.get("/alerts")
