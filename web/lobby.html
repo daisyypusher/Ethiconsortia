@@ -1222,17 +1222,65 @@ function addEmojiOption(grid,emoji,onPick){
   grid.appendChild(button);
 }
 
-function fillEmojiPicker(box,onPick){
+var EMOJI_SEARCH_TERMS={
+  "😀":"grinning smile happy face","😃":"smile happy face","😄":"smile happy laugh",
+  "😁":"grin happy","😆":"laugh happy","😅":"nervous laugh sweat",
+  "😂":"laugh crying tears joy lol","🤣":"rolling laughing rofl",
+  "🙂":"smile happy","🙃":"upside down smile","😉":"wink",
+  "😊":"blush smile happy","🥰":"smiling face hearts love","😍":"heart eyes love",
+  "🤩":"star struck excited","😘":"kiss love","🥲":"smile tear bittersweet",
+  "😋":"yum delicious","😜":"winking tongue silly","🤗":"hug",
+  "🤔":"thinking question","🫡":"salute","😎":"cool sunglasses",
+  "🥳":"party celebration","😢":"sad cry tear","😭":"cry sob tears",
+  "😡":"angry mad","🤬":"swearing angry","😴":"sleep tired",
+  "🤯":"mind blown shocked","😱":"scream scared","🥺":"pleading puppy eyes",
+  "👍":"thumbs up like yes approve","👎":"thumbs down dislike no",
+  "👏":"clap applause","🙌":"raised hands celebrate","🙏":"pray thanks please",
+  "🤝":"handshake deal","💪":"muscle strong","👋":"wave hello goodbye",
+  "🤞":"fingers crossed luck","✌️":"peace victory","🫶":"heart hands love",
+  "❤️":"red heart love","🩷":"pink heart love","🧡":"orange heart",
+  "💛":"yellow heart","💚":"green heart","💙":"blue heart",
+  "💜":"purple heart","🤎":"brown heart","🖤":"black heart",
+  "🤍":"white heart","💔":"broken heart heartbreak","❤️‍🔥":"heart on fire",
+  "❤️‍🩹":"mending healing heart","💕":"two hearts love","💞":"revolving hearts",
+  "💖":"sparkling heart","💘":"heart arrow cupid","💯":"100 perfect score",
+  "🔥":"fire hot lit","✨":"sparkles shine magic","⭐":"star",
+  "🌟":"glowing star","🌈":"rainbow","☀️":"sun sunny",
+  "🌙":"moon night","⚡":"lightning electric","☔":"rain umbrella",
+  "🐶":"dog puppy","🐱":"cat kitten","🐭":"mouse","🐹":"hamster",
+  "🐰":"rabbit bunny","🦊":"fox","🐻":"bear","🐼":"panda",
+  "🐸":"frog","🐵":"monkey","🦄":"unicorn","🐍":"snake",
+  "🦋":"butterfly","🐢":"turtle","🐬":"dolphin","🦖":"dinosaur",
+  "🌹":"rose flower","🌻":"sunflower","🌸":"cherry blossom flower",
+  "🍎":"apple","🍓":"strawberry","🍉":"watermelon","🍕":"pizza",
+  "🍔":"hamburger burger","🍟":"fries","🍩":"donut doughnut",
+  "🎂":"birthday cake","🍰":"cake dessert","🍫":"chocolate",
+  "☕":"coffee","🧋":"bubble tea boba","🚀":"rocket space",
+  "✈️":"airplane plane travel","🚗":"car","🏠":"house home",
+  "💻":"laptop computer","📱":"phone mobile","📚":"books study",
+  "🎮":"video game controller","⚽":"soccer football","🏀":"basketball",
+  "🎵":"music note","🎧":"headphones","🎤":"microphone",
+  "📷":"camera photo","💡":"light bulb idea","🔒":"lock secure",
+  "🔑":"key","✅":"check mark done yes","❌":"cross mark no",
+  "⚠️":"warning alert","❓":"question","💬":"speech bubble chat",
+  "📌":"pushpin pin","🎁":"gift present","💰":"money bag",
+  "💸":"money flying cash","🧠":"brain","👀":"eyes look see"
+};
+
+function fillEmojiPicker(box,onPick,enableSearch){
   box.textContent="";
   var tabs=el("div","emoji-category-tabs");
   tabs.setAttribute("role","tablist");
   tabs.setAttribute("aria-label","Emoji categories");
   var heading=el("div","emoji-category-heading");
   var grid=el("div","emoji-grid");
+  var searchInput=null;
+
   function drawCategory(id){
     activeEmojiCategory=id;
     var category=EMOJI_CATEGORIES.find(function(item){return item.id===id})||EMOJI_CATEGORIES[0];
     heading.textContent=category.label;
+    tabs.hidden=false;
     Array.from(tabs.children).forEach(function(tab){
       var selected=tab.dataset.category===id;
       tab.setAttribute("aria-selected",String(selected));
@@ -1255,6 +1303,60 @@ function fillEmojiPicker(box,onPick){
       items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
     }
   }
+
+  function drawSearch(query){
+    var term=String(query||"").trim().toLocaleLowerCase();
+    if(!term){drawCategory(activeEmojiCategory);return}
+    tabs.hidden=true;
+    heading.hidden=false;
+    heading.textContent="Search results";
+    grid.textContent="";
+    var matches=[],seenEmoji=new Set();
+    function consider(emoji,label,categoryLabel){
+      if(seenEmoji.has(emoji))return;
+      var searchable=[emoji,label,categoryLabel,EMOJI_SEARCH_TERMS[emoji]||""]
+        .join(" ").toLocaleLowerCase();
+      if(searchable.includes(term)){
+        seenEmoji.add(emoji);
+        matches.push({emoji:emoji,label:label});
+      }
+    }
+    EMOJI_CATEGORIES.forEach(function(category){
+      if(category.id==="frequent")return;
+      if(category.id==="flags"){
+        category.emojis.forEach(function(emoji){
+          consider(emoji,flagEmojiName(emoji),category.label);
+        });
+        consider("🇺🇳","United Nations flag",category.label);
+        COUNTRY_FLAG_CODES.forEach(function(code){
+          var emoji=countryFlagEmoji(code);
+          consider(emoji,countryFlagName(code.toUpperCase())+" flag",category.label);
+        });
+      }else{
+        category.emojis.forEach(function(emoji){
+          consider(emoji,EMOJI_SEARCH_TERMS[emoji]||emoji,category.label);
+        });
+      }
+    });
+    if(!matches.length){
+      grid.appendChild(el("div","emoji-search-empty","No emojis found."));
+      return;
+    }
+    matches.forEach(function(match){
+      if(flagCountryCode(match.emoji)||match.emoji==="🇺🇳"||
+         EMOJI_CATEGORIES.find(function(category){return category.id==="flags"&&category.emojis.includes(match.emoji)})){
+        addFlagOption(grid,match.emoji,match.label,onPick);
+      }else{
+        var button=el("button","emoji-option",match.emoji);
+        button.type="button";
+        button.setAttribute("aria-label","Insert "+match.label);
+        button.title=match.label;
+        button.onclick=function(){onPick(match.emoji)};
+        grid.appendChild(button);
+      }
+    });
+  }
+
   EMOJI_CATEGORIES.forEach(function(category){
     var tab=el("button","emoji-category-tab",category.icon);
     tab.type="button";
@@ -1262,15 +1364,26 @@ function fillEmojiPicker(box,onPick){
     tab.title=category.label;
     tab.setAttribute("role","tab");
     tab.setAttribute("aria-label",category.label);
-    tab.onclick=function(){drawCategory(category.id)};
+    tab.onclick=function(){if(searchInput)searchInput.value="";drawCategory(category.id)};
     tabs.appendChild(tab);
   });
+  if(enableSearch){
+    var searchWrap=el("div","reaction-emoji-search-wrap");
+    searchInput=el("input","reaction-emoji-search");
+    searchInput.type="search";
+    searchInput.placeholder="Search all emojis";
+    searchInput.setAttribute("aria-label","Search all emojis");
+    searchInput.autocomplete="off";
+    searchInput.spellcheck=false;
+    searchInput.addEventListener("input",function(){drawSearch(searchInput.value)});
+    searchWrap.appendChild(searchInput);
+    box.appendChild(searchWrap);
+  }
   box.appendChild(tabs);
   box.appendChild(heading);
   box.appendChild(grid);
   drawCategory(activeEmojiCategory);
 }
-
 function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
   picker.hidden=!pickerOpen;
   toolbar.classList.toggle("is-open",open);
@@ -1576,7 +1689,14 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
       var remove=el("button","reaction-person-remove","Remove");
       remove.type="button";
       remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
-      remove.onclick=function(){toggleReaction(m,reaction.emoji,chat)};
+      remove.onclick=function(){
+        remove.disabled=true;
+        toggleReaction(m,reaction.emoji,chat,function(){
+          closeReactionPeopleModal(false);
+          var messageNode=seen[m.message_id];
+          if(messageNode&&sub===chat)refreshReactionState(m,messageNode,chat);
+        });
+      };
       item.appendChild(remove);
     }
     popover.appendChild(item);
@@ -1698,11 +1818,11 @@ async function loadMessageExtras(m,node,chat){
   }
 }
 
-function toggleReaction(m,emoji,chat){
+function toggleReaction(m,emoji,chat,onSuccess){
   var node=seen[m.message_id];
   var canOptimise=node&&sub===chat;
   var id=String(m.message_id);
-  if(canOptimise){
+  if(canOptimise&&!onSuccess){
     var reactions=Array.isArray(node._reactionState)?node._reactionState:[];
     var current=reactions.find(function(r){return r.emoji===emoji});
     var ownName=me&&(me.full_name||me.username)||"You";
@@ -1735,6 +1855,7 @@ function toggleReaction(m,emoji,chat){
   reactionQueues[id]=task;
   task.then(function(result){
     if(result&&result.added)rememberRecentReactionEmoji(emoji);
+    if(typeof onSuccess==="function")onSuccess();
   },function(err){
     reactionFailures[id]=true;
     toast("Couldn't update reaction: "+err.message);
@@ -1921,7 +2042,7 @@ function build(m){
     fillEmojiPicker(picker,function(emoji){
       setReactionControls(reactionToolbar,picker,reactionTrigger,reactionMore,false,false);
       toggleReaction(m,emoji,sub);
-    });
+    },true);
     renderQuickReactionButtons(
       quickReactions,m,sub,reactionToolbar,picker,reactionTrigger,reactionMore
     );
