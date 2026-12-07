@@ -70,7 +70,7 @@ const nextHtml = html.replace(
 
 // Parse every inline script before deployment so composer changes cannot ship
 // with a JavaScript syntax error hidden in the static HTML.
-const inlineScripts = [...nextHtml.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const inlineScripts = [...nextHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 if (!inlineScripts.length) {
   throw new Error("No inline scripts were found in web/lobby.html.");
 }
