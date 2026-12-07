@@ -1196,6 +1196,7 @@ function insertEmoji(emoji){
   input.focus();
   var pos=start+emoji.length;
   input.setSelectionRange(pos,pos);
+  input.dispatchEvent(new Event("input",{bubbles:true}));
   rememberEmojiUsage(emoji);
   $("emoji-picker").hidden=true;
   $("emoji-toggle").setAttribute("aria-expanded","false");
