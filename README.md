@@ -112,8 +112,7 @@ Open **Settings** beside your profile to manage your account information.
 You can:
 - Add, change, or remove your profile photo.
 - Edit your **About** text.
-- Set your global presence to **Online**, **Idle**, **Do Not Disturb**, or **Offline**.
-- Choose when your selected presence resets: 15 minutes, 1 hour, 1 day, 3 days, 1 week, or forever.
+- View your automatic presence: **Online** while actively using Ethiconsortia and **Offline** when activity stops. Presence can't be set manually.
 - Save your profile changes.
 - Sign out using the sign-out control.
 
@@ -137,6 +136,9 @@ Depending on the room and granted permissions, room hosts and authorized manager
 - Create, rename, and remove sub-rooms.
 - Manage filtered words from **Room settings and tools**; filtered words are not displayed directly in the room lobby.
 - Create room-specific roles and assign them to members.
+- Configure sub-room mute permissions in **Room Tools → Set sub-room mute permissions**. New rooms deny muting by default for Students and Professors. Hosts can allow either built-in role and set custom-role overrides.
+- Permission priority is individual member override, then custom roles, then the built-in Student or Professor default. If multiple custom roles conflict, Deny wins. Administrators bypass mute restrictions and may receive custom roles as labels, but cannot receive individual mute overrides.
+- Members who have permission can use the bell control beside a sub-room to mute or unmute it. Muted sub-rooms hide unread and mention badges. Announcement sub-rooms can never be muted.
 - Set which roles can read, send messages, or upload files in a sub-room.
 - Archive or restore rooms when authorized.
 
