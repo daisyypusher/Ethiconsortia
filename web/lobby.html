@@ -1264,7 +1264,23 @@ var EMOJI_SEARCH_TERMS={
   "🔑":"key","✅":"check mark done yes","❌":"cross mark no",
   "⚠️":"warning alert","❓":"question","💬":"speech bubble chat",
   "📌":"pushpin pin","🎁":"gift present","💰":"money bag",
-  "💸":"money flying cash","🧠":"brain","👀":"eyes look see"
+  "💸":"money flying cash","🧠":"brain","👀":"eyes look see",
+  "❣️":"heart exclamation love","💓":"beating heart love","💗":"growing heart love",
+  "💝":"heart with ribbon gift","💟":"heart decoration love","🩵":"light blue heart",
+  "🩶":"grey gray heart","🫀":"anatomical heart","🍀":"four leaf clover luck",
+  "🌷":"tulip flower","🌺":"hibiscus flower","🍪":"cookie biscuit",
+  "🍦":"ice cream","🥑":"avocado","🍜":"ramen noodles","🍣":"sushi",
+  "🥐":"croissant bread","🍿":"popcorn","🥤":"drink soda","🍵":"tea",
+  "🐧":"penguin","🦁":"lion","🐮":"cow","🐷":"pig","🐔":"chicken",
+  "🐴":"horse","🐝":"bee","🐙":"octopus","🦈":"shark","🐘":"elephant",
+  "🌍":"earth globe world","🌎":"earth globe world","🌏":"earth globe world",
+  "⛄":"snowman winter","❄️":"snowflake cold","🌧️":"rain cloud",
+  "🏆":"trophy winner award","🥇":"gold medal first place",
+  "🎯":"target bullseye","🎨":"art palette paint","🎹":"piano music",
+  "📖":"open book read","📝":"memo note write","🖊️":"pen",
+  "🛍️":"shopping bags","🧳":"luggage suitcase","🏫":"school",
+  "🏥":"hospital","🏖️":"beach","🏕️":"camping","🛏️":"bed",
+  "🧹":"broom clean","🧼":"soap wash","🪥":"toothbrush","🩺":"stethoscope doctor"
 };
 
 function fillEmojiPicker(box,onPick,enableSearch){
@@ -1314,7 +1330,7 @@ function fillEmojiPicker(box,onPick,enableSearch){
     var matches=[],seenEmoji=new Set();
     function consider(emoji,label,categoryLabel){
       if(seenEmoji.has(emoji))return;
-      var searchable=[emoji,label,categoryLabel,EMOJI_SEARCH_TERMS[emoji]||""]
+      var searchable=[emoji,label,EMOJI_SEARCH_TERMS[emoji]||""]
         .join(" ").toLocaleLowerCase();
       if(searchable.includes(term)){
         seenEmoji.add(emoji);
