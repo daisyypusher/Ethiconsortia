@@ -1706,9 +1706,8 @@ function showReactionPeople(m,reaction,chat,node,chip,forceOpen){
       remove.type="button";
       remove.setAttribute("aria-label","Remove your "+reaction.emoji+" reaction");
       remove.onclick=function(){
-        remove.disabled=true;
+        closeReactionPeopleModal(false);
         toggleReaction(m,reaction.emoji,chat,function(){
-          closeReactionPeopleModal(false);
           var messageNode=seen[m.message_id];
           if(messageNode&&sub===chat)refreshReactionState(m,messageNode,chat);
         });
