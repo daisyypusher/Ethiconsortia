@@ -352,20 +352,20 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
                 (room_id, user["user_id"]))
             for p in await cur.fetchall():
                 role_flags.setdefault(p["sub_room_id"], []).append(p)
-    out = []
-    for r in rows:
-        can_read, can_send, can_upload = _perms(m, banned, r, role_flags.get(r["sub_room_id"], ()))
-        can_mute = await _mute_permission(conn, room_id, user["user_id"], m, r["kind"])
-        muted = bool(can_mute and await _is_sub_room_muted(conn, r["sub_room_id"], user["user_id"]))
-        item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
-                "channel_symbol": r["channel_symbol"], "emoji": r["emoji"],
-                "can_read": can_read, "can_send": can_send, "can_upload": can_upload,
-                "can_mute": can_mute, "muted": muted}
-        if manager:
-            item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],
-                         "everyone_upload": r["everyone_upload"]})
-        out.append(item)
-    return out
+        out = []
+        for r in rows:
+            can_read, can_send, can_upload = _perms(m, banned, r, role_flags.get(r["sub_room_id"], ()))
+            can_mute = await _mute_permission(conn, room_id, user["user_id"], m, r["kind"])
+            muted = bool(can_mute and await _is_sub_room_muted(conn, r["sub_room_id"], user["user_id"]))
+            item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
+                    "channel_symbol": r["channel_symbol"], "emoji": r["emoji"],
+                    "can_read": can_read, "can_send": can_send, "can_upload": can_upload,
+                    "can_mute": can_mute, "muted": muted}
+            if manager:
+                item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],
+                             "everyone_upload": r["everyone_upload"]})
+            out.append(item)
+        return out
 
 @router.get("/rooms/unread")
 async def room_unread(user=Depends(current_user)):
