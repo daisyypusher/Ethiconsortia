@@ -20,8 +20,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <p class="sub">Who are you?</p>
     <div class="cards">
       <button class="type" type="button" data-role="student">Student<small>Join rooms and message</small></button>
-      <button class="type" type="button" data-role="professor">Professor<small>Use a code from your school or department administrator</small></button>
-      <button class="type" type="button" data-role="admin">Administrator<small>Use a code from your school or department administrator</small></button>
+      <button class="type" type="button" data-role="staff">Professor or administrator<small>Use your school-issued code. Your account role is detected automatically.</small></button>
     </div>
     <p class="foot">Have an account? <a href="index.html">Sign in</a></p>
   </section>
@@ -33,7 +32,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div id="codebox" hidden>
         <label for="c">Access code</label>
         <input id="c" autocomplete="off" autocapitalize="characters">
-        <p class="helper">Ask your school or department administrator for a code.</p>
+        <p class="helper">Your school-issued code determines whether your account is Professor or Administrator.</p>
       </div>
       <div id="namebox">
         <label for="n">Full name</label>
@@ -60,7 +59,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <script>
 var $=function(i){return document.getElementById(i)};
 var role=null;
-var NAMES={student:"Student",professor:"Professor",admin:"Administrator"};
+var NAMES={student:"Student",staff:"School staff"};
 
 $("theme").onclick=function(){
   var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
