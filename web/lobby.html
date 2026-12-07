@@ -336,6 +336,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 var $=function(i){return document.getElementById(i)};
 var rooms=[],current=null;
 var subs=[],sub=null,lastId=0,since=null,seen={},timer=null,busy=false,editing=null;
+var messageCache={},messageCacheOrder=[],MESSAGE_CACHE_LIMIT=8;
 var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUploads=false,draftLeaveSuppressed=false,
     draftFilesMissingCount=0,allowMissingFiles=false;
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
@@ -808,10 +809,9 @@ async function pick(r){
     $("subs-note").textContent=subs.length?"":"No sub-rooms.";
     drawSubs();
     $("dms-head").hidden=false;
-    await loadDms();
-    if(current!==r)return;
     var first=subs.find(function(s){return s.can_read});
     if(first)openChat(first);
+    loadDms();
   }catch(e){if(current===r)$("subs-note").textContent=e.message}
 }
 
@@ -880,6 +880,42 @@ function drawAdms(){
     if(sub&&sub.admin_view&&keyOf(sub)===keyOf(d))b.setAttribute("aria-current","true");
     b.onclick=function(){openChat(d)};
     box.appendChild(b);
+  });
+}
+
+function cacheMessagePage(c,data){
+  var key=keyOf(c);
+  var messages=Array.isArray(data.messages)?data.messages.slice():[];
+  var maxId=messages.reduce(function(max,m){return Math.max(max,m.message_id||0)},0);
+  messageCache[key]={
+    messages:messages,
+    lastId:maxId,
+    since:data.now||null,
+    can_send:!!data.can_send,
+    can_upload:!!data.can_upload
+  };
+  messageCacheOrder=messageCacheOrder.filter(function(item){return item!==key});
+  messageCacheOrder.push(key);
+  while(messageCacheOrder.length>MESSAGE_CACHE_LIMIT){
+    var expired=messageCacheOrder.shift();
+    delete messageCache[expired];
+  }
+}
+function saveCurrentMessageCache(c,now){
+  var messages=Object.keys(messageData).map(function(id){return messageData[id]});
+  cacheMessagePage(c,{messages:messages,now:now||since,
+    can_send:composerWritable,can_upload:composerUploads});
+}
+function prefetchSubrooms(list,active){
+  var candidates=(list||[]).filter(function(channel){
+    return channel.can_read&&(!active||keyOf(channel)!==keyOf(active))&&
+      !messageCache[keyOf(channel)];
+  }).slice(0,3);
+  candidates.forEach(function(channel){
+    var key=keyOf(channel);
+    api("/api/sub-rooms/"+channel.sub_room_id+"/messages/preview").then(function(data){
+      if(!messageCache[key])cacheMessagePage(channel,data);
+    }).catch(function(){});
   });
 }
 
@@ -1028,6 +1064,7 @@ function setConnectionStatus(message){
 async function openChat(c){
   if(sub)saveDraft(sub);
   stopPoll();selectedFiles=[];sub=c;lastId=0;since=null;seen={};messageData={};busy=false;
+  var cachedPage=messageCache[keyOf(c)]||null;
   restoreDraft(c);
   drawSubs();drawDms();drawAdms();
   $("stage").hidden=true;$("chat").hidden=false;
@@ -1048,7 +1085,16 @@ async function openChat(c){
   note.hidden=!c.thread_id;
   note.textContent=c.admin_view?"👁 Department admin view. Read-only."
     :"🔒 Only the two participants and their department administrators can see this conversation.";
-  await poll(true);
+  prefetchSubrooms(subs,c);
+  if(cachedPage&&Array.isArray(cachedPage.messages)){
+    lastId=cachedPage.lastId||0;
+    since=cachedPage.since||null;
+    cachedPage.messages.forEach(upsert);
+    scrollDown(true);
+    await poll(false);
+  }else{
+    await poll(true);
+  }
   if(sub===c)timer=setInterval(function(){if(!document.hidden)poll()},2000);
 }
 document.addEventListener("visibilitychange",function(){if(!document.hidden)poll()});
@@ -1067,6 +1113,7 @@ async function poll(first){
     since=d.now;setComposer(d.can_send,d.can_upload);
     var stick=first||nearBottom();
     d.messages.forEach(upsert);
+    saveCurrentMessageCache(mine,d.now);
     if(d.messages.length&&stick)scrollDown(!!first);
   }catch(e){if(sub===mine)setConnectionStatus("Connection interrupted. Retrying…")}
   finally{busy=false}
