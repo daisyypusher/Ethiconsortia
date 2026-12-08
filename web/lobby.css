@@ -2766,3 +2766,36 @@ input[type="search"]::placeholder {
     margin-left: 44px;
   }
 }
+
+/* Replies and forwarding */
+.replying-to{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:0 0 10px;padding:9px 12px;border-left:3px solid var(--primary);
+  border-radius:8px;background:var(--canvas);color:var(--ink)}
+.replying-to-copy{display:grid;min-width:0;gap:2px}
+.replying-to-label{font-size:13px;font-weight:600}
+.replying-to-preview{overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.replying-to-close{flex:none;width:32px;height:32px;border:0;border-radius:50%;background:var(--chip);color:var(--ink);font-size:20px;cursor:pointer}
+.message-reply-preview{display:grid;gap:2px;max-width:100%;padding:7px 11px;border:0;border-left:3px solid var(--primary);
+  border-radius:7px;background:var(--canvas);color:var(--ink);text-align:left;cursor:pointer}
+.message-reply-preview strong{font-size:12px}
+.message-reply-preview span{overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.forwarded-attribution{color:var(--muted);font-size:12px;letter-spacing:-.12px}
+.message-jump-highlight .bubble{outline:2px solid var(--primary);outline-offset:3px}
+.forward-dialog{width:min(92vw,480px);max-height:84vh;padding:22px;border:1px solid var(--hairline);
+  border-radius:18px;background:var(--card);color:var(--ink)}
+.forward-dialog h2{margin:0;font:600 21px/1.2 var(--display)}
+.forward-note,.forward-status{margin:8px 0;color:var(--muted);font-size:13px}
+.forward-destination-list{max-height:min(52vh,420px);overflow:auto;overscroll-behavior:contain}
+.forward-group{padding:10px 0;border-bottom:1px solid var(--hairline)}
+.forward-group-title{display:block;margin-bottom:6px;font-size:13px}
+.forward-destination{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 8px;border-radius:8px;font-size:14px;cursor:pointer}
+.forward-destination:hover{background:var(--canvas)}
+.forward-destination input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--primary)}
+.forward-empty{color:var(--muted);font-size:14px}
+.forward-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.forward-actions .btn,.forward-actions .action-secondary{width:auto;min-width:104px;margin:0;padding:0 18px}
+@media(max-width:640px){
+  .replying-to{margin:0 0 8px}
+  .forward-dialog{width:calc(100vw - 24px);max-height:86vh;padding:18px}
+  .forward-destination-list{max-height:55vh}
+}
