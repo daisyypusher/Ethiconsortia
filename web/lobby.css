@@ -2476,3 +2476,59 @@ input[type="search"]::placeholder {
     margin:0;
   }
 }
+
+
+/* Mobile vertical category browsing: show every category in one continuous feed. */
+@media (max-width: 1023px) {
+  .reaction-picker .emoji-category-scroller,
+  .emoji-picker .emoji-category-scroller {
+    display:block !important;
+    flex:1 1 auto;
+    width:100%;
+    min-width:0;
+    min-height:0;
+    max-height:none;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    scroll-behavior:smooth;
+  }
+  .reaction-picker .emoji-category-scroller[hidden],
+  .emoji-picker .emoji-category-scroller[hidden] { display:none !important; }
+  .reaction-picker .emoji-category-section,
+  .emoji-picker .emoji-category-section {
+    display:block;
+    padding:0 0 18px;
+    scroll-margin-top:4px;
+  }
+  .reaction-picker .emoji-category-section-heading,
+  .emoji-picker .emoji-category-section-heading {
+    display:block;
+    position:sticky;
+    top:0;
+    z-index:2;
+    padding:10px 4px 8px;
+    background:var(--card);
+    color:var(--muted);
+    font:600 13px/1.3 var(--text);
+  }
+  .reaction-picker .emoji-category-section .emoji-grid,
+  .emoji-picker .emoji-category-section .emoji-grid {
+    display:grid;
+    grid-template-columns:repeat(8,minmax(0,1fr));
+    width:100%;
+    min-width:0;
+    min-height:0;
+    max-height:none;
+    overflow:visible;
+    gap:4px;
+  }
+  .reaction-picker .emoji-category-section .emoji-option,
+  .emoji-picker .emoji-category-section .emoji-option {
+    min-width:0;
+    min-height:42px;
+    font-size:23px;
+  }
+}
