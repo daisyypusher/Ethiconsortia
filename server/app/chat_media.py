@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from .auth import current_user
 from .chat import (
     MentionIn, _access, _load_message_mentions, _msg, _store_mentions, _tag,
-    parse_mentions_payload,
+    parse_mentions_payload, _load_message_replies,
 )
 from .config import settings
 from .db import pool
@@ -279,6 +279,7 @@ async def _create_message_with_files(
     tag_label: str | None,
     is_dm: bool,
     mentions: list[MentionIn] | None = None,
+    reply_to_message_id: int | None = None,
 ):
     content = (content or "").strip()
 
@@ -402,18 +403,18 @@ async def _create_message_with_files(
                 if is_dm:
                     cur = await conn.execute(
                         "insert into dm_messages "
-                        "(thread_id, sender_id, content, tag, tag_label) "
-                        "values (%s, %s, %s, %s, %s) "
+                        "(thread_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                        "values (%s, %s, %s, %s, %s, %s) "
                         "returning message_id",
-                        (parent_id, user_id, content, tag, label),
+                        (parent_id, user_id, content, tag, label, reply_to_message_id),
                     )
                 else:
                     cur = await conn.execute(
                         "insert into messages "
-                        "(sub_room_id, sender_id, content, tag, tag_label) "
-                        "values (%s, %s, %s, %s, %s) "
+                        "(sub_room_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                        "values (%s, %s, %s, %s, %s, %s) "
                         "returning message_id",
-                        (parent_id, user_id, content, tag, label),
+                        (parent_id, user_id, content, tag, label, reply_to_message_id),
                     )
 
                 message_id = (await cur.fetchone())["message_id"]
@@ -422,6 +423,23 @@ async def _create_message_with_files(
                     await _store_mentions(
                         conn, message_id, parent_id, user_id, content, mentions
                     )
+                if reply_to_message_id:
+                    source_table = "dm_messages" if is_dm else "messages"
+                    source_column = "thread_id" if is_dm else "sub_room_id"
+                    cur = await conn.execute(
+                        f"select sender_id from {source_table} where message_id = %s and {source_column} = %s",
+                        (reply_to_message_id, parent_id))
+                    original = await cur.fetchone()
+                    if not original:
+                        raise HTTPException(400, "The message you're replying to is no longer available here.")
+                    if original["sender_id"] != user_id:
+                        notification_table = "dm_reply_notifications" if is_dm else "message_reply_notifications"
+                        parent_column = "source_thread_id" if is_dm else "source_sub_room_id"
+                        await conn.execute(
+                            f"insert into {notification_table} "
+                            f"(reply_message_id, original_message_id, target_user_id, {parent_column}) "
+                            "values (%s, %s, %s, %s) on conflict do nothing",
+                            (message_id, reply_to_message_id, original["sender_id"], parent_id))
 
                 for attachment in attachment_data:
                     await conn.execute(
@@ -440,6 +458,7 @@ async def _create_message_with_files(
                 message = await cur.fetchone()
                 if not is_dm:
                     await _load_message_mentions(conn, [message])
+                await _load_message_replies(conn, [message], is_dm)
 
         return _msg(message, user_id)
 
@@ -457,6 +476,7 @@ async def create_room_message_with_attachments(
     tag: str = Form("none"),
     tag_label: str | None = Form(None),
     mentions: str = Form("[]"),
+    reply_to_message_id: int | None = Form(None),
     files: list[UploadFile] = File(...),
     user=Depends(current_user),
 ):
@@ -469,6 +489,7 @@ async def create_room_message_with_attachments(
         tag_label=tag_label,
         is_dm=False,
         mentions=parse_mentions_payload(mentions),
+        reply_to_message_id=reply_to_message_id,
     )
 
 
@@ -478,6 +499,7 @@ async def create_dm_message_with_attachments(
     content: str = Form(""),
     tag: str = Form("none"),
     tag_label: str | None = Form(None),
+    reply_to_message_id: int | None = Form(None),
     files: list[UploadFile] = File(...),
     user=Depends(current_user),
 ):
@@ -489,6 +511,7 @@ async def create_dm_message_with_attachments(
         tag=tag,
         tag_label=tag_label,
         is_dm=True,
+        reply_to_message_id=reply_to_message_id,
     )
 
 @router.post("/sub-rooms/{sub_room_id}/messages/{message_id}/attachments", status_code=201)
