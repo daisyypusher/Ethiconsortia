@@ -337,7 +337,7 @@ function composerNodeText(node){
   if(node.nodeType===Node.TEXT_NODE)return node.nodeValue||"";
   if(node.nodeType!==Node.ELEMENT_NODE)return "";
   if(node.matches&&node.matches("img[data-flag-emoji]"))return node.getAttribute("data-flag-emoji")||"";
-  if(node.tagName==="BR")return "\n";
+  if(node.tagName==="BR")return "";
   return Array.from(node.childNodes).map(composerNodeText).join("");
 }
 function composerSelectionPoint(root,offset){
@@ -1556,28 +1556,43 @@ async function copyMessageText(value){
 
 function insertEmoji(emoji){
   var input=$("msg");
-  var start=input.selectionStart===null?input.value.length:input.selectionStart;
-  var end=input.selectionEnd===null?input.value.length:input.selectionEnd;
+  var value=input.value;
+  var start=Math.max(0,Math.min(input.selectionStart,value.length));
+  var end=Math.max(start,Math.min(input.selectionEnd,value.length));
   var source=flagSvgUrl(emoji);
+
+  // Restore the editor's saved caret before inserting. Replacing the editor's
+  // value resets its DOM selection and can send later emoji to the wrong edge.
+  input.focus();
+  composerSetSelection(start,end);
+  var selection=window.getSelection();
+  if(!selection||!selection.rangeCount)return;
+  var range=selection.getRangeAt(0);
+  range.deleteContents();
+
+  var inserted;
   if(source){
-    var selection=window.getSelection(),range=null;
-    if(selection&&selection.rangeCount&&(input===selection.anchorNode||input.contains(selection.anchorNode)))range=selection.getRangeAt(0);
-    else{composerSetSelection(start,end);selection=window.getSelection();range=selection.getRangeAt(0)}
-    range.deleteContents();
-    var image=document.createElement("img");
-    image.className="composer-inline-flag";image.setAttribute("data-flag-emoji",emoji);
-    image.src=source;image.alt=flagEmojiName(emoji);image.title=flagEmojiName(emoji);
-    image.draggable=false;image.contentEditable="false";image.decoding="async";
-    range.insertNode(image);range.setStartAfter(image);range.collapse(true);
-    selection.removeAllRanges();selection.addRange(range);
+    inserted=document.createElement("img");
+    inserted.className="composer-inline-flag";
+    inserted.setAttribute("data-flag-emoji",emoji);
+    inserted.src=source;
+    inserted.alt=flagEmojiName(emoji);
+    inserted.title=flagEmojiName(emoji);
+    inserted.draggable=false;
+    inserted.contentEditable="false";
+    inserted.decoding="async";
   }else{
-    input.value=input.value.slice(0,start)+emoji+input.value.slice(end);
-    input.setSelectionRange(start+emoji.length,start+emoji.length);
+    inserted=document.createTextNode(emoji);
   }
-  input.focus();input.dispatchEvent(new Event("input",{bubbles:true}));
+
+  range.insertNode(inserted);
+  range.setStartAfter(inserted);
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  composerRememberSelection();
+  input.dispatchEvent(new Event("input",{bubbles:true}));
   rememberEmojiUsage(emoji);
-  $("emoji-picker").hidden=true;
-  $("emoji-toggle").setAttribute("aria-expanded","false");
 }
 
 $("emoji-toggle").onclick=function(){
