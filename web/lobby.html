@@ -2953,8 +2953,8 @@ function roomTools(){
     }
     var label=roles.length?roles.map(function(x,i){
       return (i+1)+". "+x.role_name+(x.is_system?" · protected":"");
-    }).join("\\n"):"No roles yet.";
-    var name=await roomToolPrompt(label+"\\n\\nEnter a new role name, or type a role number to delete it:");
+    }).join("\n"):"No roles yet.";
+    var name=await roomToolPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
     if(name===null||!name.trim())return;
     var n=Number(name);
     if(n&&roles[n-1]){
