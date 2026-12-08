@@ -166,7 +166,7 @@ def _tag_text(tag: str, label: str | None) -> str:
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, m.is_system, "
-    "m.reply_to_message_id, "
+    "m.reply_to_message_id, m.forwarded_from_name, m.forwarded_from_message_id, "
     "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
     "not exists (select 1 from messages first_message "
     "where first_message.sub_room_id = m.sub_room_id "
@@ -188,6 +188,8 @@ def _msg(r: dict, me: int) -> dict:
         "mentions": r.get("mentions", []),
         "reply_to_message_id": r.get("reply_to_message_id"),
         "reply": r.get("reply"),
+        "forwarded_from_name": r.get("forwarded_from_name"),
+        "forwarded_from_message_id": r.get("forwarded_from_message_id"),
     }
 
 async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
