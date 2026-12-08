@@ -255,11 +255,7 @@ async def send_dm(thread_id: int, body: SendIn, user=Depends(current_user)):
             if not a["can_send"]:
                 raise HTTPException(403, "You can't send private messages here.")
             await enforce_message_rate(conn, "dm", thread_id, user["user_id"])
-            cur = await conn.execute(
-                "insert into dm_messages (thread_id, sender_id, content, tag, tag_label, reply_to_message_id) "
-                "values (%s, %s, %s, %s, %s, %s) returning message_id",
-                (thread_id, user["user_id"], content, tag, label, body.reply_to_message_id))
-            mid = (await cur.fetchone())["message_id"]
+            original = None
             if body.reply_to_message_id:
                 cur = await conn.execute(
                     "select sender_id from dm_messages where message_id = %s and thread_id = %s",
@@ -267,7 +263,12 @@ async def send_dm(thread_id: int, body: SendIn, user=Depends(current_user)):
                 original = await cur.fetchone()
                 if not original:
                     raise HTTPException(400, "The message you're replying to is no longer available here.")
-                if original["sender_id"] != user["user_id"]:
+            cur = await conn.execute(
+                "insert into dm_messages (thread_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning message_id",
+                (thread_id, user["user_id"], content, tag, label, body.reply_to_message_id))
+            mid = (await cur.fetchone())["message_id"]
+            if original and original["sender_id"] != user["user_id"]:
                     await conn.execute(
                         "insert into dm_reply_notifications "
                         "(reply_message_id, original_message_id, target_user_id, source_thread_id) "
