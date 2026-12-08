@@ -424,7 +424,11 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
             item = {"sub_room_id": r["sub_room_id"], "name": r["name"], "kind": r["kind"],
                     "channel_symbol": r["channel_symbol"], "emoji": r["emoji"],
                     "can_read": can_read, "can_send": can_send, "can_upload": can_upload,
-                    "can_mute": can_mute, "muted": muted}
+                    "can_mute": can_mute, "muted": muted,
+                    "can_forward": bool((m["room_role"] == "host" or m.get("is_dept_admin")
+                                         or m.get("account_role") == "admin"
+                                         or (m.get("is_member") and m.get("can_forward_messages", False)))
+                                        and can_send)}
             if manager:
                 item.update({"everyone_read": r["everyone_read"], "everyone_send": r["everyone_send"],
                              "everyone_upload": r["everyone_upload"]})
