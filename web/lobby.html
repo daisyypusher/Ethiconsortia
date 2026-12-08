@@ -2230,8 +2230,8 @@ async function openForward(message){
     submit.onclick=async function(){
       var selected=Array.from(listBox.querySelectorAll("input[type=checkbox]:checked"))
         .map(function(input){return choices[Number(input.value)]});
-      if(!selected.length){status.textContent="Choose at least one destination.";return}
-      if(selected.length>20){status.textContent="Choose no more than 20 destinations at once.";return}
+      if(!selected.length){status.textContent="Choose at least one destination.";submit.disabled=false;return}
+      if(selected.length>20){status.textContent="Choose no more than 20 destinations at once.";submit.disabled=false;return}
       submit.disabled=true;status.textContent="Forwarding…";
       try{
         var result=await api("/api/messages/forward",{method:"POST",headers:JH,body:JSON.stringify({
