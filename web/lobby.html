@@ -2478,6 +2478,14 @@ function build(m){
       catch(err){toast("Couldn't copy message text")}
     };
     reactionActionsMenu.appendChild(copyMessageButton);
+    var replyMessageButton=el("button","reaction-actions-copy","Reply");
+    replyMessageButton.type="button";replyMessageButton.setAttribute("role","menuitem");
+    replyMessageButton.onclick=function(){
+      reactionActionsMenu.hidden=true;reactionActionsTrigger.setAttribute("aria-expanded","false");
+      if(picker.hidden)reactionToolbar.classList.remove("is-open");
+      setReplyTarget(m);
+    };
+    reactionActionsMenu.appendChild(replyMessageButton);
     var forwardMessageButton=el("button","reaction-actions-copy","Forward");
     forwardMessageButton.type="button";forwardMessageButton.setAttribute("role","menuitem");
     forwardMessageButton.onclick=function(){
