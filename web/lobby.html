@@ -327,8 +327,8 @@ var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUplo
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadBySubroom={},
     mentionByRoom={},mentionBySubroom={},unreadByThread={},unreadSig="";
-var mentionMembers=[],mentionSubroomId=null,selectedMentions=[],mentionState=null,
-    mentionActiveIndex=0,mentionLastValue="";
+var mentionMembers=[],mentionSubroomId=null,mentionMembersRequest=null,
+    selectedMentions=[],mentionState=null,mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var frequentEmojiUsage=[],emojiUsageSave=Promise.resolve(),activeEmojiCategory="frequent";
 var reactionQueues={},reactionFailures={};
@@ -441,12 +441,16 @@ function setupComposerEditor(){
     root.dispatchEvent(new Event("input",{bubbles:true}));
   });
   root.addEventListener("input",function(){
+    // Browsers may leave a lone BR behind after the last character is deleted.
+    // This is a single-line editor, so normalize that visual placeholder node.
+    if(root.childNodes.length===1&&root.firstChild.nodeName==="BR")root.textContent="";
     var value=composerNodeText(root);
     if(value.length>4000){
       var caret=root.selectionStart;composerSetValue(value.slice(0,4000));
       composerSetSelection(Math.min(caret,4000));
+      value=composerNodeText(root);
     }
-    root.dataset.empty=composerNodeText(root).length?"false":"true";
+    root.dataset.empty=value.length?"false":"true";
   });
   root.dataset.empty="true";
 }
@@ -2304,21 +2308,40 @@ function syncMentionOffsets(nextValue){
 async function loadMentionMembers(){
   var room=current,activeSub=sub;
   if(!room||!activeSub||activeSub.thread_id||!activeSub.can_send)return;
-  try{
-    var data=await api("/api/sub-rooms/"+activeSub.sub_room_id+"/mention-members");
+  var roomId=activeSub.sub_room_id;
+  if(mentionSubroomId===roomId)return;
+  if(mentionMembersRequest&&mentionMembersRequest.roomId===roomId){
+    return mentionMembersRequest.promise;
+  }
+
+  var request={roomId:roomId,promise:null};
+  request.promise=api("/api/sub-rooms/"+roomId+"/mention-members").then(function(data){
     if(current!==room||sub!==activeSub)return;
     mentionMembers=(data.people||[]).map(function(person){
       return {user_id:person.user_id,name:person.name,username:person.username||"",avatar_url:person.avatar_url||null};
     });
-    mentionSubroomId=activeSub.sub_room_id;
+    mentionSubroomId=roomId;
     if(mentionState)drawMentionSuggestions();
-  }catch(error){
-    if(current===room&&sub===activeSub){mentionMembers=[];mentionSubroomId=null}
-  }
+  }).catch(function(){
+    if(current===room&&sub===activeSub){
+      mentionMembers=[];
+      mentionSubroomId=roomId;
+    }
+  }).finally(function(){
+    if(mentionMembersRequest===request)mentionMembersRequest=null;
+  });
+  mentionMembersRequest=request;
+  return request.promise;
 }
 function drawMentionSuggestions(){
   var box=$("mention-suggestions");
   if(!mentionState||!sub||sub.thread_id){closeMentionSuggestions();return}
+  if(mentionSubroomId!==sub.sub_room_id){
+    box.textContent="";
+    box.appendChild(el("div","mention-empty","Loading room members…"));
+    box.hidden=false;
+    return;
+  }
   var query=mentionState.query.toLocaleLowerCase();
   var matches=mentionMembers.filter(function(person){
     return person.name.toLocaleLowerCase().startsWith(query)||
@@ -2385,7 +2408,10 @@ async function updateMentionSuggestions(){
   if(/[\r\n]/.test(query)||query.length>60){closeMentionSuggestions();return}
   mentionState={start:at,caret:caret,query:query};
   mentionActiveIndex=0;
-  if(mentionSubroomId!==sub.sub_room_id)await loadMentionMembers();
+  if(mentionSubroomId!==sub.sub_room_id){
+    drawMentionSuggestions();
+    await loadMentionMembers();
+  }
   if(!mentionState||!sub||sub.thread_id)return;
   drawMentionSuggestions();
 }
