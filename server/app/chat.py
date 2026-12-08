@@ -608,11 +608,11 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
             await _store_mentions(conn, mid, sub_room_id, user["user_id"],
                                   content, body.mentions)
             if original and original["sender_id"] != user["user_id"]:
-                    await conn.execute(
-                        "insert into message_reply_notifications "
-                        "(reply_message_id, original_message_id, target_user_id, source_sub_room_id) "
-                        "values (%s, %s, %s, %s) on conflict do nothing",
-                        (mid, body.reply_to_message_id, original["sender_id"], sub_room_id))
+                await conn.execute(
+                    "insert into message_reply_notifications "
+                    "(reply_message_id, original_message_id, target_user_id, source_sub_room_id) "
+                    "values (%s, %s, %s, %s) on conflict do nothing",
+                    (mid, body.reply_to_message_id, original["sender_id"], sub_room_id))
             row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
