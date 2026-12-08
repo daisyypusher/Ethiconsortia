@@ -3064,7 +3064,7 @@ function roomTools(){
   if(r.room_role!=="host")roomToolButton("Leave room",async function(){
     if(!await roomToolConfirm("Leave this room?"))return;
     await api("/api/rooms/"+r.room_id+"/membership",{method:"DELETE"});
-    rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("rtdlg").close();
+    rooms=rooms.filter(function(x){return x.room_id!==r.room_id});current=null;closeChat();drawRail();$("room-tools").hidden=true;$("room-roles").hidden=true;$("rtdlg").close();
   },true);
 }
 var editingSubRoom=null;
