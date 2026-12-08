@@ -2209,10 +2209,12 @@ function build(m){
     editedTag=el("span","tag edited-tag","Edited");
     editedTag.dataset.tag="edited";
   }
-  /* Own messages place Edited before the message tag; other members place it after. */
-  if(m.mine&&editedTag)col.appendChild(editedTag);
-  if(messageTag)col.appendChild(messageTag);
-  if(!m.mine&&editedTag)col.appendChild(editedTag);
+  if(messageTag||editedTag){
+    var messageTags=el("div","msg-tags");
+    if(messageTag)messageTags.appendChild(messageTag);
+    if(editedTag)messageTags.appendChild(editedTag);
+    col.appendChild(messageTags);
+  }
 
   if(m.content){
     var bubble=el("div","bubble");
