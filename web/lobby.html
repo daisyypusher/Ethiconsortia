@@ -2175,6 +2175,74 @@ function appendMessageText(parent,text){
     parent.appendChild(document.createTextNode(text.slice(cursor)));
   }
 }
+async function openForward(message){
+  var dialog=document.getElementById("forward-dialog");
+  if(!dialog){
+    dialog=document.createElement("dialog");dialog.id="forward-dialog";dialog.className="forward-dialog";
+    var title=el("h2",null,"Forward message");
+    var note=el("p","forward-note","Choose one or more destinations where you can send and forward messages.");
+    var list=el("div","forward-destination-list");list.id="forward-destination-list";
+    var status=el("p","forward-status");status.id="forward-status";
+    var actions=el("div","forward-actions");
+    var cancel=el("button","action-secondary","Cancel");cancel.type="button";cancel.onclick=function(){dialog.close()};
+    var send=el("button","btn","Forward");send.type="button";send.id="forward-submit";
+    actions.appendChild(cancel);actions.appendChild(send);
+    dialog.appendChild(title);dialog.appendChild(note);dialog.appendChild(list);dialog.appendChild(status);dialog.appendChild(actions);
+    document.body.appendChild(dialog);
+  }
+  var listBox=$("forward-destination-list"),status=$("forward-status"),submit=$("forward-submit");
+  listBox.textContent="Loading destinations…";status.textContent="";submit.disabled=true;
+  dialog.showModal();
+  try{
+    var roomRows=await Promise.all((rooms||[]).map(async function(room){
+      var values=await Promise.all([
+        api("/api/rooms/"+room.room_id+"/sub-rooms"),
+        api("/api/rooms/"+room.room_id+"/dms")
+      ]);
+      return {room:room,channels:values[0]||[],threads:values[1]||[]};
+    }));
+    listBox.textContent="";
+    var choices=[];
+    roomRows.forEach(function(group){
+      var section=el("section","forward-group");
+      var heading=group.room.room_name||group.room.name||"Room";
+      if(group.room.department_name)heading=group.room.department_name+" · "+heading;
+      section.appendChild(el("strong","forward-group-title",heading));
+      group.channels.filter(function(ch){return ch.can_read&&ch.can_send&&ch.can_forward}).forEach(function(ch){
+        var label=el("label","forward-destination");
+        var check=document.createElement("input");check.type="checkbox";
+        var item={kind:"room",id:ch.sub_room_id,label:heading+" / "+ch.name};
+        check.value=String(choices.length);choices.push(item);
+        label.appendChild(check);label.appendChild(el("span",null,ch.name));section.appendChild(label);
+      });
+      group.threads.filter(function(thread){return thread.can_forward}).forEach(function(thread){
+        var label=el("label","forward-destination");
+        var check=document.createElement("input");check.type="checkbox";
+        var item={kind:"dm",id:thread.thread_id,label:"DM · "+thread.name};
+        check.value=String(choices.length);choices.push(item);
+        label.appendChild(check);label.appendChild(el("span",null,"DM · "+thread.name));section.appendChild(label);
+      });
+      if(section.querySelector(".forward-destination"))listBox.appendChild(section);
+    });
+    if(!choices.length)listBox.appendChild(el("p","forward-empty","No destinations currently allow both sending and forwarding."));
+    submit.disabled=!choices.length;
+    submit.onclick=async function(){
+      var selected=Array.from(listBox.querySelectorAll("input[type=checkbox]:checked"))
+        .map(function(input){return choices[Number(input.value)]});
+      if(!selected.length){status.textContent="Choose at least one destination.";return}
+      submit.disabled=true;status.textContent="Forwarding…";
+      try{
+        var result=await api("/api/messages/forward",{method:"POST",headers:JH,body:JSON.stringify({
+          source_kind:sub&&sub.thread_id?"dm":"room",message_id:message.message_id,destinations:selected
+        })});
+        dialog.close();toast("Forwarded to "+result.forwarded.length+" destination"+(result.forwarded.length===1?"":"s"));
+      }catch(error){status.textContent=error.message;submit.disabled=false}
+    };
+  }catch(error){
+    listBox.textContent=error.message;submit.disabled=true;
+  }
+}
+
 function clearReplyTarget(){
   replyingToMessage=null;
   var bar=$("replying-to");
@@ -2380,6 +2448,14 @@ function build(m){
       catch(err){toast("Couldn't copy message text")}
     };
     reactionActionsMenu.appendChild(copyMessageButton);
+    var forwardMessageButton=el("button","reaction-actions-copy","Forward");
+    forwardMessageButton.type="button";forwardMessageButton.setAttribute("role","menuitem");
+    forwardMessageButton.onclick=function(){
+      reactionActionsMenu.hidden=true;reactionActionsTrigger.setAttribute("aria-expanded","false");
+      if(picker.hidden)reactionToolbar.classList.remove("is-open");
+      openForward(m);
+    };
+    reactionActionsMenu.appendChild(forwardMessageButton);
     if(m.mine&&sub&&(sub.thread_id||sub.can_send)){
       var editMessageButton=el("button","reaction-actions-copy","Edit message");
       editMessageButton.type="button";
