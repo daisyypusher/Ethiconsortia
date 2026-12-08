@@ -2849,13 +2849,15 @@ function roomToolAlert(message){
 
 async function openRoomRoles(){
   var r=current;if(!r||!roomSettings)return;
-  var box=$("rt-actions");box.textContent="";
+  var dlg=$("rtdlg"),box=$("rt-actions");box.textContent="";
+  dlg.classList.add("role-mode");dlg.classList.remove("role-mobile-detail");
   $("rt-title").textContent="Roles";$("rt-note").textContent="Manage role permissions and members";
   $("rt-status").textContent="";$("rt-status").dataset.state="";
   var canManageRoles=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
   if(!canManageRoles){roomToolAlert("Only the host or an administrator can manage roles.");return}
   var roles=await api("/api/rooms/"+r.room_id+"/roles");
-  var selectedRoleId=null,selectedTab="permissions",roleSearch="";
+  var isMobile=window.matchMedia("(max-width: 640px)").matches;
+  var selectedRoleId=isMobile?null:(roles[0]?roles[0].role_id:null),selectedTab="permissions",roleSearch="";
   var defs=[
     {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat"},
     {key:"can_read_history",label:"Read message history",description:"View previous messages in this room"},
@@ -2863,87 +2865,75 @@ async function openRoomRoles(){
     {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words"},
     {key:"can_mute_subrooms",label:"Allow muting sub-rooms",description:"Members can mute eligible sub-rooms; Announcements remain unmutable"}
   ];
+  var workspace=el("div","role-workspace"),sidebar=el("aside","role-sidebar"),panel=el("section","role-editor-panel");
+  var sidebarTitle=el("div","role-sidebar-title","All roles");
+  var actions=el("div","role-sidebar-actions"),search=el("input","role-search");
+  search.type="search";search.placeholder="Search roles";search.setAttribute("aria-label","Search roles");
+  var create=el("button","btn role-create-button","Create Role");create.type="button";
+  var list=el("div","role-role-list");
+  actions.appendChild(search);actions.appendChild(create);
+  sidebar.appendChild(sidebarTitle);sidebar.appendChild(actions);sidebar.appendChild(list);
+  workspace.appendChild(sidebar);workspace.appendChild(panel);box.appendChild(workspace);
   function currentRole(){return roles.find(function(x){return x.role_id===selectedRoleId})||null}
+  function syncScreen(){dlg.classList.toggle("role-mobile-detail",!!selectedRoleId)}
   function renderRoleList(){
-    box.textContent="";
-    box.appendChild(el("p","role-screen-note","Choose a role to edit its permissions and manage its members."));
-    var actions=el("div","role-screen-actions");
-    var search=el("input","role-search");
-    search.type="search";search.placeholder="Search roles";search.setAttribute("aria-label","Search roles");search.value=roleSearch;
-    var create=el("button","btn","Create Role");create.type="button";
-    create.onclick=async function(){
-      var name=await roomToolPrompt("Enter a name for the new role:");
-      $("rtdlg").showModal();
-      if(name===null||!name.trim())return;
-      try{
-        var created=await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name.trim()})});
-        toast("Role created");roles=await api("/api/rooms/"+r.room_id+"/roles");
-        selectedRoleId=created.role_id;selectedTab="permissions";renderRoleDetail();
-      }catch(error){await roomToolAlert(error.message);$("rtdlg").showModal()}
-    };
-    actions.appendChild(search);actions.appendChild(create);box.appendChild(actions);
-    var list=el("div","role-list role-tabs-list");
-    roles.filter(function(role){return !roleSearch||role.role_name.toLowerCase().includes(roleSearch.toLowerCase())})
-      .forEach(function(role){
-        var row=el("div","role-list-row"),open=el("button","role-list-open"+(role.role_id===selectedRoleId?" selected":"" ));
-        open.type="button";
-        var copy=el("span","role-list-copy");copy.appendChild(el("strong","role-list-name",role.role_name));
-        if(role.is_system)copy.appendChild(el("small","role-list-protected","Protected role"));
-        open.appendChild(copy);open.appendChild(el("span","role-member-count",String(role.member_count||0)+" 👤"));
-        open.setAttribute("aria-pressed",role.role_id===selectedRoleId?"true":"false");
-        open.onclick=function(){selectedRoleId=role.role_id;selectedTab="permissions";renderRoleDetail()};
-        row.appendChild(open);list.appendChild(row);
-      });
-    if(!list.children.length)list.appendChild(el("p","role-screen-note","No roles match your search."));
-    search.addEventListener("input",function(){roleSearch=search.value;var q=roleSearch.toLowerCase();list.querySelectorAll(".role-list-row").forEach(function(row){row.hidden=!row.textContent.toLowerCase().includes(q)})});
-    box.appendChild(list);
-    $("rt-title").textContent="Roles";$("rt-note").textContent="Manage role permissions and members";
-  }
-  async function renderRoleDetail(){
-    var role=currentRole();if(!role){renderRoleList();return}
-    var peopleData=await api("/api/rooms/"+r.room_id+"/people"),members=peopleData.people||[];
-    box.textContent="";
-    var back=el("button","role-back","‹ All roles");back.type="button";back.onclick=renderRoleList;box.appendChild(back);
-    var top=el("div","role-detail-top");
-    var tabs=el("div","role-tabs");
-    roles.forEach(function(item){
-      var tab=el("button","role-tab"+(item.role_id===role.role_id?" active":""),item.role_name);
-      tab.type="button";tab.setAttribute("aria-pressed",item.role_id===role.role_id?"true":"false");
-      tab.onclick=function(){selectedRoleId=item.role_id;selectedTab="permissions";renderRoleDetail()};
-      tabs.appendChild(tab);
+    list.textContent="";
+    roles.filter(function(role){return !roleSearch||role.role_name.toLowerCase().includes(roleSearch.toLowerCase())}).forEach(function(role){
+      var row=el("div","role-list-row"),open=el("button","role-list-open"+(role.role_id===selectedRoleId?" selected":""));
+      open.type="button";var copy=el("span","role-list-copy");
+      copy.appendChild(el("strong","role-list-name",role.role_name));
+      if(role.is_system)copy.appendChild(el("small","role-list-protected","Protected role"));
+      open.appendChild(copy);open.appendChild(el("span","role-member-count",String(role.member_count||0)+" 👤"));
+      open.setAttribute("aria-pressed",role.role_id===selectedRoleId?"true":"false");
+      open.onclick=function(){selectedRoleId=role.role_id;selectedTab="permissions";syncScreen();renderRoleList();renderRoleDetail()};
+      row.appendChild(open);list.appendChild(row);
     });
-    top.appendChild(tabs);box.appendChild(top);
+    if(!list.children.length)list.appendChild(el("p","role-screen-note","No roles match your search."));
+  }
+  search.addEventListener("input",function(){roleSearch=search.value;renderRoleList()});
+  create.onclick=async function(){
+    var name=await roomToolPrompt("Enter a name for the new role:");dlg.showModal();
+    if(name===null||!name.trim())return;
+    try{
+      var created=await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name.trim()})});
+      toast("Role created");roles=await api("/api/rooms/"+r.room_id+"/roles");
+      selectedRoleId=created.role_id;selectedTab="permissions";syncScreen();renderRoleList();renderRoleDetail();
+    }catch(error){await roomToolAlert(error.message);dlg.showModal()}
+  };
+  async function renderRoleDetail(){
+    var role=currentRole();panel.textContent="";
+    if(!role){panel.appendChild(el("div","role-empty-state","Select a role to view its settings."));return}
+    var back=el("button","role-back","‹ All roles");back.type="button";
+    back.onclick=function(){selectedRoleId=null;syncScreen();renderRoleList();panel.textContent=""};
+    panel.appendChild(back);
+    var heading=el("div","role-detail-heading");
+    heading.appendChild(el("h3",null,role.role_name));
+    heading.appendChild(el("span","role-member-count",String(role.member_count||0)+" members"));
+    panel.appendChild(heading);
     var subTabs=el("div","role-editor-tabs");
     [["permissions","Edit Permissions"],["members","Assign Members"]].forEach(function(item){
       var b=el("button","role-editor-tab"+(selectedTab===item[0]?" active":""),item[1]);b.type="button";
       b.setAttribute("aria-pressed",selectedTab===item[0]?"true":"false");
-      b.onclick=function(){selectedTab=item[0];renderRoleDetail()};
-      subTabs.appendChild(b);
+      b.onclick=function(){selectedTab=item[0];renderRoleDetail()};subTabs.appendChild(b);
     });
-    box.appendChild(subTabs);
-    var nameWrap=el("div","role-name-editor");
-    nameWrap.appendChild(el("label","role-name-label","Role name"));
+    panel.appendChild(subTabs);
+    var nameWrap=el("div","role-name-editor");nameWrap.appendChild(el("label","role-name-label","Role name"));
     var nameInput=el("input","role-name-input");nameInput.type="text";nameInput.maxLength=30;nameInput.value=role.role_name;
-    nameInput.disabled=!!role.is_system;nameInput.readOnly=!!role.is_system;
-    nameWrap.appendChild(nameInput);
+    nameInput.disabled=!!role.is_system;nameInput.readOnly=!!role.is_system;nameWrap.appendChild(nameInput);
     if(role.is_system)nameWrap.appendChild(el("small","role-list-protected","Protected system role names cannot be changed."));
     else{
       var saveName=el("button","action-secondary","Save name");saveName.type="button";saveName.disabled=true;
       nameInput.addEventListener("input",function(){saveName.disabled=nameInput.value.trim()===role.role_name||!nameInput.value.trim()});
       saveName.onclick=async function(){
-        var next=nameInput.value.trim();if(!next)return;
-        saveName.disabled=true;
-        try{
-          await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id,{method:"PATCH",headers:JH,body:JSON.stringify({role_name:next})});
-          toast("Role name updated");roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleDetail();
-        }catch(error){saveName.disabled=false;await roomToolAlert(error.message);$("rtdlg").showModal()}
-      };
-      nameWrap.appendChild(saveName);
+        var next=nameInput.value.trim();if(!next)return;saveName.disabled=true;
+        try{await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id,{method:"PATCH",headers:JH,body:JSON.stringify({role_name:next})});
+          toast("Role name updated");roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleList();renderRoleDetail();
+        }catch(error){saveName.disabled=false;await roomToolAlert(error.message);dlg.showModal()}
+      };nameWrap.appendChild(saveName);
     }
-    box.appendChild(nameWrap);
+    panel.appendChild(nameWrap);
     if(selectedTab==="permissions"){
-      var intro=el("p","role-screen-note","Set what members with this role can do. Individual member settings take priority.");
-      box.appendChild(intro);
+      panel.appendChild(el("p","role-screen-note","Set what members with this role can do. Individual member settings take priority."));
       var permissionList=el("div","role-permission-list"),controls={};
       defs.forEach(function(def){
         var row=el("label","role-permission-row"),copy=el("span","role-permission-copy");
@@ -2954,66 +2944,63 @@ async function openRoomRoles(){
         select.value=role[def.key]===null||role[def.key]===undefined?"inherit":role[def.key]?"allow":"deny";
         controls[def.key]=select;row.appendChild(copy);row.appendChild(select);permissionList.appendChild(row);
       });
-      box.appendChild(permissionList);
+      panel.appendChild(permissionList);
       var savePermissions=el("button","btn role-save-permissions","Save permissions");savePermissions.type="button";
       savePermissions.onclick=async function(){
-        var payload={};defs.forEach(function(def){var v=controls[def.key].value;payload[def.key]=v==="inherit"?null:v==="allow"});
-        savePermissions.disabled=true;
-        try{
-          await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/permissions",{method:"PUT",headers:JH,body:JSON.stringify(payload)});
-          toast("Role permissions saved");roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleDetail();
-        }catch(error){savePermissions.disabled=false;await roomToolAlert(error.message);$("rtdlg").showModal()}
-      };
-      box.appendChild(savePermissions);
+        var payload={};defs.forEach(function(def){var v=controls[def.key].value;payload[def.key]=v==="inherit"?null:v==="allow"});savePermissions.disabled=true;
+        try{await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/permissions",{method:"PUT",headers:JH,body:JSON.stringify(payload)});
+          toast("Role permissions saved");roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleList();renderRoleDetail();
+        }catch(error){savePermissions.disabled=false;await roomToolAlert(error.message);dlg.showModal()}
+      };panel.appendChild(savePermissions);
+    }else if(role.is_system){
+      panel.appendChild(el("p","role-screen-note","Student and Professor roles are assigned automatically."));
     }else{
-      if(role.is_system){
-        box.appendChild(el("p","role-screen-note","Student and Professor roles are assigned automatically."));
-      }else{
-        box.appendChild(el("p","role-screen-note","Select members to add this role. Their existing roles will be kept."));
-        var search=el("input","role-member-search");search.type="search";search.placeholder="Search room members";search.setAttribute("aria-label","Search room members");
-        box.appendChild(search);
-        var memberList=el("div","role-member-list"),checks=new Map();
-        members.filter(function(member){return member.room_role!=="host"&&member.role!=="admin"}).forEach(function(member){
-          var assigned=(member.custom_roles||[]).some(function(x){return x.role_id===role.role_id});
-          var label=el("label","role-member-row"),checkbox=document.createElement("input");
-          checkbox.type="checkbox";checkbox.checked=assigned;checkbox.disabled=assigned;checkbox.value=String(member.user_id);
-          var copy=el("span","role-member-copy");copy.appendChild(el("strong",null,member.name||member.username));copy.appendChild(el("small",null,"@"+member.username));
-          label.appendChild(checkbox);label.appendChild(copy);
-          if(assigned)label.appendChild(el("small","role-already-assigned","Already assigned"));
-          memberList.appendChild(label);checks.set(member.user_id,{checkbox:checkbox,member:member,label:label});
-        });
-        search.addEventListener("input",function(){var q=search.value.trim().toLowerCase();checks.forEach(function(item){var hay=(item.member.name+" "+item.member.username).toLowerCase();item.label.hidden=!!q&&!hay.includes(q)})});
-        box.appendChild(memberList);
-        var assign=el("button","btn role-assign-button","Assign to selected members");assign.type="button";
-        assign.onclick=async function(){
-          var ids=[];checks.forEach(function(item,id){if(item.checkbox.checked&&!item.checkbox.disabled)ids.push(id)});
-          if(!ids.length){await roomToolAlert("Select at least one member who does not already have this role.");$("rtdlg").showModal();return}
-          assign.disabled=true;
-          try{
-            await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/members",{method:"PUT",headers:JH,body:JSON.stringify({user_ids:ids})});
-            toast("Role assigned to "+ids.length+" member"+(ids.length===1?"":"s"));
-            roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleDetail();
-          }catch(error){assign.disabled=false;await roomToolAlert(error.message);$("rtdlg").showModal()}
-        };
-        box.appendChild(assign);
-      }
+      panel.appendChild(el("p","role-screen-note","Select members to add this role. Their existing roles will be kept."));
+      var memberSearch=el("input","role-member-search");memberSearch.type="search";memberSearch.placeholder="Search room members";memberSearch.setAttribute("aria-label","Search room members");
+      panel.appendChild(memberSearch);
+      var peopleData=await api("/api/rooms/"+r.room_id+"/people"),members=peopleData.people||[];
+      var memberList=el("div","role-member-list"),checks=new Map();
+      members.filter(function(member){return member.room_role!=="host"&&member.role!=="admin"}).forEach(function(member){
+        var assigned=(member.custom_roles||[]).some(function(x){return x.role_id===role.role_id});
+        var label=el("label","role-member-row"),checkbox=document.createElement("input");
+        checkbox.type="checkbox";checkbox.checked=assigned;checkbox.disabled=assigned;checkbox.value=String(member.user_id);
+        var copy=el("span","role-member-copy");copy.appendChild(el("strong",null,member.name||member.username));copy.appendChild(el("small",null,"@"+member.username));
+        label.appendChild(checkbox);label.appendChild(copy);if(assigned)label.appendChild(el("small","role-already-assigned","Already assigned"));
+        memberList.appendChild(label);checks.set(member.user_id,{checkbox:checkbox,member:member,label:label});
+      });
+      memberSearch.addEventListener("input",function(){var q=memberSearch.value.trim().toLowerCase();checks.forEach(function(item){
+        var hay=(item.member.name||"")+" "+(item.member.username||"");item.label.hidden=!!q&&!hay.toLowerCase().includes(q)
+      })});
+      panel.appendChild(memberList);
+      var assign=el("button","btn role-assign-button","Assign to selected members");assign.type="button";
+      assign.onclick=async function(){
+        var ids=[];checks.forEach(function(item,id){if(item.checkbox.checked&&!item.checkbox.disabled)ids.push(id)});
+        if(!ids.length){await roomToolAlert("Select at least one member who does not already have this role.");dlg.showModal();return}
+        assign.disabled=true;
+        try{await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/members",{method:"PUT",headers:JH,body:JSON.stringify({user_ids:ids})});
+          toast("Role assigned to "+ids.length+" member"+(ids.length===1?"":"s"));
+          roles=await api("/api/rooms/"+r.room_id+"/roles");renderRoleList();renderRoleDetail();
+        }catch(error){assign.disabled=false;await roomToolAlert(error.message);dlg.showModal()}
+      };panel.appendChild(assign);
     }
     if(!role.is_system){
       var del=el("button","link role-delete-button","Delete role");del.type="button";
       del.onclick=async function(){
-        if(!await roomToolConfirm("Delete role "+role.role_name+"? Members will lose this role.")){$("rtdlg").showModal();return}
-        try{await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id,{method:"DELETE"});toast("Role deleted");roles=await api("/api/rooms/"+r.room_id+"/roles");selectedRoleId=null;renderRoleList();$("rtdlg").showModal()}
-        catch(error){await roomToolAlert(error.message);$("rtdlg").showModal()}
-      };
-      box.appendChild(del);
+        if(!await roomToolConfirm("Delete role "+role.role_name+"? Members will lose this role.")){dlg.showModal();return}
+        try{await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id,{method:"DELETE"});
+          toast("Role deleted");roles=await api("/api/rooms/"+r.room_id+"/roles");
+          selectedRoleId=window.matchMedia("(max-width: 640px)").matches?null:(roles[0]?roles[0].role_id:null);
+          syncScreen();renderRoleList();renderRoleDetail();dlg.showModal();
+        }catch(error){await roomToolAlert(error.message);dlg.showModal()}
+      };panel.appendChild(del);
     }
     $("rt-title").textContent="Roles";$("rt-note").textContent=role.role_name+" · "+String(role.member_count||0)+" members";
   }
-  renderRoleList();
+  renderRoleList();syncScreen();renderRoleDetail();
 }
-
 function roomTools(){
   var r=current;if(!r||!roomSettings)return;
+  $("rtdlg").classList.remove("role-mode","role-mobile-detail");
   var box=$("rt-actions");box.textContent="";
   $("rt-title").textContent="Room Settings";
   $("rt-note").textContent=roomSettings.department_id?"Department room":"Personal room";
