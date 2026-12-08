@@ -2390,3 +2390,47 @@ input[type="search"]::placeholder {
   }
 }
 
+
+
+/* Emoji categories become one continuous vertical list on touch-sized screens. */
+.emoji-category-scroller { display:none; }
+@media (max-width: 1023px) {
+  .emoji-category-scroller:not([hidden]) {
+    display:block;
+    flex:1 1 auto;
+    min-height:0;
+    overflow-x:hidden;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scroll-behavior:smooth;
+  }
+  .emoji-category-section { padding:0 0 16px; }
+  .emoji-category-section-heading {
+    position:sticky;
+    top:0;
+    z-index:1;
+    padding:10px 2px 8px;
+    background:var(--card);
+    color:var(--muted);
+    font:600 12px/1.3 var(--text);
+    letter-spacing:.02em;
+  }
+  .emoji-category-section .emoji-grid {
+    display:grid;
+    grid-template-columns:repeat(8,minmax(0,1fr));
+    overflow:visible;
+    min-height:0;
+    gap:4px;
+  }
+  .emoji-category-tabs {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(38px,1fr));
+    gap:3px;
+    max-height:none;
+    overflow:hidden;
+  }
+  .emoji-category-tab { width:100%; min-width:0; }
+  .emoji-category-heading { display:none; }
+  .emoji-grid[hidden], .emoji-category-scroller[hidden] { display:none !important; }
+}
