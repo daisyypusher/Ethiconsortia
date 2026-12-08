@@ -2711,3 +2711,21 @@ input[type="search"]::placeholder {
   border-radius:9999px;
   background:var(--card);
 }
+
+
+/* Edited status follows the message tag; the original tag remains first. */
+.edited-tag {
+  background:var(--chip);
+  color:var(--muted);
+  border:1px solid var(--hairline);
+  font-weight:500;
+}
+#hlist.hist-empty {
+  display:grid;
+  place-items:center;
+  min-height:180px;
+  padding:24px;
+  color:var(--muted);
+  text-align:center;
+  font-size:14px;
+}
