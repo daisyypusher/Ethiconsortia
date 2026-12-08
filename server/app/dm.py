@@ -113,10 +113,16 @@ async def my_threads(room_id: int, user=Depends(current_user)):
             "     (select 1 from dm_messages x where x.thread_id = t.thread_id)) "
             "order by last_at desc", (uid, room_id, uid, uid, uid))
         rows = await cur.fetchall()
-    return [{"thread_id": r["thread_id"], "user_id": r["user_id"],
-             "name": r["full_name"] or r["username"], "role": r["role"],
-             "presence_status": r["presence_status"], "last_at": r["last_at"],
-             "can_forward": bool(can_forward)} for r in rows]
+    out = []
+    async with pool.connection() as conn:
+        for r in rows:
+            access = await _thread(conn, r["thread_id"], uid)
+            out.append({"thread_id": r["thread_id"], "user_id": r["user_id"],
+                        "name": r["full_name"] or r["username"], "role": r["role"],
+                        "presence_status": r["presence_status"], "last_at": r["last_at"],
+                        "can_send": access["can_send"],
+                        "can_forward": bool(can_forward and access["can_send"])})
+    return out
 
 @router.get("/rooms/{room_id}/dms/all")
 async def all_threads(room_id: int, user=Depends(current_user)):
