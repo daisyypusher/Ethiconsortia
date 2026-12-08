@@ -40,7 +40,25 @@ class MentionValidationTests(unittest.TestCase):
     def test_mention_suggestion_endpoint_includes_profile_avatar(self):
         source = (Path(__file__).resolve().parents[1] / "app" / "chat.py").read_text().lower()
         self.assertIn("u.avatar_path", source)
-        self.assertIn('"avatar_url": await signed_avatar_url(person["avatar_path"])', source)
+        self.assertIn("avatar_url = await signed_avatar_url(person[\"avatar_path\"])", source)
+
+    def test_mention_member_name_survives_avatar_signing_failure(self):
+        import asyncio
+        from unittest.mock import AsyncMock, patch
+
+        async def run():
+            person = {
+                "user_id": 7, "name": "Jordan Lee",
+                "username": "jordan", "avatar_path": "avatars/7.png",
+            }
+            with patch.object(chat, "signed_avatar_url",
+                              new=AsyncMock(side_effect=RuntimeError("storage unavailable"))):
+                result = await chat._mention_person(person)
+            self.assertEqual(result["name"], "Jordan Lee")
+            self.assertEqual(result["username"], "jordan")
+            self.assertIsNone(result["avatar_url"])
+
+        asyncio.run(run())
 
     def test_username_index_is_case_sensitive_and_unique(self):
         schema = (Path(__file__).resolve().parents[1] / "schema.sql").read_text().lower()
