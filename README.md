@@ -43,8 +43,8 @@ A room can contain separate sub-rooms for different topics.
 - A small dot beside a sub-room name means it has unread messages. A red badge beside the name means you have unread mentions there.
 - If you have permission to mute sub-rooms, use the bell control beside a sub-room name to mute or unmute it. Muted sub-rooms hide unread and mention badges until you unmute them; opening the sub-room still works normally.
 - Announcement sub-rooms cannot be muted.
-- Hosts and administrators can configure muting in **Room Tools → Set sub-room mute permissions**. New rooms deny muting by default for Students and Professors. Hosts can allow either built-in role and can set custom-role overrides.
-- Mute permission priority is individual member override, then custom roles, then the built-in Student or Professor default. If multiple custom roles conflict, Deny wins. Administrators always bypass mute restrictions and can be assigned custom roles as labels, but cannot receive individual mute overrides.
+- Hosts and administrators can configure muting in **Room Tools → Set sub-room mute permissions**. New rooms deny muting by default for Students and Professors. Hosts can allow either built-in role and can set role overrides.
+- Mute permission priority is individual member override, then assigned room roles, then the built-in Student or Professor default. If multiple custom roles conflict, Deny wins. Administrators always bypass mute restrictions and can be assigned room roles as labels, but cannot receive individual mute overrides.
 - To mention someone, type **@** followed by the beginning of their full name or username. Choose the matching room member from the suggestions; their profile picture and unique username help distinguish people with the same full name.
 - Room and sub-room names can include letters, numbers, emoji, and other Unicode characters.
 - A room host, department administrator, or member with **Manage Room Settings** can rename every sub-room, including the built-in **General** and **Announcements** channels, using a single name field.
@@ -134,8 +134,8 @@ Depending on the room and granted permissions, room hosts and authorized manager
 - Create, rename, and remove sub-rooms.
 - Manage filtered words from **Room settings and tools**; filtered words are not displayed directly in the room lobby.
 - Create room-specific roles and assign them to members.
-- Configure sub-room mute permissions in **Room Tools → Set sub-room mute permissions**. New rooms deny muting by default for Students and Professors. Hosts can allow either built-in role and set custom-role overrides.
-- Permission priority is individual member override, then custom roles, then the built-in Student or Professor default. If multiple custom roles conflict, Deny wins. Administrators bypass mute restrictions and may receive custom roles as labels, but cannot receive individual mute overrides.
+- Configure sub-room mute permissions in **Room Tools → Set sub-room mute permissions**. New rooms deny muting by default for Students and Professors. Hosts can allow either built-in role and set role overrides.
+- Permission priority is individual member override, then assigned room roles, then the built-in Student or Professor default. If multiple custom roles conflict, Deny wins. Administrators bypass mute restrictions and may receive room roles as labels, but cannot receive individual mute overrides.
 - Members who have permission can use the bell control beside a sub-room to mute or unmute it. Muted sub-rooms hide unread and mention badges. Announcement sub-rooms can never be muted.
 - Set which roles can read, send messages, or upload files in a sub-room.
 - Archive or restore rooms when authorized.

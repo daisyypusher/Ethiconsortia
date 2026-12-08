@@ -2749,7 +2749,7 @@ function openMember(p){
     rows.push(["Joined",fmt(p.info.joined_at)]);
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
-  if(p.custom_roles&&p.custom_roles.length)rows.push(["Custom roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
+  if(p.custom_roles&&p.custom_roles.length)rows.push(["Roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
   rows.push(["Presence",p.presence_status==="offline"?"Offline":"Online"]);
   rows.push(["Room access",p.banned?"Banned":"Active"]);
   rows.forEach(function(r){
@@ -2789,11 +2789,11 @@ function openMember(p){
     box.appendChild(perms);
   }
   if(p.can_assign_roles){
-    var rolesBtn=el("button","btn","Assign custom roles");rolesBtn.type="button";
+    var rolesBtn=el("button","btn","Assign roles");rolesBtn.type="button";
     rolesBtn.onclick=async function(){
       try{
         var roles=await api("/api/rooms/"+current.room_id+"/roles");
-        var values=await showToggleSettings("Assign custom roles",
+        var values=await showToggleSettings("Assign roles",
           "Select every role this member should have. Unchecked roles will be removed.",[{
             heading:"Available roles",items:roles.map(function(role){
               return {key:"role_"+role.role_id,label:role.role_name,checked:(p.custom_roles||[]).some(function(x){return x.role_id===role.role_id})};
@@ -2802,7 +2802,7 @@ function openMember(p){
         if(!values)return;
         var ids=roles.filter(function(role){return values["role_"+role.role_id]}).map(function(role){return role.role_id});
         await api("/api/rooms/"+current.room_id+"/members/"+p.user_id+"/roles",{method:"PUT",headers:JH,body:JSON.stringify({role_ids:ids})});
-        toast("Custom roles saved");
+        toast("Roles saved");
       }catch(e){uiAlert(e.message)}
     };
     box.appendChild(rolesBtn);
@@ -2910,7 +2910,7 @@ function roomTools(){
       ]});
     });
     var values=await showToggleSettings("Sub-room access",
-      "Set default access for everyone, then override access by custom role.",groups);
+      "Set default access for everyone, then override access by role.",groups);
     if(!values)return;
     var updated=roles.map(function(role){return {role_id:role.role_id,
       can_read:values["role_"+role.role_id+"_read"],
@@ -2930,7 +2930,7 @@ function roomTools(){
     ]}];
     roles.forEach(function(role){
       groups.push({heading:role.role_name,items:[
-        {key:"role_"+role.role_id+"_override",label:"Override built-in role default",description:"When off, this custom role inherits Student or Professor permission",checked:role.can_mute!==null},
+        {key:"role_"+role.role_id+"_override",label:"Override built-in role default",description:"When off, this role inherits Student or Professor permission",checked:role.can_mute!==null},
         {key:"role_"+role.role_id+"_allow",label:"Allow muting sub-rooms",description:"When override is on, unchecked means deny",checked:role.can_mute===true}
       ]});
     });
@@ -2948,7 +2948,7 @@ function roomTools(){
     await refreshRoomFromTools(r);
   });
   }
-  roomToolButton("Manage custom roles",async function(){
+  roomToolButton("Roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
     var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
     var name=await roomToolPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
