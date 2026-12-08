@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from .moderation import screen
 from .rate_limits import enforce_message_rate
 from .auth import current_user
-from .chat import EditIn, SendIn, TagIn, _is_dept_admin, _member, _msg, _tag, _tag_text
+from .chat import EditIn, SendIn, TagIn, _is_dept_admin, _member, _msg, _tag, _tag_text, _load_message_replies
 from .db import pool
 from .presence import PRESENCE_SQL
 
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api", tags=["dm"])
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, "
-    "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
+    "m.edited_at, m.created_at, m.reply_to_message_id, u.full_name, u.username, u.role, "
     + PRESENCE_SQL + " as presence_status "
     "from dm_messages m join users u on u.user_id = m.sender_id ")
 
@@ -50,7 +50,10 @@ async def _thread(conn, thread_id: int, user_id: int):
 
 async def _fetch_one(conn, message_id: int):
     cur = await conn.execute(_SELECT + "where m.message_id = %s", (message_id,))
-    return await cur.fetchone()
+    row = await cur.fetchone()
+    if row:
+        await _load_message_replies(conn, [row], True)
+    return row
 
 
 async def _assert_dm_edit_access(conn, message_id: int, user_id: int):
@@ -215,11 +218,16 @@ async def thread_messages(thread_id: int, after: int | None = None,
                 "or (m.is_edited and m.edited_at > %s)) order by m.message_id",
                 (thread_id, after, since or datetime(1970, 1, 1, tzinfo=timezone.utc)))
         rows = await cur.fetchall()
+        await _load_message_replies(conn, rows, True)
         if not a.get("admin_view"):  # an admin peeking must NOT mark them read
             await conn.execute(      # opening the chat marks the other person's messages read
                 "update dm_messages set read_at = now() "
                 "where thread_id = %s and sender_id <> %s and read_at is null",
                 (thread_id, uid))
+            await conn.execute(
+                "update dm_reply_notifications set read_at = now() "
+                "where target_user_id = %s and source_thread_id = %s and read_at is null",
+                (uid, thread_id))
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, uid) for r in rows], "now": now, "can_send": a["can_send"], "can_upload": a["can_upload"]}
@@ -244,10 +252,23 @@ async def send_dm(thread_id: int, body: SendIn, user=Depends(current_user)):
                 raise HTTPException(403, "You can't send private messages here.")
             await enforce_message_rate(conn, "dm", thread_id, user["user_id"])
             cur = await conn.execute(
-                "insert into dm_messages (thread_id, sender_id, content, tag, tag_label) "
-                "values (%s, %s, %s, %s, %s) returning message_id",
-                (thread_id, user["user_id"], content, tag, label))
+                "insert into dm_messages (thread_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning message_id",
+                (thread_id, user["user_id"], content, tag, label, body.reply_to_message_id))
             mid = (await cur.fetchone())["message_id"]
+            if body.reply_to_message_id:
+                cur = await conn.execute(
+                    "select sender_id from dm_messages where message_id = %s and thread_id = %s",
+                    (body.reply_to_message_id, thread_id))
+                original = await cur.fetchone()
+                if not original:
+                    raise HTTPException(400, "The message you're replying to is no longer available here.")
+                if original["sender_id"] != user["user_id"]:
+                    await conn.execute(
+                        "insert into dm_reply_notifications "
+                        "(reply_message_id, original_message_id, target_user_id, source_thread_id) "
+                        "values (%s, %s, %s, %s) on conflict do nothing",
+                        (mid, body.reply_to_message_id, original["sender_id"], thread_id))
             row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
