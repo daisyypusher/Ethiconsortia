@@ -2223,6 +2223,18 @@ function build(m){
       catch(err){toast("Couldn't copy message text")}
     };
     reactionActionsMenu.appendChild(copyMessageButton);
+    if(m.mine&&sub&&(sub.thread_id||sub.can_send)){
+      var editMessageButton=el("button","reaction-actions-copy","Edit message");
+      editMessageButton.type="button";
+      editMessageButton.setAttribute("role","menuitem");
+      editMessageButton.onclick=function(){
+        reactionActionsMenu.hidden=true;
+        reactionActionsTrigger.setAttribute("aria-expanded","false");
+        if(picker.hidden)reactionToolbar.classList.remove("is-open");
+        openEdit(m);
+      };
+      reactionActionsMenu.appendChild(editMessageButton);
+    }
     reactionActions.appendChild(reactionActionsTrigger);
     reactionActions.appendChild(reactionActionsMenu);
 
@@ -2323,13 +2335,6 @@ function build(m){
     h.type="button";
     h.onclick=function(){showHistory(m)};
     meta.appendChild(h);
-  }
-
-  if(m.mine&&sub&&(sub.thread_id||sub.can_send)){
-    var e=el("button",null,"Edit");
-    e.type="button";
-    e.onclick=function(){openEdit(m)};
-    meta.appendChild(e);
   }
 
   col.appendChild(meta);
