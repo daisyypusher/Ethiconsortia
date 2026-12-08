@@ -153,6 +153,15 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         self.assertFalse(resolve_mute_permission(
             "admin", [True], True, kind="announcement"))
 
+    def test_builtin_mute_permission_lookup_is_scoped_to_current_member(self):
+        source = (os.path.dirname(__file__) + "/../app/chat.py")
+        with open(source, encoding="utf-8") as file:
+            chat_source = file.read()
+        self.assertIn(
+            "where base_role.room_id=rm.room_id and base_role.user_id=rm.user_id",
+            chat_source,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
