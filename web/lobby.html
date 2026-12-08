@@ -2880,10 +2880,11 @@ async function openRoomRoles(){
     list.textContent="";
     roles.filter(function(role){return !roleSearch||role.role_name.toLowerCase().includes(roleSearch.toLowerCase())}).forEach(function(role){
       var row=el("div","role-list-row"),open=el("button","role-list-open"+(role.role_id===selectedRoleId?" selected":""));
-      open.type="button";var copy=el("span","role-list-copy");
-      copy.appendChild(el("strong","role-list-name",role.role_name));
-      if(role.is_system)copy.appendChild(el("small","role-list-protected","Protected role"));
-      open.appendChild(copy);open.appendChild(el("span","role-member-count",String(role.member_count||0)+" 👤"));
+      open.type="button";open.title=role.role_name;open.setAttribute("aria-label","Select role: "+role.role_name);
+      var copy=el("span","role-list-copy");
+      copy.appendChild(el("strong","role-list-name","Role"));
+      if(role.is_system)copy.appendChild(el("small","role-list-protected","System role"));
+      open.appendChild(copy);
       open.setAttribute("aria-pressed",role.role_id===selectedRoleId?"true":"false");
       open.onclick=function(){selectedRoleId=role.role_id;selectedTab="permissions";syncScreen();renderRoleList();renderRoleDetail()};
       row.appendChild(open);list.appendChild(row);
@@ -2906,12 +2907,8 @@ async function openRoomRoles(){
     var back=el("button","role-back","‹ All roles");back.type="button";
     back.onclick=function(){selectedRoleId=null;syncScreen();renderRoleList();panel.textContent=""};
     panel.appendChild(back);
-    var heading=el("div","role-detail-heading");
-    heading.appendChild(el("h3",null,role.role_name));
-    heading.appendChild(el("span","role-member-count",String(role.member_count||0)+" members"));
-    panel.appendChild(heading);
     var subTabs=el("div","role-editor-tabs");
-    [["permissions","Edit Permissions"],["members","Assign Members"]].forEach(function(item){
+    [["permissions","Permissions"],["members","Members"]].forEach(function(item){
       var b=el("button","role-editor-tab"+(selectedTab===item[0]?" active":""),item[1]);b.type="button";
       b.setAttribute("aria-pressed",selectedTab===item[0]?"true":"false");
       b.onclick=function(){selectedTab=item[0];renderRoleDetail()};subTabs.appendChild(b);
@@ -2994,7 +2991,7 @@ async function openRoomRoles(){
         }catch(error){await roomToolAlert(error.message);dlg.showModal()}
       };panel.appendChild(del);
     }
-    $("rt-title").textContent="Roles";$("rt-note").textContent=role.role_name+" · "+String(role.member_count||0)+" members";
+    $("rt-title").textContent="Roles";$("rt-note").textContent="Manage role permissions and members";
   }
   renderRoleList();syncScreen();renderRoleDetail();
 }
