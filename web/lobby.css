@@ -1719,7 +1719,7 @@ a:focus:not(:focus-visible) { outline: none; }
 .message-mention{color:var(--link);font-weight:600}
 .message-flag{display:inline-block;width:1.35em;height:1.35em;object-fit:contain;vertical-align:-.28em;margin:0 .04em;}
 .message-flag-fallback{display:inline-block;font-size:.82em;line-height:1.2;vertical-align:baseline;}
-.composer{position:relative}
+.composer{position:relative;z-index:4}
 .mention-suggestions{position:absolute;z-index:15;left:16px;bottom:calc(100% - 8px);
   width:min(360px,calc(100% - 32px));max-height:280px;overflow-y:auto;
   border:1px solid var(--hairline);border-radius:11px;background:var(--card);padding:5px}
@@ -1983,6 +1983,7 @@ a:focus:not(:focus-visible) { outline: none; }
 .message-input-wrap .mention-suggestions {
   left:8px;
   bottom:calc(100% + 8px);
+  z-index:40;
   width:min(360px, calc(100% - 16px));
 }
 .emoji-option.emoji-flag { display:grid; place-items:center; width:100%; min-width:0; overflow:hidden; }
@@ -2030,7 +2031,7 @@ a:focus:not(:focus-visible) { outline: none; }
   white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
 }
 .composer .composer-editor:focus { outline: none; box-shadow: none; }
-.composer .composer-editor:empty::before {
+.composer .composer-editor[data-empty="true"]::before {
   content: attr(data-placeholder); color: var(--muted); pointer-events: none;
 }
 .composer-inline-flag {
