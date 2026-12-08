@@ -40,6 +40,7 @@ class MemberPermsIn(BaseModel):
     can_read_history: bool | None = None
     can_manage_members: bool | None = None
     can_manage_room_settings: bool | None = None
+    can_forward_messages: bool | None = None
 
 
 class RolePermissionsIn(BaseModel):
@@ -48,6 +49,7 @@ class RolePermissionsIn(BaseModel):
     can_manage_members: bool | None = None
     can_manage_room_settings: bool | None = None
     can_mute_subrooms: bool | None = None
+    can_forward_messages: bool | None = None
 
 
 
@@ -540,7 +542,7 @@ async def room_roles(room_id: int, user=Depends(current_user)):
         cur = await conn.execute(
             "select rr.role_id, rr.role_name, rr.system_key, (rr.system_key is not null) as is_system, "
             "p.can_send_messages, p.can_read_history, p.can_manage_members, "
-            "p.can_manage_room_settings, p.can_mute_subrooms, "
+            "p.can_manage_room_settings, p.can_mute_subrooms, p.can_forward_messages, "
             "case when rr.system_key is not null then "
             "(select count(*) from room_members rm join users u on u.user_id=rm.user_id "
             "where rm.room_id=rr.room_id and u.role=rr.system_key) "
@@ -573,17 +575,18 @@ async def set_role_permissions(room_id: int, role_id: int, body: RolePermissions
         await conn.execute(
             "insert into room_role_permissions "
             "(room_id, role_id, can_send_messages, can_read_history, can_manage_members, "
-            "can_manage_room_settings, can_mute_subrooms) "
-            "values (%s, %s, %s, %s, %s, %s, %s) "
+            "can_manage_room_settings, can_mute_subrooms, can_forward_messages) "
+            "values (%s, %s, %s, %s, %s, %s, %s, %s) "
             "on conflict (room_id, role_id) do update set "
             "can_send_messages=excluded.can_send_messages, "
             "can_read_history=excluded.can_read_history, "
             "can_manage_members=excluded.can_manage_members, "
             "can_manage_room_settings=excluded.can_manage_room_settings, "
-            "can_mute_subrooms=excluded.can_mute_subrooms",
+            "can_mute_subrooms=excluded.can_mute_subrooms, "
+            "can_forward_messages=excluded.can_forward_messages",
             (room_id, role_id, fields["can_send_messages"], fields["can_read_history"],
              fields["can_manage_members"], fields["can_manage_room_settings"],
-             fields["can_mute_subrooms"]))
+             fields["can_mute_subrooms"], fields["can_forward_messages"]))
         return {"role_id": role_id, **fields}
 
 
@@ -730,8 +733,8 @@ async def get_member_permissions(room_id: int, target_id: int, user=Depends(curr
     async with pool.connection() as conn:
         _, _, v = await _room_gate(conn, room_id, user["user_id"], manager=True)
         cur = await conn.execute(
-            "select can_send_messages, can_read_history, can_manage_members, can_manage_room_settings "
-            "from room_members where room_id = %s and user_id = %s", (room_id, target_id))
+            "select can_send_messages, can_read_history, can_manage_members, can_manage_room_settings, "
+            "can_forward_messages from room_members where room_id = %s and user_id = %s", (room_id, target_id))
         row = await cur.fetchone()
         if not row:
             raise HTTPException(404, "That person isn't in this room.")
@@ -766,7 +769,7 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
                 and fields["can_manage_room_settings"] != target["can_manage_room_settings"]
                 and not (v["admin"] or v["host"])):
             raise HTTPException(403, "Only the host or a department administrator can change Manage Room Settings.")
-        allowed = {"can_send_messages", "can_read_history", "can_manage_members", "can_manage_room_settings"}
+        allowed = {"can_send_messages", "can_read_history", "can_manage_members", "can_manage_room_settings", "can_forward_messages"}
         if set(fields) - allowed:
             raise HTTPException(400, "Unsupported member permission.")
         cur = await conn.execute(
@@ -774,13 +777,15 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
             "can_send_messages = case when %s then %s else can_send_messages end, "
             "can_read_history = case when %s then %s else can_read_history end, "
             "can_manage_members = case when %s then %s else can_manage_members end, "
-            "can_manage_room_settings = case when %s then %s else can_manage_room_settings end "
+            "can_manage_room_settings = case when %s then %s else can_manage_room_settings end, "
+            "can_forward_messages = case when %s then %s else can_forward_messages end "
             "where room_id = %s and user_id = %s "
-            "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings",
+            "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings, can_forward_messages",
             ("can_send_messages" in fields, fields.get("can_send_messages"),
              "can_read_history" in fields, fields.get("can_read_history"),
              "can_manage_members" in fields, fields.get("can_manage_members"),
              "can_manage_room_settings" in fields, fields.get("can_manage_room_settings"),
+             "can_forward_messages" in fields, fields.get("can_forward_messages"),
              room_id, target_id))
         return await cur.fetchone()
 
