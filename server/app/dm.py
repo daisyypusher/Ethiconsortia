@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api", tags=["dm"])
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, "
-    "m.edited_at, m.created_at, m.reply_to_message_id, u.full_name, u.username, u.role, "
+    "m.edited_at, m.created_at, m.reply_to_message_id, m.forwarded_from_name, m.forwarded_from_message_id, u.full_name, u.username, u.role, "
     + PRESENCE_SQL + " as presence_status "
     "from dm_messages m join users u on u.user_id = m.sender_id ")
 
