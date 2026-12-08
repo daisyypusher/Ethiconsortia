@@ -8,6 +8,13 @@ SQL_SOURCE_DIRS = (SERVER_DIR / "app", SERVER_DIR / "tools")
 
 
 class SQLConstructionTests(unittest.TestCase):
+    def test_room_message_query_marks_the_first_message(self):
+        chat_source = (SERVER_DIR / "app" / "chat.py").read_text(encoding="utf-8")
+        self.assertIn("as is_first_message", chat_source)
+        self.assertIn("first_message.sub_room_id = m.sub_room_id", chat_source)
+        self.assertIn('"is_first_message": bool(r.get("is_first_message", False))', chat_source)
+
+
     def test_execute_queries_do_not_use_f_strings_or_formatting(self):
         violations = []
         for source_dir in SQL_SOURCE_DIRS:
