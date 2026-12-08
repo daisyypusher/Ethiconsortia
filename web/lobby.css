@@ -2799,3 +2799,10 @@ input[type="search"]::placeholder {
   .forward-dialog{width:calc(100vw - 24px);max-height:86vh;padding:18px}
   .forward-destination-list{max-height:55vh}
 }
+
+.msg-col{position:relative}
+.reply-swipe-indicator{position:absolute;top:50%;left:-38px;display:grid;place-items:center;
+  width:30px;height:30px;border-radius:50%;background:var(--chip);color:var(--primary);
+  font-size:17px;opacity:0;transform:translateY(-50%) scale(.7);transition:opacity .12s,transform .12s;pointer-events:none}
+.msg.mine .reply-swipe-indicator{right:-38px;left:auto}
+.reply-swipe-indicator.visible{opacity:1}
