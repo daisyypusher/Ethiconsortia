@@ -2443,10 +2443,16 @@ async function updateMentionSuggestions(){
   var input=$("msg");
   composerRememberSelection();
   var value=input.value;
-  // Read the editor's normalized caret offset. This accounts for the custom
-  // contenteditable editor and avoids treating the query as empty when the
-  // browser's Range common ancestor is the editor element itself.
-  var caret=Math.max(0,Math.min(input.selectionEnd,value.length));
+  // Resolve the caret from the live DOM selection when it belongs to the
+  // editor; otherwise use the editor's last remembered selection. The editor
+  // is contenteditable and its caret is not a native input selection.
+  var selection=window.getSelection();
+  var hasEditorSelection=selection&&selection.rangeCount&&
+    input.contains(selection.getRangeAt(0).commonAncestorContainer);
+  var caret=hasEditorSelection
+    ?composerOffsetAt(input,selection.focusNode,selection.focusOffset)
+    :(Number.isInteger(input._composerSelectionEnd)?input._composerSelectionEnd:value.length);
+  caret=Math.max(0,Math.min(caret,value.length));
   if(!sub||sub.thread_id||!composerWritable){closeMentionSuggestions();return}
   var activeMention=mentionQueryAtCaret(value,caret);
   if(!activeMention||activeMention.query.length>60){closeMentionSuggestions();return}
