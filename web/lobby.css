@@ -2254,3 +2254,87 @@ input[type="search"]::placeholder {
 .message-input-wrap #mention-suggestions[hidden] {
   display: none !important;
 }
+
+
+/* Mobile and tablet emoji pickers share a spacious bottom-sheet presentation. */
+@media (max-width: 1023px) {
+  body.emoji-picker-sheet-open::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0, 0, 0, .28);
+    pointer-events: auto;
+  }
+
+  .msg:has(.reaction-toolbar.picker-open) {
+    position: relative;
+    z-index: 1002;
+  }
+
+  .reaction-toolbar.picker-open {
+    z-index: 1003;
+  }
+
+  .composer:has(#emoji-picker:not([hidden])) {
+    position: relative;
+    z-index: 1002;
+  }
+
+  .message-input-wrap:has(#emoji-picker:not([hidden])) {
+    z-index: 1003;
+  }
+
+  .reaction-picker,
+  .emoji-picker {
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    box-sizing: border-box;
+    width: 100vw !important;
+    max-width: none !important;
+    height: min(78dvh, 720px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
+    min-width: 0;
+    margin: 0 !important;
+    padding: 14px 16px calc(12px + env(safe-area-inset-bottom)) !important;
+    border-radius: 18px 18px 0 0 !important;
+    border-bottom: 0;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, .14);
+  }
+
+  .reaction-picker .emoji-grid,
+  .emoji-picker .emoji-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    gap: 6px;
+  }
+
+  .reaction-picker .emoji-category-tabs,
+  .emoji-picker .emoji-category-tabs {
+    flex: none;
+    min-height: 46px;
+    padding-bottom: 8px;
+  }
+
+  .reaction-picker .emoji-category-tab,
+  .emoji-picker .emoji-category-tab {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .reaction-picker .emoji-grid .emoji-option,
+  .emoji-picker .emoji-grid .emoji-option {
+    min-height: 48px;
+    font-size: 24px;
+  }
+}
+
+@media (max-width: 640px) {
+  .reaction-picker .emoji-grid,
+  .emoji-picker .emoji-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
