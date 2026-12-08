@@ -2733,3 +2733,36 @@ input[type="search"]::placeholder {
   text-align:center;
   font-size:14px;
 }
+
+
+/* Messenger-style message grouping: compact same-sender runs under three minutes. */
+.feed > .msg.grouped-with-previous {
+  margin-top: -12px;
+}
+.feed > .msg.grouped-with-previous:not(.mine) {
+  margin-left: 52px;
+}
+.feed > .msg.grouped-with-previous:not(.mine) .message-avatar,
+.feed > .msg.grouped-with-previous:not(.mine) .msg-head {
+  display: none;
+}
+.feed > .msg.grouped-with-previous.mine .message-timestamp {
+  display: none;
+}
+.feed > .msg.grouped-with-previous:not(.mine) .bubble {
+  border-top-left-radius: 6px;
+}
+.feed > .msg.grouped-with-previous.mine .bubble {
+  border-top-right-radius: 6px;
+}
+.feed > .msg.grouped-with-next:not(.mine) .bubble {
+  border-bottom-left-radius: 6px;
+}
+.feed > .msg.grouped-with-next.mine .bubble {
+  border-bottom-right-radius: 6px;
+}
+@media (max-width: 640px) {
+  .feed > .msg.grouped-with-previous:not(.mine) {
+    margin-left: 44px;
+  }
+}
