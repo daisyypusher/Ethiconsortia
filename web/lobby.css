@@ -279,6 +279,7 @@ dialog.wide{width:min(92vw,640px)}
   .emoji-option{min-height:44px}
   .chat-head,.feed,.composer,.dm-note{padding-left:16px;padding-right:16px}
   .msg-col{max-width:85%}
+  .msg-name{font-size:15px;letter-spacing:-.24px}
   .toasts{left:16px;right:16px;align-items:stretch}
   .toast{max-width:none}
 }
