@@ -188,7 +188,8 @@ dialog.wide{width:min(92vw,640px)}
 .hist.unread{border-left:3px solid var(--alert);padding-left:12px}
 
 /* notification animation */
-.toasts{position:fixed;top:16px;right:16px;z-index:50;display:flex;flex-direction:column;
+.toasts{position:fixed;inset:16px 16px auto auto;margin:0;padding:0;border:0;background:transparent;color:inherit;
+  overflow:visible;width:auto;max-width:calc(100vw - 32px);z-index:2147483647;display:flex;flex-direction:column;
   gap:8px;align-items:flex-end}
 .toast{max-width:min(90vw,340px);padding:12px 16px;border:1px solid var(--hairline);
   border-radius:18px;background:var(--card);color:var(--ink);font:400 15px var(--text);
