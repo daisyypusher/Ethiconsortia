@@ -64,6 +64,7 @@ create table room_members (
   can_read_history   boolean,
   can_manage_members boolean,
   can_manage_room_settings boolean,
+  can_forward_messages boolean,
   joined_at          timestamptz not null default now(),
   primary key (room_id, user_id)
 );
@@ -205,6 +206,7 @@ create table room_role_permissions (
   can_manage_members boolean,
   can_manage_room_settings boolean,
   can_mute_subrooms boolean,
+  can_forward_messages boolean,
   primary key (room_id, role_id)
 );
 alter table room_role_permissions enable row level security;
@@ -280,6 +282,9 @@ create table dm_messages (
   tag_label  text,
   is_edited  boolean not null default false,
   edited_at  timestamptz,
+  reply_to_message_id bigint references dm_messages(message_id) on delete set null,
+  forwarded_from_name text,
+  forwarded_from_message_id bigint,
   read_at    timestamptz,                -- set when the other person opens it
   created_at timestamptz not null default now()
 );
