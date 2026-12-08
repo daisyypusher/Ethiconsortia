@@ -2443,15 +2443,15 @@ async function updateMentionSuggestions(){
   var input=$("msg");
   composerRememberSelection();
   var value=input.value;
-  // Resolve the caret from the live DOM selection when it belongs to the
-  // editor; otherwise use the editor's last remembered selection. The editor
-  // is contenteditable and its caret is not a native input selection.
+  // The contenteditable editor exposes selectionEnd through its own
+  // selection-aware accessor. Prefer that normalized caret when the browser
+  // selection is inside the editor; if focus has moved elsewhere, treat the
+  // current text as being edited at its end rather than reusing a stale offset.
   var selection=window.getSelection();
   var hasEditorSelection=selection&&selection.rangeCount&&
-    input.contains(selection.getRangeAt(0).commonAncestorContainer);
-  var caret=hasEditorSelection
-    ?composerOffsetAt(input,selection.focusNode,selection.focusOffset)
-    :(Number.isInteger(input._composerSelectionEnd)?input._composerSelectionEnd:value.length);
+    (input===selection.focusNode||input.contains(selection.focusNode));
+  var caret=hasEditorSelection?input.selectionEnd:value.length;
+  if(!Number.isInteger(caret))caret=value.length;
   caret=Math.max(0,Math.min(caret,value.length));
   if(!sub||sub.thread_id||!composerWritable){closeMentionSuggestions();return}
   var activeMention=mentionQueryAtCaret(value,caret);
