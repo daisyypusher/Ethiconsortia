@@ -1392,17 +1392,25 @@ function fillEmojiPicker(box,onPick,enableSearch){
     heading.textContent=category.label;
     tabs.hidden=false;
     heading.hidden=false;
-    grid.hidden=true;
-    categoryScroller.hidden=false;
     setActiveTab(id);
+    if(mobileLayout){
+      grid.hidden=true;
+      categoryScroller.hidden=false;
+      var section=categorySections.get(id);
+      if(section){
+        categoryScroller.scrollTo({
+          top:section.offsetTop-categoryScroller.offsetTop,
+          behavior:"smooth"
+        });
+      }
+      var activeTab=tabs.querySelector('[data-category="'+id+'"]');
+      if(activeTab)activeTab.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});
+      return;
+    }
     categoryScroller.hidden=true;
     grid.hidden=false;
     grid.textContent="";
     renderCategory(grid,id);
-    var activeTab=tabs.querySelector('[data-category="'+id+'"]');
-    if(mobileLayout&&activeTab&&typeof activeTab.scrollIntoView==="function"){
-      activeTab.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});
-    }
   }
 
   function drawSearch(query){
@@ -1466,6 +1474,26 @@ function fillEmojiPicker(box,onPick,enableSearch){
     categorySections.set(category.id,section);
     categoryScroller.appendChild(section);
   });
+
+  if(mobileLayout&&"IntersectionObserver" in window){
+    categoryObserver=new IntersectionObserver(function(entries){
+      var visible=entries.filter(function(entry){return entry.isIntersecting})
+        .sort(function(a,b){
+          return a.boundingClientRect.top-b.boundingClientRect.top;
+        });
+      if(visible.length&&(!searchInput||!searchInput.value)){
+        var id=visible[0].target.dataset.category;
+        setActiveTab(id);
+        var activeTab=tabs.querySelector('[data-category="'+id+'"]');
+        if(activeTab)activeTab.scrollIntoView({block:"nearest",inline:"center"});
+      }
+    },{
+      root:categoryScroller,
+      rootMargin:"-8% 0px -72% 0px",
+      threshold:[0,.05,.15,.3]
+    });
+    categorySections.forEach(function(section){categoryObserver.observe(section)});
+  }
 
   if(enableSearch){
     var searchWrap=el("div","reaction-emoji-search-wrap");
