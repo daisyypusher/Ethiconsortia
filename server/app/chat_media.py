@@ -518,7 +518,9 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
             if not source_access["can_read"]:
                 raise HTTPException(403, "You can't view this message.")
         else:
-            await _thread(conn, source[source_parent], uid)
+            source_access = await _thread(conn, source[source_parent], uid)
+            if source_access.get("admin_view"):
+                raise HTTPException(403, "Only conversation participants can forward direct messages.")
         cur = await conn.execute(
             f"select original_name, storage_path, mime_type, file_size from {attachment_table} "
             "where message_id=%s order by attachment_id", (body.message_id,))
