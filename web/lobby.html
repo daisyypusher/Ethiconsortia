@@ -1395,15 +1395,14 @@ function fillEmojiPicker(box,onPick,enableSearch){
     grid.hidden=true;
     categoryScroller.hidden=false;
     setActiveTab(id);
-    if(mobileLayout){
-      var section=categorySections.get(id);
-      if(section)categoryScroller.scrollTo({top:section.offsetTop-categoryScroller.offsetTop,behavior:"smooth"});
-      return;
-    }
     categoryScroller.hidden=true;
     grid.hidden=false;
     grid.textContent="";
     renderCategory(grid,id);
+    var activeTab=tabs.querySelector('[data-category="'+id+'"]');
+    if(mobileLayout&&activeTab&&typeof activeTab.scrollIntoView==="function"){
+      activeTab.scrollIntoView({block:"nearest",inline:"center",behavior:"smooth"});
+    }
   }
 
   function drawSearch(query){
@@ -1467,15 +1466,6 @@ function fillEmojiPicker(box,onPick,enableSearch){
     categorySections.set(category.id,section);
     categoryScroller.appendChild(section);
   });
-
-  if(mobileLayout&&"IntersectionObserver" in window){
-    categoryObserver=new IntersectionObserver(function(entries){
-      var visible=entries.filter(function(entry){return entry.isIntersecting})
-        .sort(function(a,b){return b.intersectionRatio-a.intersectionRatio});
-      if(visible.length&&!searchInput?.value)setActiveTab(visible[0].target.dataset.category);
-    },{root:categoryScroller,rootMargin:"-12% 0px -68% 0px",threshold:[0,.1,.25,.5]});
-    categorySections.forEach(function(section){categoryObserver.observe(section)});
-  }
 
   if(enableSearch){
     var searchWrap=el("div","reaction-emoji-search-wrap");
@@ -1688,7 +1678,7 @@ function setComposerEmojiPicker(open){
 $("emoji-toggle").onclick=function(){
   var box=$("emoji-picker"),open=box.hidden;
   setComposerEmojiPicker(open);
-  if(open)fillEmojiPicker(box,insertEmoji);
+  if(open)fillEmojiPicker(box,insertEmoji,true);
 };
 
 // Keep the picker open for every interaction inside it, including emoji picks.
