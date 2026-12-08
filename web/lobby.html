@@ -2437,7 +2437,7 @@ function mentionQueryAtCaret(value,caret){
   var prefix=value.slice(0,caret);
   var match=prefix.match(/(?:^|[^\p{L}\p{N}_])@([^@\r\n]*)$/u);
   if(!match)return null;
-  return {start:caret-match[1].length-1,query:match[1]};
+  return {start:prefix.lastIndexOf("@"),query:match[1]};
 }
 async function updateMentionSuggestions(){
   var input=$("msg");
