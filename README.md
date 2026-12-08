@@ -75,7 +75,7 @@ You can attach up to five files to a message. Images are limited to 10 MB each, 
 
 Depending on the message and your permissions, you may be able to:
 
-- React to a message with an emoji. The message reaction picker includes a search field that searches across all emoji categories and flag names, regardless of the selected category. On phones and tablets, both the reaction picker and the message composer emoji picker open as large bottom sheets with larger touch targets and more emojis visible. On desktop, both remain compact popovers.
+- React to a message with an emoji. The message reaction picker includes a search field that searches across all emoji categories and flag names, regardless of the selected category. On phones and tablets, the reaction picker opens in a centered modal without horizontal scrolling; the message composer emoji picker stays above the composer while leaving the conversation and message field visible. On desktop, both remain compact popovers.
 - Use different emoji reactions on the same message.
 - Select a reaction to see who reacted. You can remove your own reaction from that list; the popup closes and the reaction disappears immediately while the server confirms the change. If removal fails, the app refreshes the server state and restores the reaction if it is still present, so you can try again.
 - Edit your own message. The room can see its edit history.
