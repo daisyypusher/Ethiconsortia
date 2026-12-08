@@ -553,12 +553,17 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                 raise HTTPException(400, "Unsupported forwarding destination.")
 
         # Screen the original text once for each destination before creating any copy.
+        forward_moderation = [("", source["content"])]
+        forward_moderation.extend(
+            ("file name", _moderation_filename(item["original_name"]))
+            for item in attachments
+        )
         for destination, kind in validated:
-            if source["content"]:
+            if any(value for _, value in forward_moderation):
                 if kind == "dm":
-                    await screen(conn, uid, [("", source["content"])], thread_id=destination.id)
+                    await screen(conn, uid, forward_moderation, thread_id=destination.id)
                 else:
-                    await screen(conn, uid, [("", source["content"])], sub_room_id=destination.id)
+                    await screen(conn, uid, forward_moderation, sub_room_id=destination.id)
 
     uploaded_paths = []
     copied = []
@@ -597,7 +602,7 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                         f"insert into {dest_table} "
                         f"({parent_column}, sender_id, content, tag, tag_label, forwarded_from_name, forwarded_from_message_id) "
                         "values (%s, %s, %s, 'none', null, %s, %s) returning message_id",
-                        (parent_id, uid, source["content"], source["sender_name"], body.message_id))
+                        (parent_id, uid, source["content"], source.get("forwarded_from_name") or source["sender_name"], body.message_id))
                     new_id = (await cur.fetchone())["message_id"]
                     for attachment in attachments:
                         data = await _storage_download(attachment["storage_path"])
