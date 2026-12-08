@@ -2433,22 +2433,24 @@ function insertMention(person){
   input.setSelectionRange(nextCaret,nextCaret);
   closeMentionSuggestions();input.focus();
 }
+function mentionQueryAtCaret(value,caret){
+  var prefix=value.slice(0,caret);
+  var match=prefix.match(/(?:^|[^\p{L}\p{N}_])@([^@\r\n]*)$/u);
+  if(!match)return null;
+  return {start:caret-match[1].length-1,query:match[1]};
+}
 async function updateMentionSuggestions(){
   var input=$("msg");
   composerRememberSelection();
   var value=input.value;
-  var selection=window.getSelection();
-  var hasEditorSelection=selection&&selection.rangeCount&&input.contains(selection.getRangeAt(0).commonAncestorContainer);
-  var caret=hasEditorSelection?composerOffsetAt(input,selection.focusNode,selection.focusOffset):
-    (Number.isInteger(input._composerSelectionEnd)?input._composerSelectionEnd:value.length);
+  // Read the editor's normalized caret offset. This accounts for the custom
+  // contenteditable editor and avoids treating the query as empty when the
+  // browser's Range common ancestor is the editor element itself.
+  var caret=Math.max(0,Math.min(input.selectionEnd,value.length));
   if(!sub||sub.thread_id||!composerWritable){closeMentionSuggestions();return}
-  var at=value.lastIndexOf("@",Math.max(0,caret-1));
-  if(at<0||(at>0&&/[\p{L}\p{N}_]/u.test(value.slice(at-1,at)))){
-    closeMentionSuggestions();return;
-  }
-  var query=value.slice(at+1,caret);
-  if(/[\r\n]/.test(query)||query.length>60){closeMentionSuggestions();return}
-  mentionState={start:at,caret:caret,query:query};
+  var activeMention=mentionQueryAtCaret(value,caret);
+  if(!activeMention||activeMention.query.length>60){closeMentionSuggestions();return}
+  mentionState={start:activeMention.start,caret:caret,query:activeMention.query};
   mentionActiveIndex=0;
   if(mentionSubroomId!==sub.sub_room_id){
     drawMentionSuggestions();
