@@ -525,6 +525,8 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
             f"select original_name, storage_path, mime_type, file_size from {attachment_table} "
             "where message_id=%s order by attachment_id", (body.message_id,))
         attachments = await cur.fetchall()
+        if len(attachments) > MESSAGE_FILE_LIMIT:
+            raise HTTPException(400, "This message has too many attachments to forward.")
 
         validated = []
         for destination in body.destinations:
@@ -611,8 +613,12 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                         "values (%s, %s, %s, 'none', null, %s, %s) returning message_id",
                         (parent_id, uid, source["content"], source.get("forwarded_from_name") or source["sender_name"], body.message_id))
                     new_id = (await cur.fetchone())["message_id"]
+                    copied_total = 0
                     for attachment in attachments:
                         data = await _storage_download(attachment["storage_path"])
+                        _check_file(data, attachment["mime_type"])
+                        copied_total += len(data)
+                        _check_message_total_size(0, copied_total)
                         new_path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
                         uploaded_paths.append(new_path)
                         await _storage_upload(new_path, data, attachment["mime_type"])
@@ -621,7 +627,7 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                             "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
                             "values (%s, %s, %s, %s, %s, %s)",
                             (new_id, uid, attachment["original_name"], new_path,
-                             attachment["mime_type"], attachment["file_size"]))
+                             attachment["mime_type"], len(data)))
                     copied.append({"kind": kind, "id": parent_id, "message_id": new_id})
         return {"forwarded": copied}
     except Exception:
