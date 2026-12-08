@@ -2435,27 +2435,37 @@ function insertMention(person){
 }
 function mentionQueryAtCaret(value,caret){
   var prefix=value.slice(0,caret);
-  var match=prefix.match(/(?:^|[^\p{L}\p{N}_])@([^@\r\n]*)$/u);
-  if(!match)return null;
-  return {start:prefix.lastIndexOf("@"),query:match[1]};
+  var at=prefix.lastIndexOf("@");
+  if(at<0||(at>0&&/[\p{L}\p{N}_]/u.test(prefix.slice(at-1,at))))return null;
+  var query=prefix.slice(at+1);
+  if(/[@\r\n]/.test(query)||query.length>60)return null;
+  return {start:at,query:query};
 }
 async function updateMentionSuggestions(){
   var input=$("msg");
-  composerRememberSelection();
   var value=input.value;
-  // The contenteditable editor exposes selectionEnd through its own
-  // selection-aware accessor. Prefer that normalized caret when the browser
-  // selection is inside the editor; if focus has moved elsewhere, treat the
-  // current text as being edited at its end rather than reusing a stale offset.
-  var selection=window.getSelection();
-  var hasEditorSelection=selection&&selection.rangeCount&&
-    (input===selection.focusNode||input.contains(selection.focusNode));
-  var caret=hasEditorSelection?input.selectionEnd:value.length;
-  if(!Number.isInteger(caret))caret=value.length;
-  caret=Math.max(0,Math.min(caret,value.length));
+  // Prefer the live contenteditable selection, but never let an unavailable
+  // or stale selection prevent the common end-of-message @ trigger.
+  var caret=value.length;
+  try{
+    var selection=window.getSelection();
+    if(selection&&selection.rangeCount&&
+       (input===selection.focusNode||input.contains(selection.focusNode))){
+      var liveCaret=composerOffsetAt(input,selection.focusNode,selection.focusOffset);
+      if(Number.isInteger(liveCaret))caret=Math.max(0,Math.min(liveCaret,value.length));
+    }else if(Number.isInteger(input._composerSelectionEnd)){
+      caret=Math.max(0,Math.min(input._composerSelectionEnd,value.length));
+    }
+  }catch(error){caret=value.length}
   if(!sub||sub.thread_id||!composerWritable){closeMentionSuggestions();return}
   var activeMention=mentionQueryAtCaret(value,caret);
-  if(!activeMention||activeMention.query.length>60){closeMentionSuggestions();return}
+  // Some browsers report a stale contenteditable caret immediately after an
+  // input event. If the text ends in a valid mention token, recover from text.
+  if(!activeMention&&caret!==value.length){
+    activeMention=mentionQueryAtCaret(value,value.length);
+    if(activeMention)caret=value.length;
+  }
+  if(!activeMention){closeMentionSuggestions();return}
   mentionState={start:activeMention.start,caret:caret,query:activeMention.query};
   mentionActiveIndex=0;
   if(mentionSubroomId!==sub.sub_room_id){
