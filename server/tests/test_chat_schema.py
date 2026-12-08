@@ -5,11 +5,11 @@ import unittest
 class ChatSchemaMigrationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.migration = (
-            Path(__file__).resolve().parents[1]
-            / "migrations"
-            / "20261205_chat_media_and_security.sql"
-        ).read_text(encoding="utf-8").lower()
+        migrations = Path(__file__).resolve().parents[1] / "migrations"
+        cls.migration = (migrations / "20261205_chat_media_and_security.sql").read_text(encoding="utf-8").lower()
+        cls.reply_migration = (migrations / "20261209_replies_forwarding.sql").read_text(encoding="utf-8").lower()
+        cls.forward_migration = (migrations / "20261209_forwarded_message_metadata.sql").read_text(encoding="utf-8").lower()
+        cls.forward_default_migration = (migrations / "20261210_forward_permission_default.sql").read_text(encoding="utf-8").lower()
 
     def test_all_runtime_chat_tables_are_created(self):
         for table in (
@@ -31,10 +31,19 @@ class ChatSchemaMigrationTests(unittest.TestCase):
             "dm_message_tag_edits",
         ):
             with self.subTest(table=table):
-                self.assertIn(
-                    f"alter table {table} enable row level security",
-                    self.migration,
-                )
+                self.assertIn(f"alter table {table} enable row level security", self.migration)
+
+    def test_reply_notifications_and_forwarding_permissions_are_migrated(self):
+        self.assertIn("add column if not exists can_forward_messages boolean", self.reply_migration)
+        self.assertIn("add column if not exists reply_to_message_id bigint", self.reply_migration)
+        self.assertIn("create table if not exists message_reply_notifications", self.reply_migration)
+        self.assertIn("create table if not exists dm_reply_notifications", self.reply_migration)
+        self.assertIn("alter table message_reply_notifications enable row level security", self.reply_migration)
+        self.assertIn("alter table dm_reply_notifications enable row level security", self.reply_migration)
+        self.assertIn("add column if not exists forwarded_from_name text", self.forward_migration)
+        self.assertIn("add column if not exists forwarded_from_message_id bigint", self.forward_migration)
+        self.assertIn("set can_forward_messages = false", self.forward_default_migration)
+        self.assertIn("rr.system_key is not null", self.forward_default_migration)
 
     def test_attachment_ids_are_global_across_room_and_dm_tables(self):
         self.assertIn("create sequence if not exists public.chat_attachment_id_seq", self.migration)
