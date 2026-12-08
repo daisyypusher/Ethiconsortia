@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import asyncio
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -303,6 +304,20 @@ async def _access(conn, sub_room_id: int, user_id: int):
     return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload,
             "can_mute": can_mute, "muted": muted, "kind": sr["kind"]}
 
+async def _mention_person(person):
+    """A missing or temporarily unavailable avatar must not hide a member name."""
+    try:
+        avatar_url = await signed_avatar_url(person["avatar_path"])
+    except Exception:
+        avatar_url = None
+    return {
+        "user_id": person["user_id"],
+        "name": person["name"],
+        "username": person["username"],
+        "avatar_url": avatar_url,
+    }
+
+
 @router.get("/sub-rooms/{sub_room_id}/mention-members")
 async def mention_members(sub_room_id: int, user=Depends(current_user)):
     uid = user["user_id"]
@@ -322,15 +337,16 @@ async def mention_members(sub_room_id: int, user=Depends(current_user)):
             "where r.room_id = rm.room_id and b.user_id = rm.user_id) "
             "order by lower(coalesce(nullif(u.full_name, ''), u.username)), lower(u.username)",
             (sub_room_id, uid))
-        people = []
+        readable_people = []
         for person in await cur.fetchall():
             target_access = await _access(conn, sub_room_id, person["user_id"])
             if target_access["can_read"]:
-                people.append({
-                    "user_id": person["user_id"], "name": person["name"],
-                    "username": person["username"],
-                    "avatar_url": await signed_avatar_url(person["avatar_path"]),
-                })
+                readable_people.append(person)
+
+    # Keep the member names available even if Supabase cannot sign one or more
+    # optional avatar URLs. Signing concurrently also avoids serial per-member
+    # storage requests delaying the autocomplete response.
+    people = await asyncio.gather(*(_mention_person(person) for person in readable_people))
     return {"people": people}
 
 
