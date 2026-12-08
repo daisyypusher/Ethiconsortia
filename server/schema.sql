@@ -109,6 +109,19 @@ create table messages (
 );
 -- "give me messages after id X" (catch-up after a sleep) uses this index
 create index messages_sub_room_id on messages (sub_room_id, message_id);
+
+create table message_reply_notifications (
+  reply_message_id bigint primary key references messages(message_id) on delete cascade,
+  original_message_id bigint not null references messages(message_id) on delete cascade,
+  target_user_id bigint not null references users(user_id) on delete cascade,
+  source_sub_room_id bigint not null references sub_rooms(sub_room_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index message_reply_notifications_unread
+  on message_reply_notifications(target_user_id, source_sub_room_id)
+  where read_at is null;
+alter table message_reply_notifications enable row level security;
  
 create table room_read_cursors (
   user_id bigint not null references users(user_id) on delete cascade,
@@ -293,6 +306,19 @@ create table dm_messages (
 );
 create index dm_messages_thread on dm_messages (thread_id, message_id);
 create index dm_messages_unread on dm_messages (thread_id) where read_at is null;
+
+create table dm_reply_notifications (
+  reply_message_id bigint primary key references dm_messages(message_id) on delete cascade,
+  original_message_id bigint not null references dm_messages(message_id) on delete cascade,
+  target_user_id bigint not null references users(user_id) on delete cascade,
+  source_thread_id bigint not null references dm_threads(thread_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
+create index dm_reply_notifications_unread
+  on dm_reply_notifications(target_user_id, source_thread_id)
+  where read_at is null;
+alter table dm_reply_notifications enable row level security;
 
 create table dm_message_edits (
   edit_id     bigint generated always as identity primary key,
