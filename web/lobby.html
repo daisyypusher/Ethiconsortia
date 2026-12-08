@@ -2286,6 +2286,9 @@ function build(m){
     col.appendChild(messageTags);
   }
 
+  if(m.forwarded_from_name){
+    col.appendChild(el("div","forwarded-attribution","↗ Forwarded from "+m.forwarded_from_name));
+  }
   if(m.reply){
     var replyPreview=el("button","message-reply-preview");
     replyPreview.type="button";
@@ -3213,6 +3216,7 @@ async function openRoomRoles(){
     {key:"can_read_history",label:"Read message history",description:"View previous messages in this room"},
     {key:"can_manage_members",label:"Manage members",description:"Use member-management actions"},
     {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words"},
+    {key:"can_forward_messages",label:"Forward messages",description:"Forward messages to rooms and conversations where the member has access"},
     {key:"can_mute_subrooms",label:"Allow muting sub-rooms",description:"Members can mute eligible sub-rooms; Announcements remain unmutable"}
   ];
   var workspace=el("div","role-workspace"),sidebar=el("aside","role-sidebar"),panel=el("section","role-editor-panel");
