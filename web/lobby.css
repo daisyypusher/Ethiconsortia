@@ -1286,8 +1286,8 @@ button:disabled { opacity: .52; }
   line-height: 1.47;
   overflow-wrap: anywhere;
 }
-.msg:not(.mine) .bubble { border-bottom-left-radius: 6px; }
-.msg.mine .bubble { border-bottom-right-radius: 6px; }
+.msg:not(.mine) .bubble { border-bottom-left-radius: 5px; }
+.msg.mine .bubble { border-bottom-right-radius: 5px; }
 .msg-name { font-weight: 600; }
 .msg-time { font-size: 12px; }
 .msg-meta { flex-wrap: wrap; }
@@ -2735,9 +2735,9 @@ input[type="search"]::placeholder {
 }
 
 
-/* Messenger-style message grouping: compact same-sender runs under three minutes. */
+/* Messenger-style message grouping: compact same-sender runs within two minutes. */
 .feed > .msg.grouped-with-previous {
-  margin-top: -12px;
+  margin-top: -16px;
 }
 .feed > .msg.grouped-with-previous:not(.mine) {
   margin-left: 52px;
@@ -2750,16 +2750,16 @@ input[type="search"]::placeholder {
   display: none;
 }
 .feed > .msg.grouped-with-previous:not(.mine) .bubble {
-  border-top-left-radius: 6px;
+  border-top-left-radius: 5px;
 }
 .feed > .msg.grouped-with-previous.mine .bubble {
-  border-top-right-radius: 6px;
+  border-top-right-radius: 5px;
 }
 .feed > .msg.grouped-with-next:not(.mine) .bubble {
-  border-bottom-left-radius: 6px;
+  border-bottom-left-radius: 5px;
 }
 .feed > .msg.grouped-with-next.mine .bubble {
-  border-bottom-right-radius: 6px;
+  border-bottom-right-radius: 5px;
 }
 @media (max-width: 640px) {
   .feed > .msg.grouped-with-previous:not(.mine) {

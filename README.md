@@ -74,6 +74,8 @@ You can attach up to five files to a message. Images are limited to 10 MB each, 
 
 ### Message actions
 
+Consecutive messages from the same person sent within two minutes are visually grouped. Messages with reactions stay separate from neighboring bubbles.
+
 Depending on the message and your permissions, you may be able to:
 
 - React to a message with an emoji. Both the message reaction picker and message composer emoji picker include search across emoji categories and flag names. On phones and tablets, emojis are arranged in one continuous vertical feed by category, from Frequently Used through Smileys, Animals, Food, Activities, and the remaining categories. Scrolling updates the active category icon; tapping a category jumps to that section. The reaction picker opens in a centered modal, while the message composer picker stays above the composer. On desktop, both remain compact popovers.

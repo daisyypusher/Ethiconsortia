@@ -1184,9 +1184,10 @@ function syncMessageGroups(feed){
         !!priorMessage.mine===!!message.mine&&
         (message.mine||priorMessage.sender_id===message.sender_id);
       var closeInTime=Number.isFinite(priorTime)&&Number.isFinite(currentTime)&&
-        currentTime>=priorTime&&currentTime-priorTime<3*60*1000;
+        currentTime>=priorTime&&currentTime-priorTime<2*60*1000;
       var priorHasReaction=Array.isArray(previous._reactionState)&&previous._reactionState.length>0;
-      if(sameSender&&closeInTime&&!priorHasReaction){
+      var currentHasReaction=Array.isArray(node._reactionState)&&node._reactionState.length>0;
+      if(sameSender&&closeInTime&&!priorHasReaction&&!currentHasReaction){
         previous.classList.add("grouped-with-next");
         node.classList.add("grouped-with-previous");
       }
