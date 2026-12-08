@@ -31,6 +31,10 @@ class RoleAssignmentIn(BaseModel):
     role_ids: list[int] = Field(default_factory=list, max_length=100)
 
 
+class RoleMembersIn(BaseModel):
+    user_ids: list[int] = Field(default_factory=list, max_length=200)
+
+
 class MemberPermsIn(BaseModel):
     can_send_messages: bool | None = None
     can_read_history: bool | None = None
@@ -536,7 +540,12 @@ async def room_roles(room_id: int, user=Depends(current_user)):
         cur = await conn.execute(
             "select rr.role_id, rr.role_name, rr.system_key, (rr.system_key is not null) as is_system, "
             "p.can_send_messages, p.can_read_history, p.can_manage_members, "
-            "p.can_manage_room_settings, p.can_mute_subrooms "
+            "p.can_manage_room_settings, p.can_mute_subrooms, "
+            "case when rr.system_key is not null then "
+            "(select count(*) from room_members rm join users u on u.user_id=rm.user_id "
+            "where rm.room_id=rr.room_id and u.role=rr.system_key) "
+            "else (select count(distinct mr.user_id) from room_member_roles mr "
+            "where mr.room_id=rr.room_id and mr.role_id=rr.role_id) end as member_count "
             "from room_roles rr left join room_role_permissions p "
             "on p.room_id = rr.room_id and p.role_id = rr.role_id "
             "where rr.room_id = %s order by case rr.system_key when 'student' then 0 "
@@ -649,6 +658,43 @@ async def assign_roles(room_id: int, target_id: int, body: RoleAssignmentIn,
                     "insert into room_member_roles (room_id, user_id, role_id) values (%s, %s, %s)",
                     (room_id, target_id, role_id))
     return {"user_id": target_id, "role_ids": role_ids}
+
+
+@router.put("/rooms/{room_id}/roles/{role_id}/members")
+async def add_role_members(room_id: int, role_id: int, body: RoleMembersIn,
+                           user=Depends(current_user)):
+    user_ids = list(dict.fromkeys(body.user_ids))
+    if not user_ids:
+        raise HTTPException(400, "Select at least one room member.")
+    async with pool.connection() as conn:
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
+        if not (v["host"] or v["admin"]):
+            raise HTTPException(403, "Only the host or an administrator can assign roles.")
+        cur = await conn.execute(
+            "select system_key from room_roles where room_id = %s and role_id = %s",
+            (room_id, role_id))
+        role = await cur.fetchone()
+        if not role:
+            raise HTTPException(404, "No such role.")
+        if role["system_key"] is not None:
+            raise HTTPException(400, "Student and Professor roles are assigned automatically.")
+        cur = await conn.execute(
+            "select count(*) as n from room_members where room_id = %s and user_id = any(%s)",
+            (room_id, user_ids))
+        if (await cur.fetchone())["n"] != len(user_ids):
+            raise HTTPException(404, "One or more selected people are not members of this room.")
+        cur = await conn.execute(
+            "select count(*) as n from room_members where room_id = %s and user_id = any(%s) "
+            "and room_role = 'host'", (room_id, user_ids))
+        if (await cur.fetchone())["n"]:
+            raise HTTPException(400, "Custom roles can't be assigned to the room host.")
+        async with conn.transaction():
+            for user_id in user_ids:
+                await conn.execute(
+                    "insert into room_member_roles (room_id, user_id, role_id) "
+                    "values (%s, %s, %s) on conflict do nothing",
+                    (room_id, user_id, role_id))
+    return {"role_id": role_id, "user_ids": user_ids, "added": len(user_ids)}
 
 
 @router.get("/rooms/{room_id}/members/{target_id}/permissions")
