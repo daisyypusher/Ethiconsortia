@@ -2439,3 +2439,40 @@ input[type="search"]::placeholder {
   }
   .emoji-grid .emoji-option { min-width:0; }
 }
+
+
+/* Final mobile category-rail override: beat legacy picker-specific grid rules. */
+@media (max-width: 1023px) {
+  .reaction-picker .emoji-category-tabs,
+  .emoji-picker .emoji-category-tabs {
+    display:flex !important;
+    flex-direction:row;
+    flex-wrap:nowrap !important;
+    justify-content:flex-start;
+    align-items:center;
+    width:100%;
+    max-width:100%;
+    min-width:0;
+    max-height:none !important;
+    height:50px;
+    overflow-x:auto !important;
+    overflow-y:hidden !important;
+    white-space:nowrap;
+    touch-action:pan-x;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .reaction-picker .emoji-category-tabs::-webkit-scrollbar,
+  .emoji-picker .emoji-category-tabs::-webkit-scrollbar { display:none; }
+  .reaction-picker .emoji-category-tabs .emoji-category-tab,
+  .emoji-picker .emoji-category-tabs .emoji-category-tab {
+    display:grid;
+    flex:0 0 42px !important;
+    width:42px !important;
+    min-width:42px !important;
+    max-width:42px;
+    height:42px;
+    margin:0;
+  }
+}
