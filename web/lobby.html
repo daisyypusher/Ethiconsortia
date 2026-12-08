@@ -1140,8 +1140,33 @@ async function poll(first){
 function upsert(m){
   if(m.message_id>lastId)lastId=m.message_id;
   messageData[m.message_id]=m;
-  var node=build(m),old=seen[m.message_id];
-  if(old)old.replaceWith(node);else $("feed").appendChild(node);
+  var node=build(m),old=seen[m.message_id],feed=$("feed");
+  if(old){
+    old.replaceWith(node);
+  }else{
+    if(sub&&!sub.thread_id){
+      var previous=null;
+      for(var i=feed.children.length-1;i>=0;i--){
+        var candidate=feed.children[i];
+        if(candidate.classList.contains("msg")&&candidate.dataset.createdAt){
+          previous=candidate;break;
+        }
+      }
+      if(previous){
+        var previousTime=Date.parse(previous.dataset.createdAt);
+        var currentTime=Date.parse(m.created_at);
+        if(Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
+           currentTime-previousTime>=60*60*1000){
+          var separator=el("div","message-gap-separator");
+          var time=el("time","message-gap-time",fmt(m.created_at));
+          time.dateTime=m.created_at;
+          separator.appendChild(time);
+          feed.appendChild(separator);
+        }
+      }
+    }
+    feed.appendChild(node);
+  }
   seen[m.message_id]=node;
   loadMessageExtras(m,node,sub);
 }
@@ -2131,6 +2156,7 @@ function renderMessageContent(bubble,message){
 function build(m){
   if(m.is_system){
     var systemRow=el("div","msg system-msg");
+    systemRow.dataset.createdAt=m.created_at;
     var systemCol=el("div","msg-col system-msg-col");
     systemCol.appendChild(el("div","system-notice",m.content));
     var systemFiles=el("div","attachment-list");systemFiles.hidden=true;
@@ -2144,6 +2170,7 @@ function build(m){
     return systemRow;
   }
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
+  row.dataset.createdAt=m.created_at;
   row._reactionState=[];
   row._reactionVersion=0;
 
