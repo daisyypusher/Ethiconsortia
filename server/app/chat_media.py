@@ -540,31 +540,34 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
             else:
                 raise HTTPException(400, "Unsupported forwarding destination.")
 
-    uploaded_paths = []
-    try:
-        copied = []
+        # Screen the original text once for each destination before creating any copy.
         for destination, kind in validated:
-            parent_id = destination.id
-            is_dm = kind == "dm"
-            dest_table = "dm_messages" if is_dm else "messages"
-            parent_column = "thread_id" if is_dm else "sub_room_id"
-            dest_attachment_table = "dm_message_attachments" if is_dm else "message_attachments"
-            folder = "dms" if is_dm else "rooms"
-            async with pool.connection() as conn:
-                access = await _thread(conn, parent_id, uid) if is_dm else await _access(conn, parent_id, uid)
-                if not access["can_send"] or (not is_dm and not access.get("can_forward")):
-                    raise HTTPException(403, "Forwarding permission changed. Refresh and try again.")
-                if is_dm:
-                    member, _ = await _member(conn, access["thread"]["room_id"], uid)
-                    if not (member.get("room_role") == "host" or member.get("is_dept_admin")
-                            or member.get("account_role") == "admin" or member.get("can_forward_messages", False)):
-                        raise HTTPException(403, "You no longer have permission to forward here.")
-                if source["content"]:
+            if source["content"]:
+                if kind == "dm":
+                    await screen(conn, uid, [("", source["content"])], thread_id=destination.id)
+                else:
+                    await screen(conn, uid, [("", source["content"])], sub_room_id=destination.id)
+
+    uploaded_paths = []
+    copied = []
+    try:
+        async with pool.connection() as conn:
+            async with conn.transaction():
+                for destination, kind in validated:
+                    parent_id = destination.id
+                    is_dm = kind == "dm"
+                    dest_table = "dm_messages" if is_dm else "messages"
+                    parent_column = "thread_id" if is_dm else "sub_room_id"
+                    dest_attachment_table = "dm_message_attachments" if is_dm else "message_attachments"
+                    folder = "dms" if is_dm else "rooms"
+                    access = await _thread(conn, parent_id, uid) if is_dm else await _access(conn, parent_id, uid)
+                    if not access["can_send"] or (not is_dm and not access.get("can_forward")):
+                        raise HTTPException(403, "Forwarding permission changed. Refresh and try again.")
                     if is_dm:
-                        await screen(conn, uid, [("", source["content"])], thread_id=parent_id)
-                    else:
-                        await screen(conn, uid, [("", source["content"])], sub_room_id=parent_id)
-                async with conn.transaction():
+                        member, _ = await _member(conn, access["thread"]["room_id"], uid)
+                        if not (member.get("room_role") == "host" or member.get("is_dept_admin")
+                                or member.get("account_role") == "admin" or member.get("can_forward_messages", False)):
+                            raise HTTPException(403, "You no longer have permission to forward here.")
                     await enforce_message_rate(conn, "dm" if is_dm else "room", parent_id, uid)
                     cur = await conn.execute(
                         f"insert into {dest_table} "
