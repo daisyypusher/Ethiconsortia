@@ -53,7 +53,7 @@ A room can contain separate sub-rooms for different topics.
 - Text sub-rooms are for regular discussion.
 - Announcement sub-rooms are intended for important updates.
 - Use the room and sub-room navigation controls to browse available spaces.
-- When a sub-room or direct-message conversation resumes after at least one hour without messages, a centered timestamp appears before the new message. Today's timestamps show only the time, yesterday's begin with “Yesterday,” and older timestamps include the full date and year. Recent messages in a few readable sub-rooms are preloaded in the background. Reopening a visited or preloaded sub-room displays its cached messages immediately while the app checks for new and edited messages. Preloading does not mark a sub-room as read; unread activity clears only when you actually open it.
+- A centered timestamp appears before the first message in a sub-room, and whenever a sub-room or direct-message conversation resumes after at least one hour without messages. Today's timestamps show only the time, yesterday's begin with “Yesterday,” and older timestamps include the full date and year. Recent messages in a few readable sub-rooms are preloaded in the background. Reopening a visited or preloaded sub-room displays its cached messages immediately while the app checks for new and edited messages. Preloading does not mark a sub-room as read; unread activity clears only when you actually open it.
 
 Some rooms may have restricted sub-rooms. If you cannot see or participate in one, your assigned role or room permissions may not allow access.
 
