@@ -1162,37 +1162,49 @@ function formatGapTimestamp(iso){
   });
 }
 
+function syncMessageGroups(feed){
+  if(!feed)return;
+  var rows=Array.from(feed.children).filter(function(node){
+    return node.classList&&node.classList.contains("msg");
+  });
+  var previous=null;
+  rows.forEach(function(node){
+    node.classList.remove("grouped-with-previous","grouped-with-next");
+    var message=messageData[node.dataset.messageId];
+    if(!message||message.is_system){
+      previous=null;
+      return;
+    }
+    if(previous){
+      var priorMessage=messageData[previous.dataset.messageId];
+      var priorTime=Date.parse(priorMessage&&priorMessage.created_at||previous.dataset.createdAt);
+      var currentTime=Date.parse(message.created_at||node.dataset.createdAt);
+      var sameSender=priorMessage&&
+        !!priorMessage.mine===!!message.mine&&
+        (message.mine||priorMessage.sender_id===message.sender_id);
+      var closeInTime=Number.isFinite(priorTime)&&Number.isFinite(currentTime)&&
+        currentTime>=priorTime&&currentTime-priorTime<3*60*1000;
+      var priorHasReaction=Array.isArray(previous._reactionState)&&previous._reactionState.length>0;
+      if(sameSender&&closeInTime&&!priorHasReaction){
+        previous.classList.add("grouped-with-next");
+        node.classList.add("grouped-with-previous");
+      }
+    }
+    previous=node;
+  });
+}
 function upsert(m){
   if(m.message_id>lastId)lastId=m.message_id;
   messageData[m.message_id]=m;
   var node=build(m),old=seen[m.message_id],feed=$("feed");
+  node.dataset.messageId=String(m.message_id);
   if(old){
     old.replaceWith(node);
   }else{
-    var previous=null;
-    for(var i=feed.children.length-1;i>=0;i--){
-      var candidate=feed.children[i];
-      if(candidate.classList.contains("msg")&&candidate.dataset.createdAt){
-        previous=candidate;break;
-      }
-    }
-    var showSeparator=!!m.is_first_message&&!previous;
-    if(previous){
-      var previousTime=Date.parse(previous.dataset.createdAt);
-      var currentTime=Date.parse(m.created_at);
-      showSeparator=Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
-        currentTime-previousTime>=60*60*1000;
-    }
-    if(showSeparator){
-      var separator=el("div","message-gap-separator");
-      var time=el("time","message-gap-time",formatGapTimestamp(m.created_at));
-      time.dateTime=m.created_at;
-      separator.appendChild(time);
-      feed.appendChild(separator);
-    }
     feed.appendChild(node);
   }
   seen[m.message_id]=node;
+  syncMessageGroups(feed);
   loadMessageExtras(m,node,sub);
 }
 
@@ -2001,6 +2013,7 @@ function renderReactionState(m,node,chat){
     if(current&&chip)showReactionPeople(m,current,chat,node,chip,true);
     else popover.hidden=true;
   }
+  syncMessageGroups($("feed"));
 }
 
 async function loadMessageExtras(m,node,chat){
