@@ -587,6 +587,33 @@ async def set_role_permissions(room_id: int, role_id: int, body: RolePermissions
         return {"role_id": role_id, **fields}
 
 
+@router.patch("/rooms/{room_id}/roles/{role_id}")
+async def rename_role(room_id: int, role_id: int, body: RoleIn,
+                      user=Depends(current_user)):
+    name = body.role_name.strip()
+    if not name:
+        raise HTTPException(400, "Role name is required.")
+    async with pool.connection() as conn:
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
+        if not (v["host"] or v["admin"]):
+            raise HTTPException(403, "Only the host or an administrator can rename roles.")
+        cur = await conn.execute(
+            "select system_key from room_roles where room_id = %s and role_id = %s",
+            (room_id, role_id))
+        role = await cur.fetchone()
+        if not role:
+            raise HTTPException(404, "No such role.")
+        if role["system_key"] is not None:
+            raise HTTPException(403, "Student and Professor are protected system roles.")
+        try:
+            cur = await conn.execute(
+                "update room_roles set role_name = %s where room_id = %s and role_id = %s "
+                "returning role_id, role_name", (name, room_id, role_id))
+            return await cur.fetchone()
+        except UniqueViolation:
+            raise HTTPException(409, "A role with that name already exists.")
+
+
 @router.post("/rooms/{room_id}/roles", status_code=201)
 async def create_role(room_id: int, body: RoleIn, user=Depends(current_user)):
     name = body.role_name.strip()
