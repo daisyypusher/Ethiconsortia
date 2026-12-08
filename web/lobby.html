@@ -1165,17 +1165,19 @@ function upsert(m){
         previous=candidate;break;
       }
     }
+    var showSeparator=!!m.is_first_message&&!previous;
     if(previous){
       var previousTime=Date.parse(previous.dataset.createdAt);
       var currentTime=Date.parse(m.created_at);
-      if(Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
-         currentTime-previousTime>=60*60*1000){
-        var separator=el("div","message-gap-separator");
-        var time=el("time","message-gap-time",formatGapTimestamp(m.created_at));
-        time.dateTime=m.created_at;
-        separator.appendChild(time);
-        feed.appendChild(separator);
-      }
+      showSeparator=Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
+        currentTime-previousTime>=60*60*1000;
+    }
+    if(showSeparator){
+      var separator=el("div","message-gap-separator");
+      var time=el("time","message-gap-time",formatGapTimestamp(m.created_at));
+      time.dateTime=m.created_at;
+      separator.appendChild(time);
+      feed.appendChild(separator);
     }
     feed.appendChild(node);
   }
