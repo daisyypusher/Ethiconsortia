@@ -102,6 +102,9 @@ create table messages (
   tag_label     text,
   is_edited     boolean not null default false,
   edited_at     timestamptz,
+  reply_to_message_id bigint references messages(message_id) on delete set null,
+  forwarded_from_name text,
+  forwarded_from_message_id bigint,
   created_at    timestamptz not null default now()
 );
 -- "give me messages after id X" (catch-up after a sleep) uses this index
