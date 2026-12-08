@@ -2882,9 +2882,10 @@ async function openRoomRoles(){
       var row=el("div","role-list-row"),open=el("button","role-list-open"+(role.role_id===selectedRoleId?" selected":""));
       open.type="button";open.title=role.role_name;open.setAttribute("aria-label","Select role: "+role.role_name);
       var copy=el("span","role-list-copy");
-      copy.appendChild(el("strong","role-list-name","Role"));
-      if(role.is_system)copy.appendChild(el("small","role-list-protected","System role"));
+      copy.appendChild(el("strong","role-list-name",role.role_name));
+      if(role.is_system)copy.appendChild(el("small","role-list-protected","Protected role"));
       open.appendChild(copy);
+      open.appendChild(el("span","role-member-count",String(role.member_count||0)+" 👤"));
       open.setAttribute("aria-pressed",role.role_id===selectedRoleId?"true":"false");
       open.onclick=function(){selectedRoleId=role.role_id;selectedTab="permissions";syncScreen();renderRoleList();renderRoleDetail()};
       row.appendChild(open);list.appendChild(row);
