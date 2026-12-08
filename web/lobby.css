@@ -2536,11 +2536,14 @@ input[type="search"]::placeholder {
 
 /* Keep picker children in a vertical flex stack so the category feed can scroll. */
 @media (max-width: 1023px) {
-  .message-input-wrap .emoji-picker {
+  .message-input-wrap .emoji-picker:not([hidden]) {
     display:flex !important;
     flex-direction:column;
     align-items:stretch;
     gap:8px;
+  }
+  .message-input-wrap .emoji-picker[hidden] {
+    display:none !important;
   }
   .reaction-picker .emoji-category-scroller,
   .message-input-wrap .emoji-picker .emoji-category-scroller {
