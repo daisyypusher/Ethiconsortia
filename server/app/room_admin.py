@@ -695,12 +695,19 @@ async def set_member_permissions(room_id: int, target_id: int, body: MemberPerms
         allowed = {"can_send_messages", "can_read_history", "can_manage_members", "can_manage_room_settings"}
         if set(fields) - allowed:
             raise HTTPException(400, "Unsupported member permission.")
-        assignments = ", ".join(f"{name} = %s" for name in fields)
-        values = list(fields.values()) + [room_id, target_id]
         cur = await conn.execute(
-            f"update room_members set {assignments} where room_id = %s and user_id = %s "
+            "update room_members set "
+            "can_send_messages = case when %s then %s else can_send_messages end, "
+            "can_read_history = case when %s then %s else can_read_history end, "
+            "can_manage_members = case when %s then %s else can_manage_members end, "
+            "can_manage_room_settings = case when %s then %s else can_manage_room_settings end "
+            "where room_id = %s and user_id = %s "
             "returning can_send_messages, can_read_history, can_manage_members, can_manage_room_settings",
-            values)
+            ("can_send_messages" in fields, fields.get("can_send_messages"),
+             "can_read_history" in fields, fields.get("can_read_history"),
+             "can_manage_members" in fields, fields.get("can_manage_members"),
+             "can_manage_room_settings" in fields, fields.get("can_manage_room_settings"),
+             room_id, target_id))
         return await cur.fetchone()
 
 
