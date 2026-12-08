@@ -2532,3 +2532,26 @@ input[type="search"]::placeholder {
     font-size:23px;
   }
 }
+
+
+/* Keep picker children in a vertical flex stack so the category feed can scroll. */
+@media (max-width: 1023px) {
+  .message-input-wrap .emoji-picker {
+    display:flex !important;
+    flex-direction:column;
+    align-items:stretch;
+    gap:8px;
+  }
+  .reaction-picker .emoji-category-scroller,
+  .message-input-wrap .emoji-picker .emoji-category-scroller {
+    flex:1 1 0%;
+    min-height:0;
+  }
+  .reaction-picker .emoji-category-tabs,
+  .message-input-wrap .emoji-picker .emoji-category-tabs {
+    flex:0 0 auto;
+  }
+  .reaction-picker .emoji-category-scroller:not([hidden]) {
+    display:block !important;
+  }
+}
