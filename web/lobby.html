@@ -2206,6 +2206,11 @@ function build(m){
     tg.dataset.tag=m.tag;
     col.appendChild(tg);
   }
+  if(m.is_edited){
+    var editedTag=el("span","tag edited-tag","Edited");
+    editedTag.dataset.tag="edited";
+    col.appendChild(editedTag);
+  }
 
   if(m.content){
     var bubble=el("div","bubble");
@@ -2275,6 +2280,18 @@ function build(m){
         openEdit(m);
       };
       reactionActionsMenu.appendChild(editMessageButton);
+    }
+    if(m.is_edited){
+      var editHistoryButton=el("button","reaction-actions-copy","Edit history");
+      editHistoryButton.type="button";
+      editHistoryButton.setAttribute("role","menuitem");
+      editHistoryButton.onclick=function(){
+        reactionActionsMenu.hidden=true;
+        reactionActionsTrigger.setAttribute("aria-expanded","false");
+        if(picker.hidden)reactionToolbar.classList.remove("is-open");
+        showHistory(m);
+      };
+      reactionActionsMenu.appendChild(editHistoryButton);
     }
     reactionActions.appendChild(reactionActionsTrigger);
     reactionActions.appendChild(reactionActionsMenu);
@@ -2370,13 +2387,6 @@ function build(m){
   var t=el("time","msg-time",fmt(m.created_at));
   t.dateTime=m.created_at;
   meta.appendChild(t);
-
-  if(m.is_edited){
-    var h=el("button",null,"edited");
-    h.type="button";
-    h.onclick=function(){showHistory(m)};
-    meta.appendChild(h);
-  }
 
   col.appendChild(meta);
   row.appendChild(col);
@@ -2793,7 +2803,8 @@ async function showHistory(m){
   try{
     var ev=await api(editUrl(sub)+m.message_id+"/history");
     box.textContent="";
-    if(!ev.length){box.textContent="No edits recorded.";return}
+    if(!ev.length){box.textContent="This message has not yet been edited.";box.classList.add("hist-empty");return}
+    box.classList.remove("hist-empty");
     ev.forEach(function(x){
       var d=el("div","hist");
       d.appendChild(el("div","msg-time",fmt(x.at)));
