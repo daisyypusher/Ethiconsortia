@@ -109,6 +109,8 @@ input{width:100%;height:44px;padding:12px 20px;border:1px solid var(--field-line
 .msg-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .msg-name{font-weight:600}
 .msg-time{color:var(--muted);font-size:12px;letter-spacing:-.12px;font-variant-numeric:tabular-nums}
+.message-timestamp{white-space:nowrap}
+.msg.mine .message-timestamp{align-self:flex-end}
 .badge{padding:1px 8px;border-radius:9999px;background:var(--chip);font-size:12px}
 .tag{padding:1px 8px;border-radius:9999px;background:#6e6e73;color:#fff;font-size:12px;font-weight:600}
 .tag[data-tag="announcement"]{background:var(--primary)}
