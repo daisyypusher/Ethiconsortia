@@ -97,7 +97,10 @@ async def room_members(room_id: int, user=Depends(current_user)):
 async def my_threads(room_id: int, user=Depends(current_user)):
     uid = user["user_id"]
     async with pool.connection() as conn:
-        await _member(conn, room_id, uid)
+        member, _ = await _member(conn, room_id, uid)
+        can_forward = (member.get("room_role") == "host" or member.get("is_dept_admin")
+                       or member.get("account_role") == "admin"
+                       or member.get("can_forward_messages", False))
         cur = await conn.execute(
             "select t.thread_id, u.user_id, u.full_name, u.username, u.role, "
             + PRESENCE_SQL + " as presence_status, "
@@ -112,7 +115,8 @@ async def my_threads(room_id: int, user=Depends(current_user)):
         rows = await cur.fetchall()
     return [{"thread_id": r["thread_id"], "user_id": r["user_id"],
              "name": r["full_name"] or r["username"], "role": r["role"],
-             "presence_status": r["presence_status"], "last_at": r["last_at"]} for r in rows]
+             "presence_status": r["presence_status"], "last_at": r["last_at"],
+             "can_forward": bool(can_forward)} for r in rows]
 
 @router.get("/rooms/{room_id}/dms/all")
 async def all_threads(room_id: int, user=Depends(current_user)):
