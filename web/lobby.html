@@ -2382,7 +2382,7 @@ function build(m){
     bubble.addEventListener("touchmove",function(event){
       if(!swipeStart||event.touches.length!==1)return;
       var t=event.touches[0],dx=t.clientX-swipeStart.x,dy=t.clientY-swipeStart.y;
-      if(Math.abs(dy)>Math.abs(dx)*0.9){swipeStart=null;bubble.style.transform="";return}
+      if(Math.abs(dy)>Math.abs(dx)*0.9){swipeStart=null;bubble.style.transform="";bubble.style.transition="";replyHint.classList.remove("visible");replyHint.style.transform="";return}
       var towardCenter=m.mine?dx<0:dx>0;
       if(towardCenter){
         var distance=Math.min(Math.abs(dx),92);
@@ -2390,7 +2390,7 @@ function build(m){
         bubble.style.transition="none";
         replyHint.classList.add("visible");
         replyHint.style.transform="translateY(-50%) scale("+Math.min(1,0.7+Math.abs(dx)/160)+")";
-        if(Math.abs(dx)>48)swipeReady=true;
+        swipeReady=Math.abs(dx)>48;
       }else{bubble.style.transform="";replyHint.classList.remove("visible");swipeReady=false}
     },{passive:true});
     function finishReplySwipe(){
@@ -2414,7 +2414,7 @@ function build(m){
   filesBox.addEventListener("touchmove",function(event){
     var start=filesBox._replySwipe;if(!start||event.touches.length!==1)return;
     var t=event.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
-    if(Math.abs(dy)>Math.abs(dx)*0.9){filesBox._replySwipe=null;return}
+    if(Math.abs(dy)>Math.abs(dx)*0.9){filesBox._replySwipe=null;filesBox.style.transform="";replyHint.classList.remove("visible");replyHint.style.transform="";return}
     var towardCenter=m.mine?dx<0:dx>0;
     if(towardCenter){
       filesBox.style.transform="translateX("+(m.mine?-Math.min(Math.abs(dx),92):Math.min(Math.abs(dx),92))+"px)";
