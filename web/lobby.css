@@ -2032,7 +2032,8 @@ a:focus:not(:focus-visible) { outline: none; }
 }
 .composer .composer-editor:focus { outline: none; box-shadow: none; }
 .composer .composer-editor[data-empty="true"]::before {
-  content: attr(data-placeholder); color: var(--muted); pointer-events: none;
+  content: attr(data-placeholder); display: block; color: var(--muted);
+  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .composer-inline-flag {
   display: inline-block; width: 22px; height: 16px; margin: 0 1px;
