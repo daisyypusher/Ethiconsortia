@@ -2201,16 +2201,20 @@ function build(m){
     col.appendChild(head);
   }
 
+  var messageTag=null;
   if(m.tag!=="none"){
-    var tg=el("span","tag",m.tag==="other"?m.tag_label:TAGS[m.tag]);
-    tg.dataset.tag=m.tag;
-    col.appendChild(tg);
+    messageTag=el("span","tag",m.tag==="other"?m.tag_label:TAGS[m.tag]);
+    messageTag.dataset.tag=m.tag;
   }
+  var editedTag=null;
   if(m.is_edited){
-    var editedTag=el("span","tag edited-tag","Edited");
+    editedTag=el("span","tag edited-tag","Edited");
     editedTag.dataset.tag="edited";
-    col.appendChild(editedTag);
   }
+  /* Own messages place Edited before the message tag; other members place it after. */
+  if(m.mine&&editedTag)col.appendChild(editedTag);
+  if(messageTag)col.appendChild(messageTag);
+  if(!m.mine&&editedTag)col.appendChild(editedTag);
 
   if(m.content){
     var bubble=el("div","bubble");
@@ -2990,7 +2994,6 @@ function openMember(p){
   if(p.info){
     rows.push(["Username","@"+p.info.username]);
     if(p.info.department)rows.push(["Department",p.info.department]);
-    rows.push(["Joined",fmt(p.info.joined_at)]);
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
   if(p.custom_roles&&p.custom_roles.length)rows.push(["Roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
