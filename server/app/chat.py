@@ -33,6 +33,7 @@ class SendIn(BaseModel):
     tag_label: str | None = Field(default=None, max_length=20)
     attachment_only: bool = False
     mentions: list[MentionIn] = Field(default_factory=list, max_length=20)
+    reply_to_message_id: int | None = Field(default=None, gt=0)
 
 
 def parse_mentions_payload(raw: str | None) -> list[MentionIn]:
@@ -96,6 +97,27 @@ async def _store_mentions(conn, message_id: int, sub_room_id: int, user_id: int,
              content[mention.start:mention.end]))
 
 
+async def _load_message_replies(conn, rows, is_dm=False):
+    if not rows:
+        return rows
+    ids = [row["message_id"] for row in rows]
+    table = "dm_messages" if is_dm else "messages"
+    cur = await conn.execute(
+        f"select m.message_id, m.reply_to_message_id, "
+        f"coalesce(nullif(u.full_name, ''), u.username) as name, "
+        f"p.content from {table} m left join {table} p "
+        f"on p.message_id = m.reply_to_message_id "
+        f"left join users u on u.user_id = p.sender_id "
+        "where m.message_id = any(%s)", (ids,))
+    by_id = {r["message_id"]: r for r in await cur.fetchall()}
+    for row in rows:
+        reply = by_id.get(row["message_id"])
+        row["reply"] = ({"message_id": reply["reply_to_message_id"],
+                         "name": reply["name"], "content": reply["content"]}
+                        if reply and reply["reply_to_message_id"] else None)
+    return rows
+
+
 async def _load_message_mentions(conn, rows):
     if not rows:
         return rows
@@ -144,6 +166,7 @@ def _tag_text(tag: str, label: str | None) -> str:
 
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, m.is_system, "
+    "m.reply_to_message_id, "
     "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
     "not exists (select 1 from messages first_message "
     "where first_message.sub_room_id = m.sub_room_id "
@@ -163,6 +186,8 @@ def _msg(r: dict, me: int) -> dict:
         "is_first_message": bool(r.get("is_first_message", False)),
         "mine": r["sender_id"] == me,
         "mentions": r.get("mentions", []),
+        "reply_to_message_id": r.get("reply_to_message_id"),
+        "reply": r.get("reply"),
     }
 
 async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
@@ -360,6 +385,7 @@ async def _fetch_one(conn, message_id: int):
     row = await cur.fetchone()
     if row:
         await _load_message_mentions(conn, [row])
+        await _load_message_replies(conn, [row])
     return row
 
 
@@ -426,12 +452,13 @@ async def room_unread(user=Depends(current_user)):
                 (uid, item["sub_room_id"], uid))
             n = (await cur.fetchone())["n"]
             cur = await conn.execute(
-                "select count(*) as n from message_mentions mm "
-                "join messages m on m.message_id = mm.message_id "
+                "select (select count(*) from message_mentions mm join messages m on m.message_id = mm.message_id "
                 "left join room_read_cursors c on c.sub_room_id = m.sub_room_id and c.user_id = %s "
                 "where mm.user_id = %s and m.sub_room_id = %s and m.sender_id <> %s "
-                "and m.message_id > coalesce(c.last_read_message_id, 0)",
-                (uid, uid, item["sub_room_id"], uid))
+                "and m.message_id > coalesce(c.last_read_message_id, 0)) + "
+                "(select count(*) from message_reply_notifications rn "
+                "where rn.target_user_id = %s and rn.source_sub_room_id = %s and rn.read_at is null) as n",
+                (uid, uid, item["sub_room_id"], uid, uid, item["sub_room_id"]))
             mentions = (await cur.fetchone())["n"]
             if n or mentions:
                 subroom_counts.append({
@@ -496,10 +523,15 @@ async def messages(sub_room_id: int, after: int | None = None,
                 (sub_room_id, after, since or datetime(1970, 1, 1, tzinfo=timezone.utc)))
         rows = await cur.fetchall()
         await _load_message_mentions(conn, rows)
+        await _load_message_replies(conn, rows)
         cur = await conn.execute(
             "select coalesce(max(message_id), 0) as last_id from messages where sub_room_id = %s",
             (sub_room_id,))
         latest_read_id = (await cur.fetchone())["last_id"]
+        await conn.execute(
+            "update message_reply_notifications set read_at = now() "
+            "where target_user_id = %s and source_sub_room_id = %s and read_at is null",
+            (user["user_id"], sub_room_id))
         await conn.execute(
             "insert into room_read_cursors (user_id, sub_room_id, last_read_message_id) "
             "values (%s, %s, %s) on conflict (user_id, sub_room_id) do update set "
@@ -524,6 +556,7 @@ async def preview_messages(sub_room_id: int, user=Depends(current_user)):
             "order by m.message_id desc limit 50) t order by message_id", (sub_room_id,))
         rows = await cur.fetchall()
         await _load_message_mentions(conn, rows)
+        await _load_message_replies(conn, rows)
         cur = await conn.execute("select now() as now")
         now = (await cur.fetchone())["now"]
     return {"messages": [_msg(r, user["user_id"]) for r in rows],
@@ -550,12 +583,25 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
                 raise HTTPException(403, "You can't post here.")
             await enforce_message_rate(conn, "room", sub_room_id, user["user_id"])
             cur = await conn.execute(
-                "insert into messages (sub_room_id, sender_id, content, tag, tag_label) "
-                "values (%s, %s, %s, %s, %s) returning message_id",
-                (sub_room_id, user["user_id"], content, tag, label))
+                "insert into messages (sub_room_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning message_id",
+                (sub_room_id, user["user_id"], content, tag, label, body.reply_to_message_id))
             mid = (await cur.fetchone())["message_id"]
             await _store_mentions(conn, mid, sub_room_id, user["user_id"],
                                   content, body.mentions)
+            if body.reply_to_message_id:
+                cur = await conn.execute(
+                    "select sender_id from messages where message_id = %s and sub_room_id = %s",
+                    (body.reply_to_message_id, sub_room_id))
+                original = await cur.fetchone()
+                if not original:
+                    raise HTTPException(400, "The message you're replying to is no longer available here.")
+                if original["sender_id"] != user["user_id"]:
+                    await conn.execute(
+                        "insert into message_reply_notifications "
+                        "(reply_message_id, original_message_id, target_user_id, source_sub_room_id) "
+                        "values (%s, %s, %s, %s) on conflict do nothing",
+                        (mid, body.reply_to_message_id, original["sender_id"], sub_room_id))
             row = await _fetch_one(conn, mid)
     return _msg(row, user["user_id"])
 
