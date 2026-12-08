@@ -2236,3 +2236,21 @@ input[type="search"]::placeholder {
 :root[data-theme="dark"] #member-search {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23cccccc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") !important;
 }
+
+
+/* Make mention autocomplete reliably visible above the message composer. */
+.message-input-wrap #mention-suggestions:not([hidden]) {
+  display: block !important;
+  position: absolute;
+  z-index: 1000;
+  left: 8px;
+  right: auto;
+  bottom: calc(100% + 8px);
+  width: min(360px, calc(100% - 16px));
+  max-height: min(280px, 45dvh);
+  overflow-y: auto;
+  pointer-events: auto;
+}
+.message-input-wrap #mention-suggestions[hidden] {
+  display: none !important;
+}
