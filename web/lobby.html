@@ -1137,6 +1137,20 @@ async function poll(first){
   finally{busy=false}
 }
 
+function formatGapTimestamp(iso){
+  var date=new Date(iso),now=new Date();
+  if(!Number.isFinite(date.getTime()))return fmt(iso);
+  var dayStart=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  var messageDay=new Date(date.getFullYear(),date.getMonth(),date.getDate());
+  var time=date.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  if(messageDay.getTime()===dayStart.getTime())return time;
+  var yesterday=new Date(dayStart);yesterday.setDate(yesterday.getDate()-1);
+  if(messageDay.getTime()===yesterday.getTime())return "Yesterday, "+time;
+  return date.toLocaleString("en-US",{
+    month:"long",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"
+  });
+}
+
 function upsert(m){
   if(m.message_id>lastId)lastId=m.message_id;
   messageData[m.message_id]=m;
@@ -1144,25 +1158,23 @@ function upsert(m){
   if(old){
     old.replaceWith(node);
   }else{
-    if(sub&&!sub.thread_id){
-      var previous=null;
-      for(var i=feed.children.length-1;i>=0;i--){
-        var candidate=feed.children[i];
-        if(candidate.classList.contains("msg")&&candidate.dataset.createdAt){
-          previous=candidate;break;
-        }
+    var previous=null;
+    for(var i=feed.children.length-1;i>=0;i--){
+      var candidate=feed.children[i];
+      if(candidate.classList.contains("msg")&&candidate.dataset.createdAt){
+        previous=candidate;break;
       }
-      if(previous){
-        var previousTime=Date.parse(previous.dataset.createdAt);
-        var currentTime=Date.parse(m.created_at);
-        if(Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
-           currentTime-previousTime>=60*60*1000){
-          var separator=el("div","message-gap-separator");
-          var time=el("time","message-gap-time",fmt(m.created_at));
-          time.dateTime=m.created_at;
-          separator.appendChild(time);
-          feed.appendChild(separator);
-        }
+    }
+    if(previous){
+      var previousTime=Date.parse(previous.dataset.createdAt);
+      var currentTime=Date.parse(m.created_at);
+      if(Number.isFinite(previousTime)&&Number.isFinite(currentTime)&&
+         currentTime-previousTime>=60*60*1000){
+        var separator=el("div","message-gap-separator");
+        var time=el("time","message-gap-time",formatGapTimestamp(m.created_at));
+        time.dateTime=m.created_at;
+        separator.appendChild(time);
+        feed.appendChild(separator);
       }
     }
     feed.appendChild(node);
