@@ -592,13 +592,7 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
             if not a["can_send"] or (body.attachment_only and not a["can_upload"]):
                 raise HTTPException(403, "You can't post here.")
             await enforce_message_rate(conn, "room", sub_room_id, user["user_id"])
-            cur = await conn.execute(
-                "insert into messages (sub_room_id, sender_id, content, tag, tag_label, reply_to_message_id) "
-                "values (%s, %s, %s, %s, %s, %s) returning message_id",
-                (sub_room_id, user["user_id"], content, tag, label, body.reply_to_message_id))
-            mid = (await cur.fetchone())["message_id"]
-            await _store_mentions(conn, mid, sub_room_id, user["user_id"],
-                                  content, body.mentions)
+            original = None
             if body.reply_to_message_id:
                 cur = await conn.execute(
                     "select sender_id from messages where message_id = %s and sub_room_id = %s",
@@ -606,7 +600,14 @@ async def send(sub_room_id: int, body: SendIn, user=Depends(current_user)):
                 original = await cur.fetchone()
                 if not original:
                     raise HTTPException(400, "The message you're replying to is no longer available here.")
-                if original["sender_id"] != user["user_id"]:
+            cur = await conn.execute(
+                "insert into messages (sub_room_id, sender_id, content, tag, tag_label, reply_to_message_id) "
+                "values (%s, %s, %s, %s, %s, %s) returning message_id",
+                (sub_room_id, user["user_id"], content, tag, label, body.reply_to_message_id))
+            mid = (await cur.fetchone())["message_id"]
+            await _store_mentions(conn, mid, sub_room_id, user["user_id"],
+                                  content, body.mentions)
+            if original and original["sender_id"] != user["user_id"]:
                     await conn.execute(
                         "insert into message_reply_notifications "
                         "(reply_message_id, original_message_id, target_user_id, source_sub_room_id) "
