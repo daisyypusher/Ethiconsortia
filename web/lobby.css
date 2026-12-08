@@ -146,6 +146,7 @@ input:disabled,select:disabled{opacity:.5}
 .system-msg .msg-meta{justify-content:center}
 .msg.mine{justify-content:flex-end}
 .msg-col{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:70%;min-width:0}
+.msg-tags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
 .msg.mine .msg-col{align-items:flex-end}
 .bubble{padding:8px 14px;border-radius:18px;background:var(--bubble);color:var(--ink);
   white-space:pre-wrap;overflow-wrap:anywhere}
