@@ -145,6 +145,9 @@ def _tag_text(tag: str, label: str | None) -> str:
 _SELECT = (
     "select m.message_id, m.sender_id, m.content, m.tag, m.tag_label, m.is_edited, m.is_system, "
     "m.edited_at, m.created_at, u.full_name, u.username, u.role, "
+    "not exists (select 1 from messages first_message "
+    "where first_message.sub_room_id = m.sub_room_id "
+    "and first_message.message_id < m.message_id) as is_first_message, "
     + PRESENCE_SQL + " as presence_status "
     "from messages m join users u on u.user_id = m.sender_id ")
 
@@ -157,6 +160,7 @@ def _msg(r: dict, me: int) -> dict:
         "content": r["content"], "tag": r["tag"], "tag_label": r["tag_label"],
         "is_edited": r["is_edited"], "is_system": bool(r.get("is_system", False)),
         "created_at": r["created_at"],
+        "is_first_message": bool(r.get("is_first_message", False)),
         "mine": r["sender_id"] == me,
         "mentions": r.get("mentions", []),
     }
