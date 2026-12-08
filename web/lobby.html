@@ -1089,6 +1089,7 @@ function setConnectionStatus(message){
 }
 
 async function openChat(c){
+  clearReplyTarget();
   if(sub)saveDraft(sub);
   stopPoll();selectedFiles=[];sub=c;lastId=0;since=null;seen={};messageData={};busy=false;
   var cachedPage=messageCache[keyOf(c)]||null;
