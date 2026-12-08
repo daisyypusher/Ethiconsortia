@@ -2921,7 +2921,6 @@ function roomTools(){
       everyone_send:values.everyone_send,everyone_upload:values.everyone_upload,roles:updated})});
     await refreshRoomFromTools(r);
   });
-  if(r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin"){
   roomToolButton("Roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
     var canManageMute=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
