@@ -104,29 +104,29 @@ class RoomPermissionTests(unittest.TestCase):
 class SubRoomMutePermissionTests(unittest.TestCase):
     def test_new_rooms_deny_mute_by_default(self):
         self.assertFalse(resolve_mute_permission(
-            "student", None, [], False, kind="text"))
+            "student", [], False, kind="text"))
         self.assertFalse(resolve_mute_permission(
-            "professor", None, [], False, kind="text"))
+            "professor", [], False, kind="text"))
 
     def test_builtin_role_default_applies_when_no_higher_override_exists(self):
         self.assertTrue(resolve_mute_permission(
-            "professor", None, [], True, kind="text"))
+            "professor", [], True, kind="text"))
         self.assertFalse(resolve_mute_permission(
-            "student", None, [], False, kind="text"))
+            "student", [], False, kind="text"))
 
     def test_custom_role_overrides_builtin_default(self):
         self.assertTrue(resolve_mute_permission(
-            "student", None, [True], False, kind="text"))
+            "student", [True], False, kind="text"))
         self.assertFalse(resolve_mute_permission(
-            "professor", None, [False], True, kind="text"))
+            "professor", [False], True, kind="text"))
 
     def test_custom_role_deny_wins_when_roles_conflict(self):
         self.assertFalse(resolve_mute_permission(
-            "student", None, [True, False], True, kind="text"))
+            "student", [True, False], True, kind="text"))
 
     def test_administrators_bypass_mute_restrictions(self):
         self.assertTrue(resolve_mute_permission(
-            "admin", False, [False], False, kind="text"))
+            "admin", [False], False, kind="text"))
 
     def test_admin_account_bypasses_room_channel_restrictions(self):
         admin = {
@@ -151,7 +151,7 @@ class SubRoomMutePermissionTests(unittest.TestCase):
 
     def test_announcement_subrooms_can_never_be_muted(self):
         self.assertFalse(resolve_mute_permission(
-            "admin", True, [True], True, kind="announcement"))
+            "admin", [True], True, kind="announcement"))
 
 
 if __name__ == "__main__":

@@ -49,7 +49,8 @@ class PresenceTests(unittest.TestCase):
         for value in ("room_role_permissions", "can_send_messages", "can_read_history",
                       "can_manage_members", "can_manage_room_settings", "can_mute_subrooms",
                       "drop column if exists can_mute_subrooms",
-                      "alter column can_mute_subrooms drop not null"):
+                      "alter column can_mute_subrooms drop not null",
+                      "coalesce(room_role_permissions.can_manage_members"):
             self.assertIn(value, sql)
 
 

@@ -246,8 +246,8 @@ def resolve_role_permission(default_permission, role_permissions, individual_ove
     return bool(default_permission)
 
 
-def resolve_mute_permission(account_role, individual_override, role_permissions,
-                            default_permission, *, kind, is_admin=False) -> bool:
+def resolve_mute_permission(account_role, role_permissions, default_permission,
+                            *, kind, is_admin=False) -> bool:
     if kind == "announcement":
         return False
     if account_role == "admin" or is_admin:
@@ -258,7 +258,7 @@ def resolve_mute_permission(account_role, individual_override, role_permissions,
 async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
     if kind == "announcement" or member.get("account_role") == "admin" or member.get("is_dept_admin"):
         return resolve_mute_permission(
-            member.get("account_role"), None, (), False,
+            member.get("account_role"), (), False,
             kind=kind, is_admin=bool(member.get("is_dept_admin")))
     cur = await conn.execute(
         "select coalesce((select p.can_mute_subrooms from room_member_roles base_role "
@@ -277,7 +277,7 @@ async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind:
     if not row:
         return False
     return resolve_mute_permission(
-        member.get("account_role"), None, row["role_permissions"],
+        member.get("account_role"), row["role_permissions"],
         row["default_permission"], kind=kind)
 
 

@@ -61,10 +61,10 @@ LEFT JOIN LATERAL (
 ) stats ON true
 WHERE rr.system_key IS NOT NULL
 ON CONFLICT (room_id, role_id) DO UPDATE SET
-  can_send_messages = EXCLUDED.can_send_messages,
-  can_read_history = EXCLUDED.can_read_history,
-  can_manage_members = EXCLUDED.can_manage_members,
-  can_manage_room_settings = EXCLUDED.can_manage_room_settings;
+  can_send_messages = COALESCE(room_role_permissions.can_send_messages, EXCLUDED.can_send_messages),
+  can_read_history = COALESCE(room_role_permissions.can_read_history, EXCLUDED.can_read_history),
+  can_manage_members = COALESCE(room_role_permissions.can_manage_members, EXCLUDED.can_manage_members),
+  can_manage_room_settings = COALESCE(room_role_permissions.can_manage_room_settings, EXCLUDED.can_manage_room_settings);
 
 -- Convert existing member values that match their protected role into inheritance.
 -- Values that differ remain as deliberate individual overrides.
