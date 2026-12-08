@@ -1466,9 +1466,11 @@ function fillEmojiPicker(box,onPick,enableSearch){
   drawCategory(activeEmojiCategory);
 }
 function syncEmojiPickerSheetState(){
-  var isOpen=!!document.querySelector(".reaction-picker:not([hidden]), #emoji-picker:not([hidden])");
   var isMobileOrTablet=window.matchMedia&&window.matchMedia("(max-width: 1023px)").matches;
-  document.body.classList.toggle("emoji-picker-sheet-open",isOpen&&isMobileOrTablet);
+  var reactionOpen=!!document.querySelector(".reaction-picker:not([hidden])");
+  var composerOpen=!$("emoji-picker").hidden;
+  document.body.classList.toggle("emoji-reaction-modal-open",reactionOpen&&isMobileOrTablet);
+  document.body.classList.toggle("composer-emoji-open",composerOpen&&isMobileOrTablet);
 }
 function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
   picker.hidden=!pickerOpen;
