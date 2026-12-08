@@ -1473,6 +1473,22 @@ function syncEmojiPickerSheetState(){
   document.body.classList.toggle("composer-emoji-open",composerOpen&&isMobileOrTablet);
 }
 function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
+  var mobileModal=window.matchMedia&&window.matchMedia("(max-width: 1023px)").matches;
+  if(pickerOpen&&mobileModal){
+    if(!picker._reactionPickerHome){
+      picker._reactionPickerHome={parent:picker.parentNode,next:picker.nextSibling};
+    }
+    picker.classList.add("reaction-picker-modal");
+    if(picker.parentNode!==document.body)document.body.appendChild(picker);
+  }else if(picker._reactionPickerHome){
+    picker.classList.remove("reaction-picker-modal");
+    var home=picker._reactionPickerHome;
+    if(home.parent){
+      if(home.next&&home.next.parentNode===home.parent)home.parent.insertBefore(picker,home.next);
+      else home.parent.appendChild(picker);
+    }
+    delete picker._reactionPickerHome;
+  }
   picker.hidden=!pickerOpen;
   syncEmojiPickerSheetState();
   toolbar.classList.toggle("is-open",open);
@@ -2305,7 +2321,8 @@ document.addEventListener("pointerdown",function(e){
   var targetChip=target.closest(".reaction-chip");
   document.querySelectorAll(".reaction-toolbar").forEach(function(toolbar){
     if(toolbar.contains(target))return;
-    var picker=toolbar.querySelector(".reaction-picker");
+    var picker=toolbar.querySelector(".reaction-picker")||document.querySelector(".reaction-picker.reaction-picker-modal");
+    if(picker&&picker.contains(target))return;
     var trigger=toolbar.querySelector(".reaction-trigger");
     var more=toolbar.querySelector(".reaction-more");
     var menu=toolbar.querySelector(".reaction-actions-menu");
