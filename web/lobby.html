@@ -2175,6 +2175,42 @@ function appendMessageText(parent,text){
     parent.appendChild(document.createTextNode(text.slice(cursor)));
   }
 }
+function clearReplyTarget(){
+  replyingToMessage=null;
+  var bar=$("replying-to");
+  if(bar)bar.hidden=true;
+}
+function setReplyTarget(message){
+  if(!message||!sub)return;
+  replyingToMessage=message;
+  var bar=$("replying-to");
+  if(!bar){
+    bar=el("div","replying-to");
+    bar.id="replying-to";
+    var copy=el("div","replying-to-copy");
+    copy.appendChild(el("strong","replying-to-label","Replying to "+(message.name||"message")));
+    copy.appendChild(el("span","replying-to-preview",message.content||"Attachment"));
+    bar.appendChild(copy);
+    var close=el("button","replying-to-close","×");
+    close.type="button";close.setAttribute("aria-label","Cancel reply");
+    close.onclick=clearReplyTarget;bar.appendChild(close);
+    var composer=$("composer");
+    composer.insertBefore(bar,composer.firstChild);
+  }else{
+    bar.querySelector(".replying-to-label").textContent="Replying to "+(message.name||"message");
+    bar.querySelector(".replying-to-preview").textContent=message.content||"Attachment";
+    bar.hidden=false;
+  }
+  $("msg").focus();
+}
+function jumpToMessage(messageId){
+  var row=document.querySelector(".msg[data-message-id=\""+String(messageId)+"\"]");
+  if(!row)return;
+  row.scrollIntoView({behavior:"smooth",block:"center"});
+  row.classList.add("message-jump-highlight");
+  setTimeout(function(){row.classList.remove("message-jump-highlight")},1400);
+}
+
 function renderMessageContent(bubble,message){
   var chars=Array.from(message.content||"");
   var mentions=(message.mentions||[]).slice().sort(function(a,b){return a.start-b.start});
@@ -2207,6 +2243,7 @@ function build(m){
   }
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
   row.dataset.createdAt=m.created_at;
+  row.dataset.messageId=String(m.message_id);
   row._reactionState=[];
   row._reactionVersion=0;
 
@@ -2249,10 +2286,44 @@ function build(m){
     col.appendChild(messageTags);
   }
 
+  if(m.reply){
+    var replyPreview=el("button","message-reply-preview");
+    replyPreview.type="button";
+    replyPreview.appendChild(el("strong",null,"↩ "+(m.reply.name||"Message")));
+    replyPreview.appendChild(el("span",null,(m.reply.content||"Attachment").slice(0,180)));
+    replyPreview.onclick=function(){jumpToMessage(m.reply.message_id)};
+    col.appendChild(replyPreview);
+  }
+
   if(m.content){
     var bubble=el("div","bubble");
     renderMessageContent(bubble,m);
     col.appendChild(bubble);
+    var swipeStart=null,swipeReady=false;
+    bubble.addEventListener("touchstart",function(event){
+      if(event.touches.length!==1)return;
+      var t=event.touches[0];swipeStart={x:t.clientX,y:t.clientY};swipeReady=false;
+    },{passive:true});
+    bubble.addEventListener("touchmove",function(event){
+      if(!swipeStart||event.touches.length!==1)return;
+      var t=event.touches[0],dx=t.clientX-swipeStart.x,dy=t.clientY-swipeStart.y;
+      if(Math.abs(dy)>Math.abs(dx)*0.9){swipeStart=null;bubble.style.transform="";return}
+      var towardCenter=m.mine?dx<0:dx>0;
+      if(towardCenter){
+        var distance=Math.min(Math.abs(dx),92);
+        bubble.style.transform="translateX("+(m.mine?-distance:distance)+"px)";
+        bubble.style.transition="none";
+        if(Math.abs(dx)>48)swipeReady=true;
+      }else{bubble.style.transform="";swipeReady=false}
+    },{passive:true});
+    function finishReplySwipe(){
+      if(!swipeStart)return;
+      bubble.style.transform="";bubble.style.transition="";
+      if(swipeReady)setReplyTarget(m);
+      swipeStart=null;swipeReady=false;
+    }
+    bubble.addEventListener("touchend",finishReplySwipe,{passive:true});
+    bubble.addEventListener("touchcancel",finishReplySwipe,{passive:true});
   }
 
   var filesBox=el("div","attachment-list");
@@ -2727,6 +2798,7 @@ $("composer").onsubmit=async function(e){
       form.append("content",text);
       form.append("tag",tag);
       form.append("mentions",JSON.stringify(sendMentions));
+      if(replyingToMessage)form.append("reply_to_message_id",String(replyingToMessage.message_id));
 
       if(tag==="other"){
         form.append("tag_label",label);
@@ -2755,7 +2827,8 @@ $("composer").onsubmit=async function(e){
           content:text,
           tag:tag,
           tag_label:tag==="other"?label:null,
-          mentions:sendMentions
+          mentions:sendMentions,
+          reply_to_message_id:replyingToMessage?replyingToMessage.message_id:null
         })
       });
     }
@@ -2763,7 +2836,7 @@ $("composer").onsubmit=async function(e){
     if(sub===mine){
       $("msg").value="";
       $("send").hidden=true;
-      selectedMentions=[];mentionLastValue="";closeMentionSuggestions();
+      selectedMentions=[];mentionLastValue="";closeMentionSuggestions();clearReplyTarget();
       $("tag").value="none";
       $("label").value="";
       $("label").hidden=true;
