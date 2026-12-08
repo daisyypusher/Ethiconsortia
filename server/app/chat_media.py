@@ -541,8 +541,9 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                 if not await cur.fetchone():
                     raise HTTPException(403, "You can only forward to rooms you're a member of.")
                 access = await _access(conn, destination.id, uid)
-                if not access["can_send"] or not access.get("can_forward"):
-                    raise HTTPException(403, "You need both Send Messages and Forward Messages permission in every destination.")
+                if (not access["can_send"] or not access.get("can_forward")
+                        or (attachments and not access["can_upload"])):
+                    raise HTTPException(403, "You need Send Messages and Forward Messages permission, plus upload access when forwarding files.")
                 validated.append((destination, "room"))
             elif destination.kind == "dm":
                 access = await _thread(conn, destination.id, uid)
@@ -550,8 +551,9 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                 allowed = (member.get("room_role") == "host" or member.get("is_dept_admin")
                            or member.get("account_role") == "admin"
                            or member.get("can_forward_messages", False))
-                if not access["can_send"] or not allowed:
-                    raise HTTPException(403, "You need permission to send and forward in the room for this direct message.")
+                if (not access["can_send"] or not allowed
+                        or (attachments and not access["can_upload"])):
+                    raise HTTPException(403, "You need send and forward permission, plus upload access when forwarding files.")
                 validated.append((destination, "dm"))
             else:
                 raise HTTPException(400, "Unsupported forwarding destination.")
@@ -594,7 +596,8 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                         if not await cur.fetchone():
                             raise HTTPException(403, "You can only forward to rooms you're a member of.")
                     access = await _thread(conn, parent_id, uid) if is_dm else await _access(conn, parent_id, uid)
-                    if not access["can_send"] or (not is_dm and not access.get("can_forward")):
+                    if (not access["can_send"] or (not is_dm and not access.get("can_forward"))
+                            or (attachments and not access["can_upload"])):
                         raise HTTPException(403, "Forwarding permission changed. Refresh and try again.")
                     if is_dm:
                         member, _ = await _member(conn, access["thread"]["room_id"], uid)
