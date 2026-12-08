@@ -1355,34 +1355,55 @@ function fillEmojiPicker(box,onPick,enableSearch){
   tabs.setAttribute("aria-label","Emoji categories");
   var heading=el("div","emoji-category-heading");
   var grid=el("div","emoji-grid");
+  var categoryScroller=el("div","emoji-category-scroller");
   var searchInput=null;
+  var mobileLayout=window.matchMedia&&window.matchMedia("(max-width: 1023px)").matches;
+  var categorySections=new Map();
+  var categoryObserver=null;
 
-  function drawCategory(id){
+  function setActiveTab(id){
     activeEmojiCategory=id;
-    var category=EMOJI_CATEGORIES.find(function(item){return item.id===id})||EMOJI_CATEGORIES[0];
-    heading.textContent=category.label;
-    tabs.hidden=false;
     Array.from(tabs.children).forEach(function(tab){
       var selected=tab.dataset.category===id;
       tab.setAttribute("aria-selected",String(selected));
       tab.tabIndex=selected?0:-1;
     });
-    grid.textContent="";
+  }
+
+  function renderCategory(target,id){
+    var category=EMOJI_CATEGORIES.find(function(item){return item.id===id})||EMOJI_CATEGORIES[0];
     var items=id==="frequent"
       ?(frequentEmojiUsage.length?frequentEmojiUsage:["😂","❤️","👍","😭","🥰","🔥","🎉","🙏","✨","😊","💯","👏"])
       :category.emojis;
     if(id==="flags"){
-      items.forEach(function(emoji){
-        addFlagOption(grid,emoji,flagEmojiName(emoji),onPick);
-      });
-      addFlagOption(grid,"🇺🇳","United Nations flag",onPick);
+      items.forEach(function(emoji){addFlagOption(target,emoji,flagEmojiName(emoji),onPick)});
+      addFlagOption(target,"🇺🇳","United Nations flag",onPick);
       COUNTRY_FLAG_CODES.forEach(function(code){
         var emoji=countryFlagEmoji(code);
-        addFlagOption(grid,emoji,countryFlagName(code.toUpperCase())+" flag",onPick);
+        addFlagOption(target,emoji,countryFlagName(code.toUpperCase())+" flag",onPick);
       });
     }else{
-      items.forEach(function(emoji){addEmojiOption(grid,emoji,onPick)});
+      items.forEach(function(emoji){addEmojiOption(target,emoji,onPick)});
     }
+  }
+
+  function drawCategory(id){
+    var category=EMOJI_CATEGORIES.find(function(item){return item.id===id})||EMOJI_CATEGORIES[0];
+    heading.textContent=category.label;
+    tabs.hidden=false;
+    heading.hidden=false;
+    grid.hidden=true;
+    categoryScroller.hidden=false;
+    setActiveTab(id);
+    if(mobileLayout){
+      var section=categorySections.get(id);
+      if(section)categoryScroller.scrollTo({top:section.offsetTop-categoryScroller.offsetTop,behavior:"smooth"});
+      return;
+    }
+    categoryScroller.hidden=true;
+    grid.hidden=false;
+    grid.textContent="";
+    renderCategory(grid,id);
   }
 
   function drawSearch(query){
@@ -1391,38 +1412,26 @@ function fillEmojiPicker(box,onPick,enableSearch){
     tabs.hidden=true;
     heading.hidden=false;
     heading.textContent="Search results";
+    categoryScroller.hidden=true;
+    grid.hidden=false;
     grid.textContent="";
     var matches=[],seenEmoji=new Set();
-    function consider(emoji,label,categoryLabel){
+    function consider(emoji,label){
       if(seenEmoji.has(emoji))return;
-      var searchable=[emoji,label,EMOJI_SEARCH_TERMS[emoji]||""]
-        .join(" ").toLocaleLowerCase();
-      if(searchable.includes(term)){
-        seenEmoji.add(emoji);
-        matches.push({emoji:emoji,label:label});
-      }
+      var searchable=[emoji,label,EMOJI_SEARCH_TERMS[emoji]||""].join(" ").toLocaleLowerCase();
+      if(searchable.includes(term)){seenEmoji.add(emoji);matches.push({emoji:emoji,label:label})}
     }
     EMOJI_CATEGORIES.forEach(function(category){
       if(category.id==="frequent")return;
       if(category.id==="flags"){
-        category.emojis.forEach(function(emoji){
-          consider(emoji,flagEmojiName(emoji),category.label);
-        });
-        consider("🇺🇳","United Nations flag",category.label);
-        COUNTRY_FLAG_CODES.forEach(function(code){
-          var emoji=countryFlagEmoji(code);
-          consider(emoji,countryFlagName(code.toUpperCase())+" flag",category.label);
-        });
+        category.emojis.forEach(function(emoji){consider(emoji,flagEmojiName(emoji))});
+        consider("🇺🇳","United Nations flag");
+        COUNTRY_FLAG_CODES.forEach(function(code){consider(countryFlagEmoji(code),countryFlagName(code.toUpperCase())+" flag")});
       }else{
-        category.emojis.forEach(function(emoji){
-          consider(emoji,EMOJI_SEARCH_TERMS[emoji]||emoji,category.label);
-        });
+        category.emojis.forEach(function(emoji){consider(emoji,EMOJI_SEARCH_TERMS[emoji]||emoji)});
       }
     });
-    if(!matches.length){
-      grid.appendChild(el("div","emoji-search-empty","No emojis found."));
-      return;
-    }
+    if(!matches.length){grid.appendChild(el("div","emoji-search-empty","No emojis found."));return}
     matches.forEach(function(match){
       if(flagCountryCode(match.emoji)||match.emoji==="🇺🇳"||
          EMOJI_CATEGORIES.find(function(category){return category.id==="flags"&&category.emojis.includes(match.emoji)})){
@@ -1447,7 +1456,27 @@ function fillEmojiPicker(box,onPick,enableSearch){
     tab.setAttribute("aria-label",category.label);
     tab.onclick=function(){if(searchInput)searchInput.value="";drawCategory(category.id)};
     tabs.appendChild(tab);
+
+    var section=el("section","emoji-category-section");
+    section.dataset.category=category.id;
+    var sectionHeading=el("div","emoji-category-section-heading",category.label);
+    var sectionGrid=el("div","emoji-grid");
+    section.appendChild(sectionHeading);
+    section.appendChild(sectionGrid);
+    renderCategory(sectionGrid,category.id);
+    categorySections.set(category.id,section);
+    categoryScroller.appendChild(section);
   });
+
+  if(mobileLayout&&"IntersectionObserver" in window){
+    categoryObserver=new IntersectionObserver(function(entries){
+      var visible=entries.filter(function(entry){return entry.isIntersecting})
+        .sort(function(a,b){return b.intersectionRatio-a.intersectionRatio});
+      if(visible.length&&!searchInput?.value)setActiveTab(visible[0].target.dataset.category);
+    },{root:categoryScroller,rootMargin:"-12% 0px -68% 0px",threshold:[0,.1,.25,.5]});
+    categorySections.forEach(function(section){categoryObserver.observe(section)});
+  }
+
   if(enableSearch){
     var searchWrap=el("div","reaction-emoji-search-wrap");
     searchInput=el("input","reaction-emoji-search");
@@ -1462,6 +1491,7 @@ function fillEmojiPicker(box,onPick,enableSearch){
   }
   box.appendChild(tabs);
   box.appendChild(heading);
+  box.appendChild(categoryScroller);
   box.appendChild(grid);
   drawCategory(activeEmojiCategory);
 }
