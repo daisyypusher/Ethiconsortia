@@ -2102,6 +2102,7 @@ body.reaction-modal-open { overflow: hidden; }
 
 
 /* Roles: compact, touch-friendly list and searchable batch assignment. */
+.room-tool-shortcuts{display:grid;gap:6px;margin:8px 0 12px}.room-tool-shortcuts .words-btn{width:100%}
 .role-screen-note{margin:8px 0 14px;color:var(--muted);font-size:13px;line-height:1.45}
 .role-screen-actions{display:flex;gap:8px;margin:0 0 12px}
 .role-list{display:grid;gap:2px}
