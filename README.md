@@ -81,7 +81,7 @@ Depending on the message and your permissions, you may be able to:
 - Select a reaction to see who reacted. You can remove your own reaction from that list; the popup closes and the reaction disappears immediately while the server confirms the change. If removal fails, the app refreshes the server state and restores the reaction if it is still present, so you can try again.
 - Swipe an incoming message to the right, or your own message to the left, to reply. Replies show the original message preview; replying to you adds a red unread badge to that conversation.
 - Open a message's three-dot menu to edit your own message, copy its text, or forward it to multiple eligible sub-rooms and direct messages. Forwarded messages retain their attachments and identify the original sender; reactions are not copied.
-- Forwarding is controlled by the room's **Forward messages** role permission. You must be a member of each destination room and have both **Send messages** and **Forward messages** access there.
+- Forwarding is controlled by the room's **Forward messages** role permission (off by default). You must be a member of each destination room and have both **Send messages** and **Forward messages** access there.
 - Use message tags where they are available, such as **Announcement** or **Question**.
 
 On a touch device, press and hold a message to open its quick actions. You can also use the message's action menu.
