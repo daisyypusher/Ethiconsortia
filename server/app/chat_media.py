@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from .auth import current_user
 from .chat import (
-    MentionIn, _access, _load_message_mentions, _msg, _store_mentions, _tag,
+    MentionIn, _access, _member, _load_message_mentions, _msg, _store_mentions, _tag,
     parse_mentions_payload, _load_message_replies,
 )
 from .config import settings
@@ -112,6 +112,19 @@ async def _storage_upload(path: str, data: bytes, content_type: str):
         )
         if response.status_code not in (200, 201):
             raise HTTPException(502, "Storage could not save this file.")
+    except StorageHTTPError:
+        raise HTTPException(502, "Storage is temporarily unavailable.")
+
+
+async def _storage_download(path: str) -> bytes:
+    base, key, bucket = _storage_config()
+    url = f"{base}/storage/v1/object/{quote(bucket)}/{quote(path, safe='/')}"
+    headers = {"Authorization": f"Bearer {key}", "apikey": key}
+    try:
+        response = await storage_request("GET", url, headers=headers, timeout=60)
+        if response.status_code != 200:
+            raise HTTPException(502, "Storage could not read a forwarded attachment.")
+        return response.content
     except StorageHTTPError:
         raise HTTPException(502, "Storage is temporarily unavailable.")
 
@@ -464,6 +477,115 @@ async def _create_message_with_files(
 
     except Exception:
         # Remove uploaded objects if the database operation fails.
+        for path in uploaded_paths:
+            await _storage_delete(path)
+        raise
+
+
+
+class ForwardDestination(BaseModel):
+    kind: str
+    id: int = Field(gt=0)
+
+
+class ForwardIn(BaseModel):
+    source_kind: str
+    message_id: int = Field(gt=0)
+    destinations: list[ForwardDestination] = Field(min_length=1, max_length=20)
+
+
+@router.post("/messages/forward", status_code=201)
+async def forward_message(body: ForwardIn, user=Depends(current_user)):
+    uid = user["user_id"]
+    if body.source_kind not in {"room", "dm"}:
+        raise HTTPException(400, "Unknown source conversation.")
+    async with pool.connection() as conn:
+        source_table = "messages" if body.source_kind == "room" else "dm_messages"
+        source_parent = "sub_room_id" if body.source_kind == "room" else "thread_id"
+        attachment_table = "message_attachments" if body.source_kind == "room" else "dm_message_attachments"
+        cur = await conn.execute(
+            f"select m.*, coalesce(nullif(u.full_name, ''), u.username) as sender_name "
+            f"from {source_table} m join users u on u.user_id=m.sender_id "
+            "where m.message_id=%s", (body.message_id,))
+        source = await cur.fetchone()
+        if not source:
+            raise HTTPException(404, "No such message.")
+        if body.source_kind == "room":
+            source_access = await _access(conn, source[source_parent], uid)
+            if not source_access["can_read"]:
+                raise HTTPException(403, "You can't view this message.")
+        else:
+            await _thread(conn, source[source_parent], uid)
+        cur = await conn.execute(
+            f"select original_name, storage_path, mime_type, file_size from {attachment_table} "
+            "where message_id=%s order by attachment_id", (body.message_id,))
+        attachments = await cur.fetchall()
+
+        validated = []
+        for destination in body.destinations:
+            if destination.kind == "room":
+                access = await _access(conn, destination.id, uid)
+                if not access["can_send"] or not access.get("can_forward"):
+                    raise HTTPException(403, "You need both Send Messages and Forward Messages permission in every destination.")
+                validated.append((destination, "room"))
+            elif destination.kind == "dm":
+                access = await _thread(conn, destination.id, uid)
+                member, _ = await _member(conn, access["thread"]["room_id"], uid)
+                allowed = (member.get("room_role") == "host" or member.get("is_dept_admin")
+                           or member.get("account_role") == "admin"
+                           or member.get("can_forward_messages", False))
+                if not access["can_send"] or not allowed:
+                    raise HTTPException(403, "You need permission to send and forward in the room for this direct message.")
+                validated.append((destination, "dm"))
+            else:
+                raise HTTPException(400, "Unsupported forwarding destination.")
+
+    uploaded_paths = []
+    try:
+        copied = []
+        for destination, kind in validated:
+            parent_id = destination.id
+            is_dm = kind == "dm"
+            dest_table = "dm_messages" if is_dm else "messages"
+            parent_column = "thread_id" if is_dm else "sub_room_id"
+            dest_attachment_table = "dm_message_attachments" if is_dm else "message_attachments"
+            folder = "dms" if is_dm else "rooms"
+            async with pool.connection() as conn:
+                access = await _thread(conn, parent_id, uid) if is_dm else await _access(conn, parent_id, uid)
+                if not access["can_send"] or (not is_dm and not access.get("can_forward")):
+                    raise HTTPException(403, "Forwarding permission changed. Refresh and try again.")
+                if is_dm:
+                    member, _ = await _member(conn, access["thread"]["room_id"], uid)
+                    if not (member.get("room_role") == "host" or member.get("is_dept_admin")
+                            or member.get("account_role") == "admin" or member.get("can_forward_messages", False)):
+                        raise HTTPException(403, "You no longer have permission to forward here.")
+                if source["content"]:
+                    if is_dm:
+                        await screen(conn, uid, [("", source["content"])], thread_id=parent_id)
+                    else:
+                        await screen(conn, uid, [("", source["content"])], sub_room_id=parent_id)
+                async with conn.transaction():
+                    await enforce_message_rate(conn, "dm" if is_dm else "room", parent_id, uid)
+                    cur = await conn.execute(
+                        f"insert into {dest_table} "
+                        f"({parent_column}, sender_id, content, tag, tag_label, forwarded_from_name, forwarded_from_message_id) "
+                        "values (%s, %s, %s, 'none', null, %s, %s) returning message_id",
+                        (parent_id, uid, source["content"], source["sender_name"], body.message_id))
+                    new_id = (await cur.fetchone())["message_id"]
+                    for attachment in attachments:
+                        data = await _storage_download(attachment["storage_path"])
+                        new_path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
+                        uploaded_paths.append(new_path)
+                        await _storage_upload(new_path, data, attachment["mime_type"])
+                        await conn.execute(
+                            f"insert into {dest_attachment_table} "
+                            "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+                            "values (%s, %s, %s, %s, %s, %s)",
+                            (new_id, uid, attachment["original_name"], new_path,
+                             attachment["mime_type"], attachment["file_size"]))
+                    copied.append({"kind": kind, "id": parent_id, "message_id": new_id})
+        return {"forwarded": copied}
+    except Exception:
         for path in uploaded_paths:
             await _storage_delete(path)
         raise
