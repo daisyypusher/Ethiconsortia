@@ -2274,8 +2274,8 @@ input[type="search"]::placeholder {
 
   .reaction-toolbar.picker-open { z-index: 1003; }
 
-  /* Reactions are a centered modal, independent of the message row that opened it. */
-  .reaction-picker {
+  /* Portaled reaction pickers escape transformed message rows and clipped chat containers. */
+  .reaction-picker.reaction-picker-modal {
     position: fixed !important;
     inset: 50% auto auto 50% !important;
     transform: translate(-50%, -50%);
