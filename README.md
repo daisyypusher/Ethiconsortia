@@ -97,7 +97,7 @@ Direct Messages keep their own message history and follow the room's existing me
 ## 6. View members, presence, and unread activity
 
 - Select **Members** in a conversation to view members of the selected room.
-- Use **Search room members** to find a member in that room. Members with Offline status remain in search results.
+- Use **Search room members** to find a member in that room. Members with Offline status remain in search results. Search fields show a leading magnifying-glass icon, and long placeholders truncate with an ellipsis.
 - Profile pictures show a bottom-right presence indicator: green for Online and gray for Offline.
 - A small dot beside a room icon means at least one of its sub-rooms has unread messages. Selecting that room turns the dot into the selected-room indicator.
 - A red badge on a room icon appears only when you have unread mentions in that room. Counts are abbreviated for large totals.
