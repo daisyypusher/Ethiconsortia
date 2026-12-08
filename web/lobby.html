@@ -3018,7 +3018,7 @@ async function openRoomRoles(){
 function roomTools(){
   var r=current;if(!r||!roomSettings)return;
   var box=$("rt-actions");box.textContent="";
-  $("rt-title").textContent=r.room_name+" tools";
+  $("rt-title").textContent="Room Settings";
   $("rt-note").textContent=roomSettings.department_id?"Department room":"Personal room";
   $("rt-status").textContent="";$("rt-status").dataset.state="";
   if(roomSettings.invite_code){
