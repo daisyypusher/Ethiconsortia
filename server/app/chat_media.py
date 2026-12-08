@@ -412,6 +412,16 @@ async def _create_message_with_files(
                 await enforce_message_rate(
                     conn, "dm" if is_dm else "room", parent_id, user_id
                 )
+                original = None
+                if reply_to_message_id:
+                    source_table = "dm_messages" if is_dm else "messages"
+                    source_column = "thread_id" if is_dm else "sub_room_id"
+                    cur = await conn.execute(
+                        f"select sender_id from {source_table} where message_id = %s and {source_column} = %s",
+                        (reply_to_message_id, parent_id))
+                    original = await cur.fetchone()
+                    if not original:
+                        raise HTTPException(400, "The message you're replying to is no longer available here.")
 
                 if is_dm:
                     cur = await conn.execute(
@@ -436,16 +446,7 @@ async def _create_message_with_files(
                     await _store_mentions(
                         conn, message_id, parent_id, user_id, content, mentions
                     )
-                if reply_to_message_id:
-                    source_table = "dm_messages" if is_dm else "messages"
-                    source_column = "thread_id" if is_dm else "sub_room_id"
-                    cur = await conn.execute(
-                        f"select sender_id from {source_table} where message_id = %s and {source_column} = %s",
-                        (reply_to_message_id, parent_id))
-                    original = await cur.fetchone()
-                    if not original:
-                        raise HTTPException(400, "The message you're replying to is no longer available here.")
-                    if original["sender_id"] != user_id:
+                if original and original["sender_id"] != user_id:
                         notification_table = "dm_reply_notifications" if is_dm else "message_reply_notifications"
                         parent_column = "source_thread_id" if is_dm else "source_sub_room_id"
                         await conn.execute(
