@@ -111,6 +111,21 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
                         "insert into room_members (room_id, user_id, room_role, can_manage_members) "
                         "values (%s, %s, 'host', true)", (room["room_id"], user["user_id"]))
                     await conn.execute(
+                        "insert into room_roles (room_id, role_name, system_key) values "
+                        "(%s, 'Student', 'student'), (%s, 'Professor', 'professor')",
+                        (room["room_id"], room["room_id"]))
+                    await conn.execute(
+                        "insert into room_role_mute_permissions (room_id, role_id, can_mute) "
+                        "select room_id, role_id, false from room_roles "
+                        "where room_id = %s and system_key is not null",
+                        (room["room_id"],))
+                    await conn.execute(
+                        "insert into room_member_roles (room_id, user_id, role_id) "
+                        "select rr.room_id, %s, rr.role_id from room_roles rr "
+                        "where rr.room_id = %s and rr.system_key = %s "
+                        "on conflict do nothing",
+                        (user["user_id"], room["room_id"], profile["role"]))
+                    await conn.execute(
                         "insert into sub_rooms (room_id, name, kind, position, everyone_send) values "
                         "(%s, 'General', 'text', 0, true), "
                         "(%s, 'Announcements', 'announcement', 1, false)",
@@ -156,6 +171,17 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
                 "on conflict do nothing returning user_id",
                 (room["room_id"], user["user_id"]))
             first_membership = await cur.fetchone() is not None
+
+            if user["role"] in ("student", "professor"):
+                await conn.execute(
+                    "delete from room_member_roles where room_id = %s and user_id = %s "
+                    "and role_id in (select role_id from room_roles where room_id = %s and system_key is not null)",
+                    (room["room_id"], user["user_id"], room["room_id"]))
+                await conn.execute(
+                    "insert into room_member_roles (room_id, user_id, role_id) "
+                    "select rr.room_id, %s, rr.role_id from room_roles rr "
+                    "where rr.room_id = %s and rr.system_key = %s on conflict do nothing",
+                    (user["user_id"], room["room_id"], user["role"]))
 
             if user["role"] == "admin" and room["department_id"]:
                 await conn.execute(

@@ -256,11 +256,17 @@ async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind:
             kind=kind, is_admin=bool(member.get("is_dept_admin")))
     cur = await conn.execute(
         "select rm.can_mute_subrooms, "
-        "coalesce((select d.can_mute from room_mute_default_permissions d "
-        "where d.room_id = rm.room_id and d.account_role = u.role), false) as default_permission, "
+        "coalesce((select p.can_mute from room_member_roles base_role "
+        "join room_roles base_rr on base_rr.room_id = base_role.room_id "
+        "and base_rr.role_id = base_role.role_id and base_rr.system_key = u.role "
+        "join room_role_mute_permissions p on p.room_id = base_rr.room_id "
+        "and p.role_id = base_rr.role_id "
+        "where base_role.room_id = rm.room_id and base_role.user_id = rm.user_id), false) as default_permission, "
         "coalesce((select array_agg(p.can_mute) from room_member_roles mr "
-        "join room_role_mute_permissions p on p.room_id = mr.room_id and p.role_id = mr.role_id "
-        "where mr.room_id = rm.room_id and mr.user_id = rm.user_id), ARRAY[]::boolean[]) as role_permissions "
+        "join room_roles rr on rr.room_id = mr.room_id and rr.role_id = mr.role_id "
+        "join room_role_mute_permissions p on p.room_id = rr.room_id and p.role_id = rr.role_id "
+        "where mr.room_id = rm.room_id and mr.user_id = rm.user_id "
+        "and rr.system_key is null), ARRAY[]::boolean[]) as role_permissions "
         "from room_members rm join users u on u.user_id = rm.user_id "
         "where rm.room_id = %s and rm.user_id = %s",
         (room_id, user_id))

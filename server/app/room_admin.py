@@ -39,15 +39,10 @@ class MemberPermsIn(BaseModel):
     can_mute_subrooms: bool | None = None
 
 
-class RoleMutePermIn(BaseModel):
-    role_id: int
+class RoleMutePermissionIn(BaseModel):
     can_mute: bool | None = None
 
 
-class RoomMutePermsIn(BaseModel):
-    student: bool = False
-    professor: bool = False
-    roles: list[RoleMutePermIn] = Field(default_factory=list, max_length=100)
 
 
 class RolePermIn(BaseModel):
@@ -528,67 +523,46 @@ async def set_sub_room_permissions(room_id: int, sub_room_id: int, body: SubRoom
 
 
 
-@router.get("/rooms/{room_id}/mute-permissions")
-async def get_room_mute_permissions(room_id: int, user=Depends(current_user)):
-    async with pool.connection() as conn:
-        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
-        if not (v["host"] or v["admin"]):
-            raise HTTPException(403, "Only the host or an administrator can change mute permissions.")
-        cur = await conn.execute(
-            "select account_role, can_mute from room_mute_default_permissions where room_id = %s",
-            (room_id,))
-        defaults = {row["account_role"]: row["can_mute"] for row in await cur.fetchall()}
-        cur = await conn.execute(
-            "select rr.role_id, rr.role_name, p.can_mute from room_roles rr "
-            "left join room_role_mute_permissions p on p.room_id = rr.room_id and p.role_id = rr.role_id "
-            "where rr.room_id = %s order by lower(rr.role_name)", (room_id,))
-        roles = await cur.fetchall()
-    return {"defaults": {"student": bool(defaults.get("student", False)),
-                         "professor": bool(defaults.get("professor", False))},
-            "roles": roles}
-
-
-@router.put("/rooms/{room_id}/mute-permissions")
-async def set_room_mute_permissions(room_id: int, body: RoomMutePermsIn,
-                                    user=Depends(current_user)):
-    role_ids = list(dict.fromkeys(item.role_id for item in body.roles))
-    if len(role_ids) != len(body.roles):
-        raise HTTPException(400, "Each custom role can only be configured once.")
-    async with pool.connection() as conn:
-        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
-        if not (v["host"] or v["admin"]):
-            raise HTTPException(403, "Only the host or an administrator can change mute permissions.")
-        if role_ids:
-            cur = await conn.execute(
-                "select count(*) as n from room_roles where room_id = %s and role_id = any(%s)",
-                (room_id, role_ids))
-            if (await cur.fetchone())["n"] != len(role_ids):
-                raise HTTPException(400, "One or more roles do not belong to this room.")
-        async with conn.transaction():
-            for account_role, allowed in (("student", body.student), ("professor", body.professor)):
-                await conn.execute(
-                    "insert into room_mute_default_permissions (room_id, account_role, can_mute) "
-                    "values (%s, %s, %s) on conflict (room_id, account_role) "
-                    "do update set can_mute = excluded.can_mute",
-                    (room_id, account_role, allowed))
-            await conn.execute(
-                "delete from room_role_mute_permissions where room_id = %s", (room_id,))
-            for item in body.roles:
-                if item.can_mute is not None:
-                    await conn.execute(
-                        "insert into room_role_mute_permissions (room_id, role_id, can_mute) "
-                        "values (%s, %s, %s)", (room_id, item.role_id, item.can_mute))
-    return await get_room_mute_permissions(room_id, user)
-
-
 @router.get("/rooms/{room_id}/roles")
 async def room_roles(room_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
-            "select role_id, role_name from room_roles where room_id = %s order by lower(role_name)",
+            "select rr.role_id, rr.role_name, rr.system_key, (rr.system_key is not null) as is_system, "
+            "p.can_mute from room_roles rr left join room_role_mute_permissions p "
+            "on p.room_id = rr.room_id and p.role_id = rr.role_id "
+            "where rr.room_id = %s order by case rr.system_key when 'student' then 0 "
+            "when 'professor' then 1 else 2 end, lower(rr.role_name)",
             (room_id,))
         return await cur.fetchall()
+
+
+@router.put("/rooms/{room_id}/roles/{role_id}/mute-permission")
+async def set_role_mute_permission(room_id: int, role_id: int, body: RoleMutePermissionIn,
+                                   user=Depends(current_user)):
+    async with pool.connection() as conn:
+        _, _, v = await _room_gate(conn, room_id, user["user_id"], room_settings=True)
+        if not (v["host"] or v["admin"]):
+            raise HTTPException(403, "Only the host or an administrator can change role mute permissions.")
+        cur = await conn.execute(
+            "select system_key from room_roles where room_id = %s and role_id = %s",
+            (room_id, role_id))
+        role = await cur.fetchone()
+        if not role:
+            raise HTTPException(404, "No such role.")
+        if role["system_key"] is not None and body.can_mute is None:
+            raise HTTPException(400, "Protected roles must have an explicit mute permission.")
+        if body.can_mute is None:
+            await conn.execute(
+                "delete from room_role_mute_permissions where room_id = %s and role_id = %s",
+                (room_id, role_id))
+        else:
+            await conn.execute(
+                "insert into room_role_mute_permissions (room_id, role_id, can_mute) "
+                "values (%s, %s, %s) on conflict (room_id, role_id) "
+                "do update set can_mute = excluded.can_mute",
+                (room_id, role_id, body.can_mute))
+        return {"role_id": role_id, "can_mute": body.can_mute}
 
 
 @router.post("/rooms/{room_id}/roles", status_code=201)
@@ -612,9 +586,15 @@ async def delete_role(room_id: int, role_id: int, user=Depends(current_user)):
     async with pool.connection() as conn:
         await _room_gate(conn, room_id, user["user_id"], room_settings=True)
         cur = await conn.execute(
-            "delete from room_roles where room_id = %s and role_id = %s returning role_id",
+            "delete from room_roles where room_id = %s and role_id = %s "
+            "and system_key is null returning role_id",
             (room_id, role_id))
         if not await cur.fetchone():
+            cur = await conn.execute(
+                "select 1 from room_roles where room_id = %s and role_id = %s "
+                "and system_key is not null", (room_id, role_id))
+            if await cur.fetchone():
+                raise HTTPException(403, "Student and Professor are protected system roles.")
             raise HTTPException(404, "No such role.")
 
 
@@ -635,14 +615,16 @@ async def assign_roles(room_id: int, target_id: int, body: RoleAssignmentIn,
             raise HTTPException(400, "Custom roles can't be assigned to the room host.")
         if role_ids:
             cur = await conn.execute(
-                "select count(*) as n from room_roles where room_id = %s and role_id = any(%s)",
+                "select count(*) as n from room_roles where room_id = %s and role_id = any(%s) "
+                "and system_key is null",
                 (room_id, role_ids))
             if (await cur.fetchone())["n"] != len(role_ids):
-                raise HTTPException(400, "One or more roles do not belong to this room.")
+                raise HTTPException(400, "System roles are automatic; only regular roles can be assigned manually.")
         async with conn.transaction():
             await conn.execute(
-                "delete from room_member_roles where room_id = %s and user_id = %s",
-                (room_id, target_id))
+                "delete from room_member_roles where room_id = %s and user_id = %s "
+                "and role_id in (select role_id from room_roles where room_id = %s and system_key is null)",
+                (room_id, target_id, room_id))
             for role_id in role_ids:
                 await conn.execute(
                     "insert into room_member_roles (room_id, user_id, role_id) values (%s, %s, %s)",

@@ -2796,11 +2796,12 @@ function openMember(p){
         var values=await showToggleSettings("Assign roles",
           "Select every role this member should have. Unchecked roles will be removed.",[{
             heading:"Available roles",items:roles.map(function(role){
-              return {key:"role_"+role.role_id,label:role.role_name,checked:(p.custom_roles||[]).some(function(x){return x.role_id===role.role_id})};
+              return {key:"role_"+role.role_id,label:role.role_name+(role.is_system?" · automatic":""),disabled:role.is_system,
+                checked:(p.custom_roles||[]).some(function(x){return x.role_id===role.role_id})};
             })
           }]);
         if(!values)return;
-        var ids=roles.filter(function(role){return values["role_"+role.role_id]}).map(function(role){return role.role_id});
+        var ids=roles.filter(function(role){return !role.is_system&&values["role_"+role.role_id]}).map(function(role){return role.role_id});
         await api("/api/rooms/"+current.room_id+"/members/"+p.user_id+"/roles",{method:"PUT",headers:JH,body:JSON.stringify({role_ids:ids})});
         toast("Roles saved");
       }catch(e){uiAlert(e.message)}
@@ -2921,42 +2922,53 @@ function roomTools(){
     await refreshRoomFromTools(r);
   });
   if(r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin"){
-  roomToolButton("Set sub-room mute permissions",async function(){
-    var base="/api/rooms/"+r.room_id+"/mute-permissions";
-    var data=await api(base),roles=data.roles||[];
-    var groups=[{heading:"Default account roles",items:[
-      {key:"student",label:"Students",description:"Allow students to mute sub-rooms",checked:data.defaults.student},
-      {key:"professor",label:"Professors",description:"Allow professors to mute sub-rooms",checked:data.defaults.professor}
-    ]}];
-    roles.forEach(function(role){
-      groups.push({heading:role.role_name,items:[
-        {key:"role_"+role.role_id+"_override",label:"Override built-in role default",description:"When off, this role inherits Student or Professor permission",checked:role.can_mute!==null},
-        {key:"role_"+role.role_id+"_allow",label:"Allow muting sub-rooms",description:"When override is on, unchecked means deny",checked:role.can_mute===true}
-      ]});
-    });
-    var values=await showToggleSettings("Sub-room mute permissions",
-      "New rooms deny muting by default. Individual overrides take priority. Custom-role denies win when assigned roles conflict. Administrators always bypass these restrictions; Announcements can never be muted.",groups);
-    if(!values)return;
-    var updated=roles.map(function(role){return {
-      role_id:role.role_id,
-      can_mute:values["role_"+role.role_id+"_override"]?values["role_"+role.role_id+"_allow"]:null
-    }});
-    await api(base,{method:"PUT",headers:JH,body:JSON.stringify({
-      student:values.student,professor:values.professor,roles:updated
-    })});
-    toast("Sub-room mute permissions saved");
-    await refreshRoomFromTools(r);
-  });
-  }
   roomToolButton("Roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
-    var label=roles.length?roles.map(function(x,i){return (i+1)+". "+x.role_name}).join("\n"):"No custom roles yet.";
-    var name=await roomToolPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
+    var canManageMute=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
+    if(canManageMute&&roles.length){
+      var groups=roles.map(function(role){
+        if(role.is_system){
+          return {heading:role.role_name+" · protected",items:[
+            {key:"mute_"+role.role_id,label:"Allow muting sub-rooms",description:"Default permission for verified "+role.role_name.toLowerCase()+" accounts",checked:role.can_mute===true}
+          ]};
+        }
+        return {heading:role.role_name,items:[
+          {key:"mute_override_"+role.role_id,label:"Override Student or Professor permission",description:"When off, this role inherits the member's protected system role",checked:role.can_mute!==null},
+          {key:"mute_allow_"+role.role_id,label:"Allow muting sub-rooms",description:"When override is on, unchecked means deny",checked:role.can_mute===true}
+        ]};
+      });
+      var values=await showToggleSettings("Role permissions",
+        "Configure sub-room muting by role. Individual member overrides take priority, and Deny wins when assigned roles conflict. Administrators bypass restrictions; Announcements can never be muted.",
+        groups);
+      if(!values)return;
+      for(var i=0;i<roles.length;i++){
+        var role=roles[i],allowed=role.is_system
+          ?values["mute_"+role.role_id]
+          :(values["mute_override_"+role.role_id]?values["mute_allow_"+role.role_id]:null);
+        if(allowed!==role.can_mute){
+          await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/mute-permission",
+            {method:"PUT",headers:JH,body:JSON.stringify({can_mute:allowed})});
+        }
+      }
+      toast("Role permissions saved");
+    }
+    var label=roles.length?roles.map(function(x,i){
+      return (i+1)+". "+x.role_name+(x.is_system?" · protected":"");
+    }).join("\\n"):"No roles yet.";
+    var name=await roomToolPrompt(label+"\\n\\nEnter a new role name, or type a role number to delete it:");
     if(name===null||!name.trim())return;
     var n=Number(name);
     if(n&&roles[n-1]){
-      if(await roomToolConfirm("Delete role "+roles[n-1].role_name+"?"))await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
-    }else await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
+      if(roles[n-1].is_system){roomToolAlert("Student and Professor are protected system roles.");return}
+      if(await roomToolConfirm("Delete role "+roles[n-1].role_name+"?")){
+        await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
+        toast("Role deleted");
+      }
+    }else{
+      await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
+      toast("Role created");
+    }
+    await refreshRoomFromTools(r);
   });
   roomToolButton("Manage filtered words",async function(){openWordsDialog()});
   }
