@@ -2615,3 +2615,29 @@ input[type="search"]::placeholder {
     line-height:1.4;
   }
 }
+
+
+/* Keep the send action vertically centered beside a multiline mobile draft. */
+@media (max-width: 640px) {
+  .message-input-wrap {
+    align-items:center !important;
+  }
+  .message-input-wrap #send:not([hidden]) {
+    position:static !important;
+    align-self:center !important;
+    flex:0 0 40px !important;
+    width:40px;
+    height:40px;
+    min-height:40px;
+    margin-block:auto !important;
+    transform:none;
+  }
+  .message-input-wrap #emoji-toggle,
+  .message-input-wrap #attach {
+    align-self:center !important;
+    flex:0 0 40px;
+  }
+  .message-input-wrap #msg {
+    align-self:center !important;
+  }
+}
