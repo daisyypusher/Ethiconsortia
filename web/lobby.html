@@ -229,7 +229,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   </div>
 </dialog>
 
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="toasts" id="toasts" popover="manual" aria-live="polite"></div>
 
 <dialog id="mdlg">
   <h2 id="mname"></h2>
@@ -3253,10 +3253,36 @@ $("hclose2").onclick=function(){hostSkip=current?current.room_id:null;$("hostdlg
 /* ---------- notifications ---------- */
 function ping(n){n.classList.remove("pulse");void n.offsetWidth;n.classList.add("pulse")}
 function toast(text,onclick){
+  var layer=$("toasts");
   var t=el("button","toast",text);t.type="button";
   t.onclick=function(){t.remove();if(onclick)onclick()};
-  $("toasts").appendChild(t);
-  setTimeout(function(){t.classList.add("out");setTimeout(function(){t.remove()},300)},5000);
+  layer.appendChild(t);
+  if(typeof layer.showPopover==="function"){
+    try{if(!layer.matches(":popover-open"))layer.showPopover()}catch(e){}
+  }
+  setTimeout(function(){
+    t.classList.add("out");
+    setTimeout(function(){
+      t.remove();
+      if(!layer.childElementCount&&typeof layer.hidePopover==="function"){
+        try{if(layer.matches(":popover-open"))layer.hidePopover()}catch(e){}
+      }
+    },300);
+  },5000);
+}
+
+// Native modal dialogs occupy the browser's top layer, above ordinary fixed
+// elements. Re-open the manual toast popover whenever a dialog changes state
+// so active notifications remain the topmost app surface.
+var toastLayer=$("toasts");
+if(toastLayer&&typeof MutationObserver!=="undefined"){
+  var toastDialogObserver=new MutationObserver(function(){
+    if(!toastLayer.childElementCount||typeof toastLayer.showPopover!=="function")return;
+    try{if(!toastLayer.matches(":popover-open"))toastLayer.showPopover()}catch(e){}
+  });
+  document.querySelectorAll("dialog").forEach(function(dialog){
+    toastDialogObserver.observe(dialog,{attributes:true,attributeFilter:["open"]});
+  });
 }
 
 /* ---------- flagged alerts ---------- */
