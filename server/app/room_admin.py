@@ -684,10 +684,11 @@ async def add_role_members(room_id: int, role_id: int, body: RoleMembersIn,
         if (await cur.fetchone())["n"] != len(user_ids):
             raise HTTPException(404, "One or more selected people are not members of this room.")
         cur = await conn.execute(
-            "select count(*) as n from room_members where room_id = %s and user_id = any(%s) "
-            "and room_role = 'host'", (room_id, user_ids))
+            "select count(*) as n from room_members rm join users u on u.user_id=rm.user_id "
+            "where rm.room_id = %s and rm.user_id = any(%s) "
+            "and (rm.room_role = 'host' or u.role = 'admin')", (room_id, user_ids))
         if (await cur.fetchone())["n"]:
-            raise HTTPException(400, "Custom roles can't be assigned to the room host.")
+            raise HTTPException(400, "Custom roles can't be assigned to hosts or administrators.")
         async with conn.transaction():
             for user_id in user_ids:
                 await conn.execute(
