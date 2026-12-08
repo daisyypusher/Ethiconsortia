@@ -79,7 +79,9 @@ Depending on the message and your permissions, you may be able to:
 - React to a message with an emoji. Both the message reaction picker and message composer emoji picker include search across emoji categories and flag names. On phones and tablets, emojis are arranged in one continuous vertical feed by category, from Frequently Used through Smileys, Animals, Food, Activities, and the remaining categories. Scrolling updates the active category icon; tapping a category jumps to that section. The reaction picker opens in a centered modal, while the message composer picker stays above the composer. On desktop, both remain compact popovers.
 - Use different emoji reactions on the same message.
 - Select a reaction to see who reacted. You can remove your own reaction from that list; the popup closes and the reaction disappears immediately while the server confirms the change. If removal fails, the app refreshes the server state and restores the reaction if it is still present, so you can try again.
-- Open a message's three-dot menu to edit your own message or copy its text. The room can see message edit history.
+- Swipe an incoming message to the right, or your own message to the left, to reply. Replies show the original message preview; replying to you adds a red unread badge to that conversation.
+- Open a message's three-dot menu to edit your own message, copy its text, or forward it to multiple eligible sub-rooms and direct messages. Forwarded messages retain their attachments and identify the original sender; reactions are not copied.
+- Forwarding is controlled by the room's **Forward messages** role permission. You must be a member of each destination room and have both **Send messages** and **Forward messages** access there.
 - Use message tags where they are available, such as **Announcement** or **Question**.
 
 On a touch device, press and hold a message to open its quick actions. You can also use the message's action menu.
@@ -102,8 +104,8 @@ Direct Messages keep their own message history and follow the room's existing me
 - Use **Search room members** to find a member in that room. Members with Offline status remain in search results. Search fields show a leading magnifying-glass icon, and long placeholders truncate with an ellipsis.
 - Profile pictures show a bottom-right presence indicator: green for Online and gray for Offline.
 - A small dot beside a room icon means at least one of its sub-rooms has unread messages. Selecting that room turns the dot into the selected-room indicator.
-- A red badge on a room icon appears only when you have unread mentions in that room. Counts are abbreviated for large totals.
-- Reading a sub-room clears its unread dot and any mention badge for that sub-room.
+- A red badge on a room icon appears when you have unread mentions or replies in that room. Counts are abbreviated for large totals.
+- Reading a sub-room clears its unread dot and its mention/reply badge.
 - The flagged-messages control, when available to your account, opens messages that have been flagged for review.
 
 ## 7. Manage your profile and account
