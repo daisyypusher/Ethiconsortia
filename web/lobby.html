@@ -375,6 +375,7 @@ function composerRememberSelection(){
   if(selection.focusNode!==root&&!root.contains(selection.focusNode))return;
   root._composerSelectionStart=composerOffsetAt(root,selection.anchorNode,selection.anchorOffset);
   root._composerSelectionEnd=composerOffsetAt(root,selection.focusNode,selection.focusOffset);
+  root._composerSavedRange=selection.getRangeAt(0).cloneRange();
 }
 function composerSetSelection(start,end){
   var root=$("msg"),selection=window.getSelection();
@@ -424,8 +425,8 @@ function setupComposerEditor(){
     }}
   });
   root.setSelectionRange=composerSetSelection;
-  root._composerSelectionStart=0;root._composerSelectionEnd=0;
-  ["keyup","mouseup","pointerup","input","focus"].forEach(function(type){
+  root._composerSelectionStart=0;root._composerSelectionEnd=0;root._composerSavedRange=null;
+  ["keyup","mouseup","pointerup","input","focus","blur"].forEach(function(type){
     root.addEventListener(type,composerRememberSelection);
   });
   document.addEventListener("selectionchange",function(){
@@ -1086,7 +1087,6 @@ async function openChat(c){
   closeMentionSuggestions();
   mentionMembers=[];mentionSubroomId=null;mentionLoadError=null;
   if(c.thread_id){selectedMentions=[];mentionLastValue=$("msg").value}
-  else loadMentionMembers();
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
     subRoomLabel(c);
   $("feed").textContent="";
@@ -1573,18 +1573,26 @@ async function copyMessageText(value){
 
 function insertEmoji(emoji){
   var input=$("msg");
-  var value=input.value;
-  var start=Math.max(0,Math.min(input.selectionStart,value.length));
-  var end=Math.max(start,Math.min(input.selectionEnd,value.length));
+  var saved=input._composerSavedRange;
+  var selection=window.getSelection();
+  var range=null;
+  if(saved&&input.contains(saved.commonAncestorContainer))range=saved.cloneRange();
+  else if(selection&&selection.rangeCount&&input.contains(selection.getRangeAt(0).commonAncestorContainer))
+    range=selection.getRangeAt(0).cloneRange();
+  else{
+    range=document.createRange();
+    range.selectNodeContents(input);
+    range.collapse(false);
+  }
   var source=flagSvgUrl(emoji);
 
-  // Restore the editor's saved caret before inserting. Replacing the editor's
-  // value resets its DOM selection and can send later emoji to the wrong edge.
-  input.focus();
-  composerSetSelection(start,end);
-  var selection=window.getSelection();
-  if(!selection||!selection.rangeCount)return;
-  var range=selection.getRangeAt(0);
+  // Restore the exact DOM range after focus returns from the picker.
+  input.focus({preventScroll:true});
+  selection=window.getSelection();
+  if(!selection)return;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  range=selection.getRangeAt(0);
   range.deleteContents();
 
   var inserted;
@@ -1607,6 +1615,7 @@ function insertEmoji(emoji){
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
+  input._composerSavedRange=range.cloneRange();
   composerRememberSelection();
   input.dispatchEvent(new Event("input",{bubbles:true}));
   rememberEmojiUsage(emoji);
@@ -2326,7 +2335,7 @@ function syncMentionOffsets(nextValue){
 }
 async function loadMentionMembers(){
   var room=current,activeSub=sub;
-  if(!room||!activeSub||activeSub.thread_id||!activeSub.can_send)return;
+  if(!room||!activeSub||activeSub.thread_id)return;
   var roomId=activeSub.sub_room_id;
   if(mentionSubroomId===roomId)return;
   if(mentionMembersRequest&&mentionMembersRequest.roomId===roomId){
@@ -2343,11 +2352,11 @@ async function loadMentionMembers(){
     mentionSubroomId=roomId;
     mentionLoadError=null;
     if(mentionState)drawMentionSuggestions();
-  }).catch(function(){
+  }).catch(function(error){
     if(current===room&&sub===activeSub){
       mentionMembers=[];
       mentionSubroomId=null;
-      mentionLoadError={roomId:roomId};
+      mentionLoadError={roomId:roomId,message:error&&error.message?error.message:"Request failed"};
       if(mentionState)drawMentionSuggestions();
     }
   }).finally(function(){
@@ -2362,7 +2371,7 @@ function drawMentionSuggestions(){
   if(mentionSubroomId!==sub.sub_room_id){
     box.textContent="";
     box.appendChild(el("div","mention-empty",mentionLoadError&&mentionLoadError.roomId===sub.sub_room_id
-      ?"Couldn’t load member suggestions. Type again to retry.":"Loading room members…"));
+      ?("Couldn’t load member suggestions: "+mentionLoadError.message+". Type again to retry."):"Loading room members…"));
     box.hidden=false;
     return;
   }
@@ -2422,8 +2431,14 @@ function insertMention(person){
   closeMentionSuggestions();input.focus();
 }
 async function updateMentionSuggestions(){
-  var input=$("msg"),value=input.value,caret=input.selectionStart;
-  if(!sub||sub.thread_id||!sub.can_send){closeMentionSuggestions();return}
+  var input=$("msg");
+  composerRememberSelection();
+  var value=input.value;
+  var selection=window.getSelection();
+  var hasEditorSelection=selection&&selection.rangeCount&&input.contains(selection.getRangeAt(0).commonAncestorContainer);
+  var caret=hasEditorSelection?composerOffsetAt(input,selection.focusNode,selection.focusOffset):
+    (Number.isInteger(input._composerSelectionEnd)?input._composerSelectionEnd:value.length);
+  if(!sub||sub.thread_id||!composerWritable){closeMentionSuggestions();return}
   var at=value.lastIndexOf("@",Math.max(0,caret-1));
   if(at<0||(at>0&&/[\p{L}\p{N}_]/u.test(value.slice(at-1,at)))){
     closeMentionSuggestions();return;
@@ -2440,6 +2455,7 @@ async function updateMentionSuggestions(){
   drawMentionSuggestions();
 }
 $("msg").addEventListener("input",function(){
+  composerRememberSelection();
   syncMentionOffsets(this.value);
   updateSendVisibility();
   updateMentionSuggestions();
@@ -2448,6 +2464,9 @@ $("msg").addEventListener("click",updateMentionSuggestions);
 $("msg").addEventListener("keyup",function(event){
   if(["ArrowUp","ArrowDown","Enter","Escape"].includes(event.key))return;
   updateMentionSuggestions();
+});
+$("msg").addEventListener("compositionend",function(){
+  composerRememberSelection();updateMentionSuggestions();
 });
 $("msg").addEventListener("keydown",function(event){
   var box=$("mention-suggestions");
