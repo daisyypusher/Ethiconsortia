@@ -2558,3 +2558,15 @@ input[type="search"]::placeholder {
     display:block !important;
   }
 }
+
+
+/* Give the mobile composer emoji picker enough room for three visible emoji rows. */
+@media (max-width: 1023px) {
+  .chat:has(#emoji-picker:not([hidden])) .feed {
+    padding-bottom: calc(min(44dvh, 390px) + 24px);
+  }
+  .message-input-wrap .emoji-picker:not([hidden]) {
+    height: min(44dvh, 390px);
+    max-height: min(44dvh, 390px);
+  }
+}
