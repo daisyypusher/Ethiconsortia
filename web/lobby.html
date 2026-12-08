@@ -2762,25 +2762,31 @@ function openMember(p){
     perms.onclick=async function(){
       try{
         var base="/api/rooms/"+current.room_id+"/members/"+p.user_id+"/permissions";
-        var items=[
-          {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat",checked:p.permissions.can_send_messages},
-          {key:"can_read_history",label:"Read message history",description:"View previous messages in this room",checked:p.permissions.can_read_history},
-          {key:"can_manage_members",label:"Manage members",description:"Use member-management actions",checked:p.permissions.can_manage_members},
-          {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words",checked:p.permissions.can_manage_room_settings,disabled:!p.can_edit_room_settings_permission}
+        var permissionDefs=[
+          {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat"},
+          {key:"can_read_history",label:"Read message history",description:"View previous messages in this room"},
+          {key:"can_manage_members",label:"Manage members",description:"Use member-management actions"},
+          {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words",hostOnly:true}
         ];
-        if(p.can_edit_mute_permission){
+        var items=[];
+        permissionDefs.forEach(function(def){
+          var disabled=def.hostOnly&&!p.can_edit_room_settings_permission;
           items.push(
-            {key:"mute_override",label:"Override role-based mute permission",description:"Set a personal allow or deny instead of using assigned roles",checked:p.permissions.can_mute_subrooms!==null},
-            {key:"mute_allowed",label:"Allow muting subrooms",description:"Only applies when the individual override is enabled",checked:p.permissions.can_mute_subrooms===true}
+            {key:"override_"+def.key,label:"Override role permission · "+def.label,
+             description:"Turn off to inherit the member's assigned role permissions",
+             checked:p.permissions[def.key]!==null,disabled:disabled},
+            {key:def.key,label:def.label,description:def.description,
+             checked:p.permissions[def.key]===true,disabled:disabled}
           );
-        }
+        });
         var values=await showToggleSettings("Member permissions",
-          "Choose what this member can do in the current room.",[{heading:"Room access",items:items}]);
+          "Choose personal exceptions to this member's assigned role permissions. Turn off an override to inherit role settings.",
+          [{heading:"Individual overrides",items:items}]);
         if(!values)return;
-        if(p.can_edit_mute_permission){
-          values.can_mute_subrooms=values.mute_override?values.mute_allowed:null;
-          delete values.mute_override;delete values.mute_allowed;
-        }
+        permissionDefs.forEach(function(def){
+          values[def.key]=values["override_"+def.key]?values[def.key]:null;
+          delete values["override_"+def.key];
+        });
         await api(base,{method:"PUT",headers:JH,body:JSON.stringify(values)});
         toast("Member permissions saved");
         peopleSig="";loadPeople();
@@ -2923,50 +2929,72 @@ function roomTools(){
   });
   roomToolButton("Roles",async function(){
     var roles=await api("/api/rooms/"+r.room_id+"/roles");
-    var canManageMute=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
-    if(canManageMute&&roles.length){
-      var groups=roles.map(function(role){
+    var canManageRoles=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
+    if(!canManageRoles){roomToolAlert("Only the host or an administrator can edit role permissions.");return}
+    var defs=[
+      {key:"can_send_messages",label:"Send messages",description:"Post messages and participate in chat"},
+      {key:"can_read_history",label:"Read message history",description:"View previous messages in this room"},
+      {key:"can_manage_members",label:"Manage members",description:"Use member-management actions"},
+      {key:"can_manage_room_settings",label:"Manage Room Settings",description:"Edit room details, sub-rooms and filtered words"},
+      {key:"can_mute_subrooms",label:"Allow muting sub-rooms",description:"Members can mute eligible sub-rooms; Announcements remain unmutable"}
+    ];
+    var groups=roles.map(function(role){
+      var items=[];
+      defs.forEach(function(def){
         if(role.is_system){
-          return {heading:role.role_name+" · protected",items:[
-            {key:"mute_"+role.role_id,label:"Allow muting sub-rooms",description:"Default permission for verified "+role.role_name.toLowerCase()+" accounts",checked:role.can_mute===true}
-          ]};
+          items.push({key:"role_"+role.role_id+"_"+def.key,label:def.label,
+            description:def.description,checked:role[def.key]===true});
+        }else{
+          items.push(
+            {key:"override_"+role.role_id+"_"+def.key,label:"Override inherited permission · "+def.label,
+             description:"Turn off to inherit the Student or Professor role permission",
+             checked:role[def.key]!==null},
+            {key:"role_"+role.role_id+"_"+def.key,label:def.label,
+             description:def.description,checked:role[def.key]===true}
+          );
         }
-        return {heading:role.role_name,items:[
-          {key:"mute_override_"+role.role_id,label:"Override Student or Professor permission",description:"When off, this role inherits the member's protected system role",checked:role.can_mute!==null},
-          {key:"mute_allow_"+role.role_id,label:"Allow muting sub-rooms",description:"When override is on, unchecked means deny",checked:role.can_mute===true}
-        ]};
       });
-      var values=await showToggleSettings("Role permissions",
-        "Configure sub-room muting by role. Individual member overrides take priority, and Deny wins when assigned roles conflict. Administrators bypass restrictions; Announcements can never be muted.",
-        groups);
-      if(!values)return;
-      for(var i=0;i<roles.length;i++){
-        var role=roles[i],allowed=role.is_system
-          ?values["mute_"+role.role_id]
-          :(values["mute_override_"+role.role_id]?values["mute_allow_"+role.role_id]:null);
-        if(allowed!==role.can_mute){
-          await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/mute-permission",
-            {method:"PUT",headers:JH,body:JSON.stringify({can_mute:allowed})});
-        }
-      }
-      toast("Role permissions saved");
+      return {heading:role.role_name+(role.is_system?" · protected":""),items:items};
+    });
+    var values=await showToggleSettings("Role permissions",
+      "Set the permissions granted by each role. Deny wins when assigned roles conflict. Individual member overrides take priority. Administrators bypass restrictions.",
+      groups);
+    if(!values)return;
+    for(var i=0;i<roles.length;i++){
+      var role=roles[i],payload={};
+      defs.forEach(function(def){
+        var key="role_"+role.role_id+"_"+def.key;
+        payload[def.key]=role.is_system?values[key]:
+          (values["override_"+role.role_id+"_"+def.key]?values[key]:null);
+      });
+      await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id+"/permissions",
+        {method:"PUT",headers:JH,body:JSON.stringify(payload)});
     }
-    var label=roles.length?roles.map(function(x,i){
-      return (i+1)+". "+x.role_name+(x.is_system?" · protected":"");
-    }).join("\n"):"No roles yet.";
-    var name=await roomToolPrompt(label+"\n\nEnter a new role name, or type a role number to delete it:");
+    toast("Role permissions saved");
+    await refreshRoomFromTools(r);
+  });
+  roomToolButton("Create Role",async function(){
+    var canManageRoles=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
+    if(!canManageRoles){roomToolAlert("Only the host or an administrator can create roles.");return}
+    var name=await roomToolPrompt("Enter a name for the new role:");
     if(name===null||!name.trim())return;
-    var n=Number(name);
-    if(n&&roles[n-1]){
-      if(roles[n-1].is_system){roomToolAlert("Student and Professor are protected system roles.");return}
-      if(await roomToolConfirm("Delete role "+roles[n-1].role_name+"?")){
-        await api("/api/rooms/"+r.room_id+"/roles/"+roles[n-1].role_id,{method:"DELETE"});
-        toast("Role deleted");
-      }
-    }else{
-      await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name})});
-      toast("Role created");
-    }
+    await api("/api/rooms/"+r.room_id+"/roles",{method:"POST",headers:JH,body:JSON.stringify({role_name:name.trim()})});
+    toast("Role created");
+    await refreshRoomFromTools(r);
+  });
+  roomToolButton("Delete Role",async function(){
+    var canManageRoles=r.room_role==="host"||roomSettings.is_department_admin||me.role==="admin";
+    if(!canManageRoles){roomToolAlert("Only the host or an administrator can delete roles.");return}
+    var roles=await api("/api/rooms/"+r.room_id+"/roles");
+    var deletable=roles.filter(function(role){return !role.is_system});
+    if(!deletable.length){roomToolAlert("There are no roles available to delete.");return}
+    var list=deletable.map(function(role,i){return (i+1)+". "+role.role_name}).join("\n");
+    var choice=Number(await roomToolPrompt("Choose a role to delete:\n"+list));
+    if(!choice||!deletable[choice-1])return;
+    var role=deletable[choice-1];
+    if(!await roomToolConfirm("Delete role "+role.role_name+"?"))return;
+    await api("/api/rooms/"+r.room_id+"/roles/"+role.role_id,{method:"DELETE"});
+    toast("Role deleted");
     await refreshRoomFromTools(r);
   });
   roomToolButton("Manage filtered words",async function(){openWordsDialog()});

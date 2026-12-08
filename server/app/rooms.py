@@ -115,9 +115,11 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
                         "(%s, 'Student', 'student'), (%s, 'Professor', 'professor')",
                         (room["room_id"], room["room_id"]))
                     await conn.execute(
-                        "insert into room_role_mute_permissions (room_id, role_id, can_mute) "
-                        "select room_id, role_id, false from room_roles "
-                        "where room_id = %s and system_key is not null",
+                        "insert into room_role_permissions "
+                        "(room_id, role_id, can_send_messages, can_read_history, can_manage_members, "
+                        "can_manage_room_settings, can_mute_subrooms) "
+                        "select room_id, role_id, true, true, (system_key = 'professor'), false, false "
+                        "from room_roles where room_id = %s and system_key is not null",
                         (room["room_id"],))
                     await conn.execute(
                         "insert into room_member_roles (room_id, user_id, role_id) "

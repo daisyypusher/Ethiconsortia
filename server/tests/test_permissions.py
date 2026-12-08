@@ -5,7 +5,7 @@ import unittest
 # A dummy URL keeps these pure permission tests independent of a live database.
 os.environ.setdefault("DATABASE_URL", "postgresql://test:test@127.0.0.1:5432/test")
 
-from app.chat import _perms, resolve_mute_permission
+from app.chat import _perms, resolve_mute_permission, resolve_role_permission
 from app.room_admin import _can_manage_members, _can_manage_room_settings
 
 
@@ -124,12 +124,6 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         self.assertFalse(resolve_mute_permission(
             "student", None, [True, False], True, kind="text"))
 
-    def test_individual_permission_has_highest_priority(self):
-        self.assertTrue(resolve_mute_permission(
-            "student", True, [False], False, kind="text"))
-        self.assertFalse(resolve_mute_permission(
-            "professor", False, [True], True, kind="text"))
-
     def test_administrators_bypass_mute_restrictions(self):
         self.assertTrue(resolve_mute_permission(
             "admin", False, [False], False, kind="text"))
@@ -143,6 +137,17 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         }
         locked = {"everyone_read": False, "everyone_send": False, "everyone_upload": False}
         self.assertEqual(_perms(admin, False, locked), (True, True, True))
+
+    def test_role_permissions_inherit_when_unset(self):
+        self.assertTrue(resolve_role_permission(True, [None, None]))
+        self.assertFalse(resolve_role_permission(False, [None, None]))
+
+    def test_role_permission_deny_wins(self):
+        self.assertFalse(resolve_role_permission(True, [True, False]))
+
+    def test_individual_permission_overrides_roles(self):
+        self.assertTrue(resolve_role_permission(False, [False], True))
+        self.assertFalse(resolve_role_permission(True, [True], False))
 
     def test_announcement_subrooms_can_never_be_muted(self):
         self.assertFalse(resolve_mute_permission(

@@ -60,10 +60,10 @@ create table room_members (
   room_id            bigint not null references rooms(room_id) on delete cascade,
   user_id            bigint not null references users(user_id) on delete cascade,
   room_role          text not null default 'member' check (room_role in ('host','member')),
-  can_send_messages  boolean not null default true,
-  can_read_history   boolean not null default true,
-  can_manage_members boolean not null default false,
-  can_manage_room_settings boolean not null default false,
+  can_send_messages  boolean,
+  can_read_history   boolean,
+  can_manage_members boolean,
+  can_manage_room_settings boolean,
   joined_at          timestamptz not null default now(),
   primary key (room_id, user_id)
 );
@@ -191,9 +191,23 @@ create table room_roles (
   role_id   bigint generated always as identity primary key,
   room_id   bigint not null references rooms(room_id) on delete cascade,
   role_name text not null check (char_length(role_name) between 1 and 30),
+  system_key text check (system_key is null or system_key in ('student','professor')),
   unique (room_id, role_id)
 );
 create unique index room_roles_name_lower on room_roles (room_id, lower(role_name));
+create unique index room_roles_system_key_unique on room_roles (room_id, system_key) where system_key is not null;
+
+create table room_role_permissions (
+  room_id bigint not null references rooms(room_id) on delete cascade,
+  role_id bigint not null references room_roles(role_id) on delete cascade,
+  can_send_messages boolean,
+  can_read_history boolean,
+  can_manage_members boolean,
+  can_manage_room_settings boolean,
+  can_mute_subrooms boolean,
+  primary key (room_id, role_id)
+);
+alter table room_role_permissions enable row level security;
 
 create table room_member_roles (
   room_id bigint not null,

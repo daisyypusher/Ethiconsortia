@@ -175,10 +175,13 @@ async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
 
 async def _member(conn, room_id: int, user_id: int):
     cur = await conn.execute(
-        "select rm.room_role, rm.can_send_messages, rm.can_read_history, rm.can_manage_members, "
-        "rm.can_manage_room_settings, u.role as account_role "
-        "from room_members rm join users u on u.user_id = rm.user_id "
-        "where rm.room_id = %s and rm.user_id = %s",
+        "select rm.room_role, coalesce(rm.can_send_messages, case when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_send_messages is false) then false when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_send_messages is true) then true else coalesce(base.can_send_messages, true) end) as can_send_messages, "
+        "coalesce(rm.can_read_history, case when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_read_history is false) then false when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_read_history is true) then true else coalesce(base.can_read_history, true) end) as can_read_history, coalesce(rm.can_manage_members, case when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_manage_members is false) then false when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_manage_members is true) then true else coalesce(base.can_manage_members, false) end) as can_manage_members, "
+        "coalesce(rm.can_manage_room_settings, case when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_manage_room_settings is false) then false when exists (select 1 from room_member_roles mr join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null and p.can_manage_room_settings is true) then true else coalesce(base.can_manage_room_settings, false) end) as can_manage_room_settings, u.role as account_role "
+        "from room_members rm join users u on u.user_id=rm.user_id "
+        "left join room_roles br on br.room_id=rm.room_id and br.system_key=u.role "
+        "left join room_role_permissions base on base.room_id=br.room_id and base.role_id=br.role_id "
+        "where rm.room_id=%s and rm.user_id=%s",
         (room_id, user_id))
     m = await cur.fetchone()
     dept_admin = await _is_dept_admin(conn, room_id, user_id)
@@ -232,21 +235,24 @@ async def _role_permissions(conn, room_id: int, sub_room_id: int, user_id: int):
 
 
 
+def resolve_role_permission(default_permission, role_permissions, individual_override=None) -> bool:
+    if individual_override is not None:
+        return bool(individual_override)
+    role_permissions = [value for value in (role_permissions or []) if value is not None]
+    if False in role_permissions:
+        return False
+    if True in role_permissions:
+        return True
+    return bool(default_permission)
+
+
 def resolve_mute_permission(account_role, individual_override, role_permissions,
                             default_permission, *, kind, is_admin=False) -> bool:
     if kind == "announcement":
         return False
     if account_role == "admin" or is_admin:
         return True
-    if individual_override is not None:
-        return bool(individual_override)
-    role_permissions = role_permissions or []
-    # Deny wins if a member has conflicting custom-role overrides.
-    if False in role_permissions:
-        return False
-    if True in role_permissions:
-        return True
-    return bool(default_permission)
+    return resolve_role_permission(default_permission, role_permissions)
 
 
 async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
@@ -255,18 +261,15 @@ async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind:
             member.get("account_role"), None, (), False,
             kind=kind, is_admin=bool(member.get("is_dept_admin")))
     cur = await conn.execute(
-        "select rm.can_mute_subrooms, "
-        "coalesce((select p.can_mute from room_member_roles base_role "
-        "join room_roles base_rr on base_rr.room_id = base_role.room_id "
-        "and base_rr.role_id = base_role.role_id and base_rr.system_key = u.role "
-        "join room_role_mute_permissions p on p.room_id = base_rr.room_id "
-        "and p.role_id = base_rr.role_id "
-        "where base_role.room_id = rm.room_id and base_role.user_id = rm.user_id), false) as default_permission, "
-        "coalesce((select array_agg(p.can_mute) from room_member_roles mr "
-        "join room_roles rr on rr.room_id = mr.room_id and rr.role_id = mr.role_id "
-        "join room_role_mute_permissions p on p.room_id = rr.room_id and p.role_id = rr.role_id "
-        "where mr.room_id = rm.room_id and mr.user_id = rm.user_id "
-        "and rr.system_key is null), ARRAY[]::boolean[]) as role_permissions "
+        "select coalesce((select p.can_mute_subrooms from room_member_roles base_role "
+        "join room_roles base_rr on base_rr.room_id=base_role.room_id and base_rr.role_id=base_role.role_id "
+        "and base_rr.system_key=u.role join room_role_permissions p on p.room_id=base_rr.room_id "
+        "and p.role_id=base_rr.role_id), false) as default_permission, "
+        "coalesce((select array_agg(p.can_mute_subrooms) from room_member_roles mr "
+        "join room_roles rr on rr.room_id=mr.room_id and rr.role_id=mr.role_id "
+        "join room_role_permissions p on p.room_id=rr.room_id and p.role_id=rr.role_id "
+        "where mr.room_id=rm.room_id and mr.user_id=rm.user_id and rr.system_key is null "
+        "and p.can_mute_subrooms is not null), ARRAY[]::boolean[]) as role_permissions "
         "from room_members rm join users u on u.user_id = rm.user_id "
         "where rm.room_id = %s and rm.user_id = %s",
         (room_id, user_id))
@@ -274,8 +277,8 @@ async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind:
     if not row:
         return False
     return resolve_mute_permission(
-        member.get("account_role"), row["can_mute_subrooms"],
-        row["role_permissions"], row["default_permission"], kind=kind)
+        member.get("account_role"), None, row["role_permissions"],
+        row["default_permission"], kind=kind)
 
 
 async def _is_sub_room_muted(conn, sub_room_id: int, user_id: int) -> bool:

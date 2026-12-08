@@ -37,7 +37,7 @@ async def people(room_id: int, user=Depends(current_user)):
         cur = await conn.execute(
             "select u.user_id, u.full_name, u.username, u.role, u.school_department_name, u.bio, u.avatar_path, "
             "rm.room_role, rm.joined_at, rm.can_send_messages, rm.can_read_history, "
-            "rm.can_manage_members, rm.can_manage_room_settings, rm.can_mute_subrooms, " + PRESENCE_SQL + " as presence_status, "
+            "rm.can_manage_members, rm.can_manage_room_settings, " + PRESENCE_SQL + " as presence_status, "
             "coalesce((select json_agg(json_build_object("
             "'role_id', rr.role_id, 'role_name', rr.role_name) order by lower(rr.role_name)) "
             "from room_member_roles mr join room_roles rr on rr.role_id = mr.role_id "
@@ -71,11 +71,9 @@ async def people(room_id: int, user=Depends(current_user)):
             "permissions": {"can_send_messages": r["can_send_messages"],
                             "can_read_history": r["can_read_history"],
                             "can_manage_members": r["can_manage_members"],
-                            "can_manage_room_settings": r["can_manage_room_settings"],
-                            "can_mute_subrooms": r["can_mute_subrooms"]},
+                            "can_manage_room_settings": r["can_manage_room_settings"]},
             "custom_roles": r["custom_roles"] or [],
             "can_edit_permissions": can_edit_permissions,
-            "can_edit_mute_permission": (v["admin"] or v["host"]) and r["role"] != "admin",
             "can_edit_room_settings_permission": v["admin"] or v["host"],
             "can_assign_roles": (v["admin"] or v["host"]) and r["room_role"] != "host",
         }

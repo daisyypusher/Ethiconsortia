@@ -43,6 +43,15 @@ class PresenceTests(unittest.TestCase):
                       "enable row level security"):
             self.assertIn(value, sql)
 
+    def test_role_permission_migration_moves_mute_and_access_permissions_to_roles(self):
+        sql = (Path(__file__).resolve().parents[1] / "migrations" /
+               "20261208_role_permission_inheritance.sql").read_text().lower()
+        for value in ("room_role_permissions", "can_send_messages", "can_read_history",
+                      "can_manage_members", "can_manage_room_settings", "can_mute_subrooms",
+                      "drop column if exists can_mute_subrooms",
+                      "alter column can_mute_subrooms drop not null"):
+            self.assertIn(value, sql)
+
 
 if __name__ == "__main__":
     unittest.main()
