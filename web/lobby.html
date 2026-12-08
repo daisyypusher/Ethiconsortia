@@ -753,6 +753,17 @@ function fmt(iso){
   return d.toDateString()===new Date().toDateString()
     ? t : d.toLocaleDateString([],{month:"short",day:"numeric"})+", "+t;
 }
+function formatMessageTimestamp(iso){
+  var date=new Date(iso),now=new Date();
+  if(!Number.isFinite(date.getTime()))return "";
+  var time=date.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"});
+  if(date.getFullYear()===now.getFullYear()&&
+     date.getMonth()===now.getMonth()&&
+     date.getDate()===now.getDate())return time;
+  return date.toLocaleDateString("en-US",{
+    month:"numeric",day:"numeric",year:"2-digit"
+  })+", "+time;
+}
 // a chat is either a sub-room (has sub_room_id) or a private thread (has thread_id)
 function keyOf(c){return c.thread_id?"d"+c.thread_id:"s"+c.sub_room_id}
 function msgsUrl(c){
@@ -2195,8 +2206,17 @@ function build(m){
 
     var head=el("div","msg-head");
     head.appendChild(el("span","msg-name",m.name));
+    var senderTime=el("time","msg-time message-timestamp",formatMessageTimestamp(m.created_at));
+    senderTime.dateTime=m.created_at;
+    head.appendChild(senderTime);
     if(m.role!=="student")head.appendChild(el("span","badge",m.role==="admin"?"Admin":"Professor"));
     col.appendChild(head);
+  }
+
+  if(m.mine){
+    var ownTime=el("time","msg-time message-timestamp",formatMessageTimestamp(m.created_at));
+    ownTime.dateTime=m.created_at;
+    col.appendChild(ownTime);
   }
 
   var messageTag=null;
@@ -2387,12 +2407,6 @@ function build(m){
   reactions.appendChild(peoplePopover);
   col.appendChild(reactions);
 
-  var meta=el("div","msg-meta");
-  var t=el("time","msg-time",fmt(m.created_at));
-  t.dateTime=m.created_at;
-  meta.appendChild(t);
-
-  col.appendChild(meta);
   row.appendChild(col);
   return row;
 }
