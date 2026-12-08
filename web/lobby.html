@@ -1349,6 +1349,8 @@ var EMOJI_SEARCH_TERMS={
 };
 
 function fillEmojiPicker(box,onPick,enableSearch){
+  // Every newly opened emoji picker starts at Frequently Used.
+  activeEmojiCategory="frequent";
   box.textContent="";
   var tabs=el("div","emoji-category-tabs");
   tabs.setAttribute("role","tablist");
