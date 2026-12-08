@@ -2177,10 +2177,8 @@ function build(m){
     systemCol.appendChild(systemFiles);
     var systemReactions=el("div","reaction-list");systemReactions.hidden=true;
     systemCol.appendChild(systemReactions);
-    var systemMeta=el("div","msg-meta");
-    var systemTime=el("time","msg-time",fmt(m.created_at));
-    systemTime.dateTime=m.created_at;systemMeta.appendChild(systemTime);
-    systemCol.appendChild(systemMeta);systemRow.appendChild(systemCol);
+    /* Room-join announcements are informational notices, not timestamped chat messages. */
+    systemRow.appendChild(systemCol);
     return systemRow;
   }
   var row=el("div","msg"+(m.mine?" mine":"")),col=el("div","msg-col");
@@ -2994,6 +2992,7 @@ function openMember(p){
   if(p.info){
     rows.push(["Username","@"+p.info.username]);
     if(p.info.department)rows.push(["Department",p.info.department]);
+    rows.push(["Joined",fmt(p.info.joined_at)]);
     rows.push(["Warnings",p.info.warnings+" / 3"]);
   }
   if(p.custom_roles&&p.custom_roles.length)rows.push(["Roles",p.custom_roles.map(function(r){return r.role_name}).join(", ")]);
