@@ -2328,6 +2328,10 @@ function drawMentionSuggestions(){
     copy.appendChild(el("small",null,"@"+person.username));
     button.appendChild(avatar);
     button.appendChild(copy);
+    // Keep the contenteditable selection alive while a suggestion is tapped.
+    // Mobile browsers otherwise move focus to the button before click fires.
+    button.addEventListener("pointerdown",function(event){event.preventDefault()});
+    button.addEventListener("mousedown",function(event){event.preventDefault()});
     button.onclick=function(){insertMention(person)};
     box.appendChild(button);
   });
@@ -2336,7 +2340,10 @@ function drawMentionSuggestions(){
 function insertMention(person){
   var input=$("msg"),state=mentionState;
   if(!state)return;
-  var value=input.value,caret=input.selectionStart;
+  var value=input.value;
+  // Use the caret captured when the suggestion list was opened. This remains
+  // stable when a mouse/touch interaction briefly moves focus away from the editor.
+  var caret=Math.max(state.start+1,Math.min(Number.isInteger(state.caret)?state.caret:input.selectionStart,value.length));
   var before=value.slice(0,state.start),after=value.slice(caret);
   var token="@"+person.name;
   var inserted=token+" ";
@@ -2361,7 +2368,7 @@ async function updateMentionSuggestions(){
   }
   var query=value.slice(at+1,caret);
   if(/[\r\n]/.test(query)||query.length>60){closeMentionSuggestions();return}
-  mentionState={start:at,query:query};
+  mentionState={start:at,caret:caret,query:query};
   mentionActiveIndex=0;
   if(mentionSubroomId!==sub.sub_room_id)await loadMentionMembers();
   if(!mentionState||!sub||sub.thread_id)return;
