@@ -327,7 +327,7 @@ var selectedFiles=[],sending=false,drafts={},composerWritable=false,composerUplo
 var CHAT_EMOJIS=["😀","😂","🥰","😍","😊","😎","😭","😮","😢","😡","👍","👎","❤️","🔥","🎉","👏","🙏","💯"];
 var dms=[],me=null,unreadAll=[],unreadByRoom={},unreadBySubroom={},
     mentionByRoom={},mentionBySubroom={},unreadByThread={},unreadSig="";
-var mentionMembers=[],mentionSubroomId=null,mentionMembersRequest=null,
+var mentionMembers=[],mentionSubroomId=null,mentionMembersRequest=null,mentionLoadError=null,
     selectedMentions=[],mentionState=null,mentionActiveIndex=0,mentionLastValue="";
 var recentReactionEmojis=[],recentReactionSave=Promise.resolve(),messageData={};
 var frequentEmojiUsage=[],emojiUsageSave=Promise.resolve(),activeEmojiCategory="frequent";
@@ -425,8 +425,11 @@ function setupComposerEditor(){
   });
   root.setSelectionRange=composerSetSelection;
   root._composerSelectionStart=0;root._composerSelectionEnd=0;
-  ["keyup","mouseup","input","focus"].forEach(function(type){
+  ["keyup","mouseup","pointerup","input","focus"].forEach(function(type){
     root.addEventListener(type,composerRememberSelection);
+  });
+  document.addEventListener("selectionchange",function(){
+    if(document.activeElement===root||root.contains(document.activeElement))composerRememberSelection();
   });
   $("emoji-toggle").addEventListener("pointerdown",composerRememberSelection);
   root.addEventListener("keydown",function(event){if(event.key==="Enter")event.preventDefault()});
@@ -450,8 +453,18 @@ function setupComposerEditor(){
       composerSetSelection(Math.min(caret,4000));
       value=composerNodeText(root);
     }
+    if(!value.length){
+      root.replaceChildren();
+      root._composerSelectionStart=root._composerSelectionEnd=0;
+      if(document.activeElement===root)composerSetSelection(0);
+    }
     root.dataset.empty=value.length?"false":"true";
   });
+  if(typeof MutationObserver!=="undefined"){
+    new MutationObserver(function(){
+      root.dataset.empty=composerNodeText(root).length?"false":"true";
+    }).observe(root,{childList:true,characterData:true,subtree:true});
+  }
   root.dataset.empty="true";
 }
 
@@ -760,7 +773,7 @@ async function pick(r){
   closeMentionSuggestions();
   drawRail();closeChat();
   selectedMentions=[];mentionLastValue="";
-  mentionMembers=[];mentionSubroomId=null;
+  mentionMembers=[];mentionSubroomId=null;mentionLoadError=null;
   $("app").classList.remove("subs-open");syncScrim();
   $("adms").textContent="";$("adms-head").hidden=true;
   peopleSig="";if(peopleOpen)loadPeople();
@@ -1071,7 +1084,7 @@ async function openChat(c){
   $("stage").hidden=true;$("chat").hidden=false;
   $("app").classList.remove("subs-open");syncScrim();
   closeMentionSuggestions();
-  mentionMembers=[];mentionSubroomId=null;
+  mentionMembers=[];mentionSubroomId=null;mentionLoadError=null;
   if(c.thread_id){selectedMentions=[];mentionLastValue=$("msg").value}
   else loadMentionMembers();
   $("chat-title").textContent=c.thread_id?"🔒 "+c.name+(c.admin_view&&c.room_name?" · "+c.room_name:""):
@@ -1599,19 +1612,25 @@ function insertEmoji(emoji){
   rememberEmojiUsage(emoji);
 }
 
+function setComposerEmojiPicker(open){
+  var box=$("emoji-picker"),toggle=$("emoji-toggle");
+  box.hidden=!open;
+  toggle.setAttribute("aria-expanded",open?"true":"false");
+}
 $("emoji-toggle").onclick=function(){
-  var box=$("emoji-picker");
-  box.hidden=!box.hidden;
-  $("emoji-toggle").setAttribute("aria-expanded",box.hidden?"false":"true");
-  if(!box.hidden)fillEmojiPicker(box,insertEmoji);
+  var box=$("emoji-picker"),open=box.hidden;
+  setComposerEmojiPicker(open);
+  if(open)fillEmojiPicker(box,insertEmoji);
 };
 
-// Dismiss on any tap outside the picker, including a tap on the message field.
+// Keep the picker open for every interaction inside it, including emoji picks.
+// Only a pointer interaction outside the picker (or on the message field) dismisses it.
 document.addEventListener("pointerdown",function(e){
   var box=$("emoji-picker"),toggle=$("emoji-toggle");
-  if(box.hidden||box.contains(e.target)||toggle.contains(e.target))return;
-  box.hidden=true;
-  toggle.setAttribute("aria-expanded","false");
+  if(box.hidden)return;
+  var path=typeof e.composedPath==="function"?e.composedPath():[];
+  if(path.indexOf(box)!==-1||path.indexOf(toggle)!==-1||box.contains(e.target)||toggle.contains(e.target))return;
+  setComposerEmojiPicker(false);
 },true);
 
 $("attach").onclick=function(){$("file-input").click()};
@@ -2314,6 +2333,7 @@ async function loadMentionMembers(){
     return mentionMembersRequest.promise;
   }
 
+  mentionLoadError=null;
   var request={roomId:roomId,promise:null};
   request.promise=api("/api/sub-rooms/"+roomId+"/mention-members").then(function(data){
     if(current!==room||sub!==activeSub)return;
@@ -2321,11 +2341,14 @@ async function loadMentionMembers(){
       return {user_id:person.user_id,name:person.name,username:person.username||"",avatar_url:person.avatar_url||null};
     });
     mentionSubroomId=roomId;
+    mentionLoadError=null;
     if(mentionState)drawMentionSuggestions();
   }).catch(function(){
     if(current===room&&sub===activeSub){
       mentionMembers=[];
-      mentionSubroomId=roomId;
+      mentionSubroomId=null;
+      mentionLoadError={roomId:roomId};
+      if(mentionState)drawMentionSuggestions();
     }
   }).finally(function(){
     if(mentionMembersRequest===request)mentionMembersRequest=null;
@@ -2338,7 +2361,8 @@ function drawMentionSuggestions(){
   if(!mentionState||!sub||sub.thread_id){closeMentionSuggestions();return}
   if(mentionSubroomId!==sub.sub_room_id){
     box.textContent="";
-    box.appendChild(el("div","mention-empty","Loading room members…"));
+    box.appendChild(el("div","mention-empty",mentionLoadError&&mentionLoadError.roomId===sub.sub_room_id
+      ?"Couldn’t load member suggestions. Type again to retry.":"Loading room members…"));
     box.hidden=false;
     return;
   }
