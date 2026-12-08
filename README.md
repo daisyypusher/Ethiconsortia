@@ -78,8 +78,7 @@ Depending on the message and your permissions, you may be able to:
 - React to a message with an emoji. Both the message reaction picker and message composer emoji picker include search across emoji categories and flag names. On phones and tablets, emojis are arranged in one continuous vertical feed by category, from Frequently Used through Smileys, Animals, Food, Activities, and the remaining categories. Scrolling updates the active category icon; tapping a category jumps to that section. The reaction picker opens in a centered modal, while the message composer picker stays above the composer. On desktop, both remain compact popovers.
 - Use different emoji reactions on the same message.
 - Select a reaction to see who reacted. You can remove your own reaction from that list; the popup closes and the reaction disappears immediately while the server confirms the change. If removal fails, the app refreshes the server state and restores the reaction if it is still present, so you can try again.
-- Edit your own message. The room can see its edit history.
-- Copy message text from the message actions menu.
+- Open a message's three-dot menu to edit your own message or copy its text. The room can see message edit history.
 - Use message tags where they are available, such as **Announcement** or **Question**.
 
 On a touch device, press and hold a message to open its quick actions. You can also use the message's action menu.
