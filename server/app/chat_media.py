@@ -524,6 +524,17 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
         validated = []
         for destination in body.destinations:
             if destination.kind == "room":
+                cur = await conn.execute(
+                    "select room_id from sub_rooms where sub_room_id = %s and visibility = 'public' and not is_deleted",
+                    (destination.id,))
+                destination_room = await cur.fetchone()
+                if not destination_room:
+                    raise HTTPException(404, "That destination no longer exists.")
+                cur = await conn.execute(
+                    "select 1 from room_members where room_id = %s and user_id = %s",
+                    (destination_room["room_id"], uid))
+                if not await cur.fetchone():
+                    raise HTTPException(403, "You can only forward to rooms you're a member of.")
                 access = await _access(conn, destination.id, uid)
                 if not access["can_send"] or not access.get("can_forward"):
                     raise HTTPException(403, "You need both Send Messages and Forward Messages permission in every destination.")
@@ -560,6 +571,18 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                     parent_column = "thread_id" if is_dm else "sub_room_id"
                     dest_attachment_table = "dm_message_attachments" if is_dm else "message_attachments"
                     folder = "dms" if is_dm else "rooms"
+                    if not is_dm:
+                        cur = await conn.execute(
+                            "select room_id from sub_rooms where sub_room_id = %s and visibility = 'public' and not is_deleted",
+                            (parent_id,))
+                        destination_room = await cur.fetchone()
+                        if not destination_room:
+                            raise HTTPException(404, "That destination no longer exists.")
+                        cur = await conn.execute(
+                            "select 1 from room_members where room_id = %s and user_id = %s",
+                            (destination_room["room_id"], uid))
+                        if not await cur.fetchone():
+                            raise HTTPException(403, "You can only forward to rooms you're a member of.")
                     access = await _thread(conn, parent_id, uid) if is_dm else await _access(conn, parent_id, uid)
                     if not access["can_send"] or (not is_dm and not access.get("can_forward")):
                         raise HTTPException(403, "Forwarding permission changed. Refresh and try again.")
