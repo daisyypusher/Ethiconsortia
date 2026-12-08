@@ -966,6 +966,7 @@ function setComposer(ok,canUpload){
      (sub&&sub.kind==="announcement"?"Only the host can post here.":"You can't post here.")));
 
   if(!ok)$("emoji-picker").hidden=true;
+  syncEmojiPickerSheetState();
 }
 function nearBottom(){var f=$("feed");return f.scrollHeight-f.scrollTop-f.clientHeight<80}
 function scrollDown(instant){
@@ -1464,8 +1465,14 @@ function fillEmojiPicker(box,onPick,enableSearch){
   box.appendChild(grid);
   drawCategory(activeEmojiCategory);
 }
+function syncEmojiPickerSheetState(){
+  var isOpen=!!document.querySelector(".reaction-picker:not([hidden]), #emoji-picker:not([hidden])");
+  var isMobileOrTablet=window.matchMedia&&window.matchMedia("(max-width: 1023px)").matches;
+  document.body.classList.toggle("emoji-picker-sheet-open",isOpen&&isMobileOrTablet);
+}
 function setReactionControls(toolbar,picker,trigger,more,open,pickerOpen){
   picker.hidden=!pickerOpen;
+  syncEmojiPickerSheetState();
   toolbar.classList.toggle("is-open",open);
   toolbar.classList.toggle("picker-open",pickerOpen);
   [trigger,more].forEach(function(button){
@@ -1628,6 +1635,7 @@ function setComposerEmojiPicker(open){
   var box=$("emoji-picker"),toggle=$("emoji-toggle");
   box.hidden=!open;
   toggle.setAttribute("aria-expanded",open?"true":"false");
+  syncEmojiPickerSheetState();
 }
 $("emoji-toggle").onclick=function(){
   var box=$("emoji-picker"),open=box.hidden;
