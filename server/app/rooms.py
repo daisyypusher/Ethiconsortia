@@ -55,6 +55,7 @@ async def my_rooms(user=Depends(current_user)):
             "  where b.department_id = r.department_id and b.user_id = %(me)s) "
             "and (m.user_id is not null or exists ("
             "  select 1 from users u where u.user_id = %(me)s and u.role in ('admin','supervisor') "
+            "  and r.school_id is not distinct from u.school_id "
             "  and r.department_id is not null and (u.school_department_id = r.department_id "
             "    or (u.role = 'admin' and exists (select 1 from admin_departments ad where ad.user_id = u.user_id "
             "      and ad.department_id = r.department_id))))) "
@@ -71,7 +72,7 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
     _check_logo(body.logo)
     async with pool.connection() as conn:
         cur = await conn.execute(
-            "select role, school_department_id, school_department_name from users "
+            "select role, school_id, school_department_id, school_department_name from users "
             "where user_id = %s", (user["user_id"],))
         profile = await cur.fetchone()
         requested = (body.department_id or "").strip().upper()
@@ -100,11 +101,11 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
             try:
                 async with conn.transaction():
                     cur = await conn.execute(
-                        "insert into rooms (room_name, description, host_id, invite_code, "
-                        "department_id, department_name, logo) values (%s, %s, %s, %s, %s, %s, %s) "
+                        "insert into rooms (room_name, description, host_id, invite_code, school_id, "
+                        "department_id, department_name, logo) values (%s, %s, %s, %s, %s, %s, %s, %s) "
                         "returning room_id, room_name, description, invite_code, department_id, "
                         "department_name, logo, is_archived",
-                        (name, body.description.strip(), user["user_id"], _code(), department_id,
+                        (name, body.description.strip(), user["user_id"], _code(), profile["school_id"], department_id,
                          department_name, body.logo))
                     room = await cur.fetchone()
                     await conn.execute(
@@ -152,11 +153,15 @@ async def join_room(body: JoinIn, user=Depends(current_user)):
             "Too many room invite attempts. Please try again in 10 minutes.",
         )
         cur = await conn.execute(
-            "select room_id, room_name, description, invite_code, department_id, "
+            "select room_id, room_name, description, invite_code, school_id, department_id, "
             "department_name, logo, is_archived from rooms where invite_code = %s", (code,))
         room = await cur.fetchone()
         if not room or room["is_archived"]:
             raise HTTPException(404, "No room has that code.")
+        cur = await conn.execute("select school_id from users where user_id = %s", (user["user_id"],))
+        profile = await cur.fetchone()
+        if room["school_id"] is not None and profile["school_id"] is not None and room["school_id"] != profile["school_id"]:
+            raise HTTPException(403, "This room belongs to another school.")
         cur = await conn.execute(
             "select 1 as banned from room_bans where room_id = %s and user_id = %s",
             (room["room_id"], user["user_id"]))

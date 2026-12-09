@@ -20,6 +20,7 @@ class StaffRecord:
     role: str                      # school-authoritative 'professor' | 'admin' | 'supervisor'
     department_id: str | None
     department_name: str | None
+    school_id: int | None = None
 
 
 class SchoolVerifier(Protocol):
@@ -43,8 +44,9 @@ class DbSchoolVerifier:
     """Test school: talks straight to a separate Postgres. A real school would get
     an HttpSchoolVerifier with this same redeem() method."""
 
-    def __init__(self, url: str):
+    def __init__(self, url: str, school_id: int | None = None):
         self.url = url
+        self.school_id = school_id
 
     async def redeem(self, code: str, role: str | None, consume: bool = True) -> StaffRecord:
         if not self.url:
@@ -64,10 +66,10 @@ class DbSchoolVerifier:
         finally:
             await conn.close()
         return StaffRecord(row["employee_no"], row["full_name"], row["role"],
-                           row["department_id"], row["department_name"])
+                           row["department_id"], row["department_name"], self.school_id)
 
 
-def get_verifier(adapter: str) -> SchoolVerifier:
+def get_verifier(adapter: str, school_id: int | None = 1) -> SchoolVerifier:
     if adapter == "demo_db":
-        return DbSchoolVerifier(settings.demo_school_database_url)
+        return DbSchoolVerifier(settings.demo_school_database_url, school_id)
     raise ValueError(f"Unknown school adapter: {adapter}")

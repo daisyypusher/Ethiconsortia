@@ -204,6 +204,7 @@ async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
     cur = await conn.execute(
         "select 1 as x from users u join rooms r on r.room_id = %s "
         "where u.user_id = %s and u.role in ('admin','supervisor') and r.department_id is not null "
+        "and r.school_id is not distinct from u.school_id "
         "and (u.school_department_id = r.department_id or (u.role = 'admin' and exists ("
         "  select 1 from admin_departments ad where ad.user_id = u.user_id "
         "  and ad.department_id = r.department_id))) "

@@ -169,10 +169,11 @@ async def register(body: RegisterIn, response: Response):
                     raise HTTPException(409, "That email is already used.")
                 row = await _one(
                     conn,
-                    "insert into users (full_name, username, email, password_hash, role, "
+                    "insert into users (full_name, username, email, password_hash, role, school_id, "
                     "school_staff_ref, school_department_id, school_department_name) "
-                    "values (%s, %s, %s, %s, %s, %s, %s, %s) returning user_id",
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning user_id",
                     (full_name, username, email, pw_hash, role,
+                     staff.school_id if staff else None,
                      staff.ref if staff else None,
                      staff.department_id if staff else None,
                      staff.department_name if staff else None))

@@ -89,9 +89,11 @@ async def _department_admin(conn, user_id: int, department_id: str | None) -> bo
         "and (u.school_department_id = %s or (u.role = 'admin' and exists ("
         "  select 1 from admin_departments ad "
         "  where ad.user_id = u.user_id and ad.department_id = %s))) "
+        "and exists (select 1 from rooms r where r.department_id = %s "
+        "and r.school_id is not distinct from u.school_id) "
         "and not exists (select 1 from department_bans b where b.user_id = u.user_id "
         "and b.department_id = %s)",
-        (user_id, department_id, department_id, department_id),
+        (user_id, department_id, department_id, department_id, department_id),
     )
     return await cur.fetchone() is not None
 
@@ -315,9 +317,10 @@ async def departments(user=Depends(current_user)):
             "or exists (select 1 from admin_departments ad where ad.user_id = %s "
             "and ad.department_id = r.department_id) "
             "or exists (select 1 from room_members rm where rm.room_id = r.room_id and rm.user_id = %s)) "
+            "and r.school_id is not distinct from (select school_id from users where user_id = %s) "
             "and not exists (select 1 from department_bans b where b.department_id = r.department_id "
             "and b.user_id = %s) group by r.department_id order by max(r.department_name), r.department_id",
-            (user["user_id"], user["user_id"], user["user_id"], user["user_id"], user["user_id"]))
+            (user["user_id"], user["user_id"], user["user_id"], user["user_id"], user["user_id"], user["user_id"]))
         return await cur.fetchall()
 
 
@@ -329,7 +332,8 @@ async def join_department(body: DepartmentIn, user=Depends(current_user)):
     async with pool.connection() as conn:
         cur = await conn.execute(
             "select max(department_name) as department_name, count(*) as room_count "
-            "from rooms where department_id = %s", (department_id,))
+            "from rooms where department_id = %s and school_id is not distinct from "
+            "(select school_id from users where user_id = %s)", (department_id, user["user_id"]))
         info = await cur.fetchone()
         if not info["room_count"]:
             raise HTTPException(404, "No rooms were found for that department ID.")
@@ -366,13 +370,14 @@ async def department_people(department_id: str, user=Depends(current_user)):
             "u.username, u.role, exists (select 1 from department_bans b "
             "where b.department_id = %s and b.user_id = u.user_id) as is_banned "
             "from users u where u.role in ('admin','supervisor','professor') and u.user_id <> %s "
+            "and u.school_id is not distinct from (select school_id from users where user_id = %s) "
             "and (exists (select 1 from rooms r join room_members rm on rm.room_id = r.room_id "
             "where r.department_id = %s and rm.user_id = u.user_id) "
             "or exists (select 1 from admin_departments ad where ad.department_id = %s "
             "and ad.user_id = u.user_id) "
             "or exists (select 1 from department_bans b where b.department_id = %s and b.user_id = u.user_id)) "
             "order by u.role, lower(coalesce(nullif(u.full_name, ''), u.username))",
-            (department_id, user["user_id"], department_id, department_id, department_id))
+            (department_id, user["user_id"], user["user_id"], department_id, department_id, department_id))
         return {"department_id": department_id, "people": await cur.fetchall()}
 
 
