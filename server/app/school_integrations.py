@@ -483,9 +483,12 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
                         code_name = code_parts[-1]
                         code_schema = code_parts[0] if len(code_parts) == 2 else (integration.get("schema_name") or None)
                         code_table = Table(code_name, MetaData(), schema=code_schema, autoload_with=conn)
+                        employee_join_column = (
+                            mapping.get("access_code_employee_id_column") or mapping["id_column"]
+                        )
                         join_condition = (
                             code_table.c[mapping["access_code_staff_id_column"]]
-                            == table.c[mapping["id_column"]]
+                            == table.c[employee_join_column]
                         )
                         predicates = [code_table.c[mapping["access_code_column"]] == stored_code]
                         expires_column = mapping.get("access_code_expires_at_column")
