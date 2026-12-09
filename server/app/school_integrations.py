@@ -357,7 +357,6 @@ async def load_active_school_integration(school_id: int) -> dict:
         row = await cursor.fetchone()
     if not row or not row[6]:
         raise HTTPException(404, "This school's identity integration is not active.")
-    try:
     username, password = _decrypt_credentials(row[5])
     return {
         "school_id": school_id,
