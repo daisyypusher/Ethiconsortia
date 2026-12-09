@@ -180,6 +180,8 @@ Please:
 
 Ethiconsortia is a browser-based app and its layout adapts to different screen sizes.
 
+- On phones, the hamburger opens full-screen room navigation and **Members** opens a full-screen member list. Use the **×** in either header to return to the conversation; opening one view closes the other. Tablets keep their side-panel layout.
+
 - On a computer or tablet, use the room navigation, conversation, and member panels as needed.
 - On a phone, use the navigation controls to open rooms, sub-rooms, and member lists.
 - For message actions on touch screens, press and hold a message or open its action menu.

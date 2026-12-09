@@ -3119,24 +3119,39 @@ function syncScrim(){
   $("ppl").setAttribute("aria-expanded",String(peopleOpen));
 }
 function setPeople(open){
+  if(open)$("app").classList.remove("subs-open");
   peopleOpen=open;
   $("people").hidden=!open;
   $("app").classList.toggle("members-open",open);
   syncScrim();
-    if(open){peopleSig="";hostSkip=null;loadPeople()}
+  if(open){peopleSig="";hostSkip=null;loadPeople()}
 }
 $("ppl").onclick=function(){setPeople(!peopleOpen)};
 $("member-search").oninput=function(){drawPeople(peopleData)};
-$("pclose").onclick=function(){setPeople(false)};
-$("nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
-$("subs-close").onclick=function(){ $("app").classList.remove("subs-open");syncScrim();($("chat").hidden?$("stage-nav"):$("nav")).focus()};
-$("stage-nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
+$("pclose").onclick=function(){setPeople(false);$("ppl").focus()};
+$("nav").onclick=function(){
+  var opening=!$("app").classList.contains("subs-open");
+  if(opening)setPeople(false);
+  $("app").classList.toggle("subs-open",opening);
+  syncScrim();
+};
+$("subs-close").onclick=function(){
+  $("app").classList.remove("subs-open");syncScrim();
+  ($("chat").hidden?$("stage-nav"):$("nav")).focus();
+};
+$("stage-nav").onclick=function(){
+  var opening=!$("app").classList.contains("subs-open");
+  if(opening)setPeople(false);
+  $("app").classList.toggle("subs-open",opening);
+  syncScrim();
+};
 $("scrim").onclick=function(){$("app").classList.remove("subs-open");setPeople(false)};
 document.addEventListener("keydown",function(event){
   if(event.key!=="Escape"||document.querySelector("dialog[open]"))return;
   if(peopleOpen){setPeople(false);$("ppl").focus();return}
   if($("app").classList.contains("subs-open")){
-    $("app").classList.remove("subs-open");syncScrim();$("nav").focus();
+    $("app").classList.remove("subs-open");syncScrim();
+    ($("chat").hidden?$("stage-nav"):$("nav")).focus();
   }
 });
 

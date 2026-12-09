@@ -2810,3 +2810,27 @@ input[type="search"]::placeholder {
   font-size:17px;opacity:0;transform:translateY(-50%) scale(.7);transition:opacity .12s,transform .12s;pointer-events:none}
 .msg.mine .reply-swipe-indicator{right:-38px;left:auto}
 .reply-swipe-indicator.visible{opacity:1}
+
+
+/* Phone navigation and member list are dedicated full-screen views.
+   Tablet drawers retain their compact side-panel layout above 640px. */
+@media (max-width: 640px) {
+  .app.subs-open .subs,
+  .app.members-open .people {
+    position: fixed;
+    inset: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    height: 100dvh;
+    z-index: 50;
+  }
+  .app.subs-open .subs {
+    transform: translateX(0);
+  }
+  .app.members-open .people {
+    animation: slide-in .25s cubic-bezier(.2,.8,.2,1);
+  }
+}
