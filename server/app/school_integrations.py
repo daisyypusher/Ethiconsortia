@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
 from sqlalchemy.engine import URL
 
+from .codes import hash_code
 from .config import settings
 from .db import pool
 
@@ -400,7 +401,8 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
                     "department_id": mapping.get("department_id_column"),
                     "department_name": mapping.get("department_name_column"),
                 }
-                predicate = table.c[mapping["access_code_column"]] == lookup_value
+                stored_code = hash_code(lookup_value) if mapping.get("access_code_is_hashed") else lookup_value
+                predicate = table.c[mapping["access_code_column"]] == stored_code
             selected = [table.c[column] for column in columns.values() if column]
             statement = select(*selected).where(predicate).limit(2)
             rows = conn.execute(statement).fetchmany(2)

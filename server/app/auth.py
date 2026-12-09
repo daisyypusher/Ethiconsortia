@@ -284,7 +284,7 @@ async def register(body: RegisterIn, response: Response):
     school_id = body.school_id
     if not EMAIL_RE.match(email):
         raise HTTPException(400, "Enter a valid email.")
-    if requested_role not in ROLES | {"staff"}:
+    if requested_role not in {"student", "staff"}:
         raise HTTPException(400, "Choose Student or Staff.")
     if not school_id:
         raise HTTPException(400, "Choose your school.")
