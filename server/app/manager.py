@@ -167,6 +167,8 @@ async def manager_login(body: LoginIn, tasks: BackgroundTasks):
 
 @router.post("/auth/verify")
 async def verify_manager_login(body: VerifyLoginIn, response: Response):
+    invalid = False
+    token = None
     async with pool.connection() as conn:
         async with conn.transaction():
             row = await _one(
@@ -182,18 +184,21 @@ async def verify_manager_login(body: VerifyLoginIn, response: Response):
                         "update platform_manager_login_challenges set attempts=attempts+1 where challenge_id=%s",
                         (body.challenge_id,),
                     )
-                raise HTTPException(400, "The verification code is invalid or expired.")
-            await conn.execute(
-                "update platform_manager_login_challenges set used_at=now() where manager_id=%s and used_at is null",
-                (row[1],),
-            )
-            token = secrets.token_urlsafe(32)
-            await conn.execute(
-                "insert into platform_manager_sessions(manager_id,token_hash,expires_at) "
-                "values (%s,%s,now()+interval '12 hours')",
-                (row[1], _hash(token)),
-            )
-            await _audit(conn, row[1], "manager.signed_in", "manager", row[1])
+                invalid = True
+            else:
+                await conn.execute(
+                    "update platform_manager_login_challenges set used_at=now() where manager_id=%s and used_at is null",
+                    (row[1],),
+                )
+                token = secrets.token_urlsafe(32)
+                await conn.execute(
+                    "insert into platform_manager_sessions(manager_id,token_hash,expires_at) "
+                    "values (%s,%s,now()+interval '12 hours')",
+                    (row[1], _hash(token)),
+                )
+                await _audit(conn, row[1], "manager.signed_in", "manager", row[1])
+    if invalid:
+        raise HTTPException(400, "The verification code is invalid or expired.")
     response.set_cookie(COOKIE, token, max_age=SESSION_HOURS * 3600, httponly=True,
                         secure=settings.cookie_secure, samesite="lax", path="/")
     return {"ok": True}
