@@ -55,11 +55,15 @@ class EmailVerificationConfirmIn(BaseModel):
 class StaffPreviewIn(BaseModel):
     school_id: int = Field(ge=1)
     code: str = Field(min_length=6, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    verification_token: str = Field(min_length=32, max_length=200)
 
 
 class StudentPreviewIn(BaseModel):
     school_id: int = Field(ge=1)
     student_id: str = Field(min_length=1, max_length=128)
+    email: str = Field(min_length=5, max_length=254)
+    verification_token: str = Field(min_length=32, max_length=200)
 
 
 class ForgotIn(BaseModel):
@@ -155,9 +159,18 @@ async def _start_session(conn, response: Response, user_id: int):
 
 @router.post("/staff/preview")
 async def preview_staff_code(body: StaffPreviewIn):
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Enter a valid email.")
     async with pool.connection() as conn:
         if await _consume_login_attempt(conn, "staff-preview:" + str(body.school_id) + ":" + body.code.strip()):
             raise HTTPException(429, "Too many verification attempts. Try again later.")
+        verified = await _one(conn,
+            "select challenge_id from email_verification_challenges where lower(email)=%s "
+            "and verification_token_hash=%s and verified_at is not null and consumed_at is null "
+            "and expires_at>now()", (email, _h(body.verification_token)))
+        if not verified:
+            raise HTTPException(401, "Verify your email before checking a school access code.")
     try:
         verifier = await get_verifier_for_school(body.school_id)
         staff = await verifier.redeem(body.code.strip(), None, consume=False)
@@ -175,9 +188,18 @@ async def preview_staff_code(body: StaffPreviewIn):
 
 @router.post("/student/preview")
 async def preview_student_id(body: StudentPreviewIn):
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(400, "Enter a valid email.")
     async with pool.connection() as conn:
         if await _consume_login_attempt(conn, "student-preview:" + str(body.school_id) + ":" + body.student_id.strip()):
             raise HTTPException(429, "Too many verification attempts. Try again later.")
+        verified = await _one(conn,
+            "select challenge_id from email_verification_challenges where lower(email)=%s "
+            "and verification_token_hash=%s and verified_at is not null and consumed_at is null "
+            "and expires_at>now()", (email, _h(body.verification_token)))
+        if not verified:
+            raise HTTPException(401, "Verify your email before checking your student ID.")
     try:
         verifier = await get_verifier_for_school(body.school_id)
         student = await verifier.verify_student(body.student_id.strip())
