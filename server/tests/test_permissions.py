@@ -124,9 +124,13 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         self.assertFalse(resolve_mute_permission(
             "student", [True, False], True, kind="text"))
 
-    def test_administrators_bypass_mute_restrictions(self):
+    def test_administrators_bypass_mute_restrictions_in_their_department(self):
         self.assertTrue(resolve_mute_permission(
-            "admin", [False], False, kind="text"))
+            "admin", [False], False, kind="text", is_admin=True))
+
+    def test_admin_account_outside_its_department_does_not_bypass_mute_restrictions(self):
+        self.assertFalse(resolve_mute_permission(
+            "admin", [False], False, kind="text", is_admin=False))
 
     def test_account_admin_outside_assigned_department_does_not_bypass_room_permissions(self):
         admin = {
