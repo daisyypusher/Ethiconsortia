@@ -160,6 +160,8 @@ async def register(body: RegisterIn, response: Response):
     try:
         async with pool.connection() as conn:
             async with conn.transaction():
+                await conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                                   ("global-username:" + username,))
                 if await _one(conn, "select 1 from users where username = %s",
                               (username,)):
                     raise HTTPException(409, "That username is taken.")

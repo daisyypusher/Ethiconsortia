@@ -10,7 +10,7 @@ This guide explains how to use the app. Account access and available controls de
 
 ## Platform management
 
-Platform Managers use the private [Manager Dashboard](https://ethiconsortia.vercel.app/manager). The first Leader account is initialized once by the platform operator. The Leader can invite additional Managers; invitations expire after 24 hours and each invitee chooses their own username and password. Manager sign-in requires an emailed six-digit verification code. Managers can review school applications and view platform audit history; only the Leader can manage Manager accounts, appoint a backup Leader, and transfer leadership. School approval records a decision only and does not automatically connect a school database.
+Platform Managers use the private [Manager Dashboard](https://ethiconsortia.vercel.app/manager). The first Leader account is initialized once by running `cd server && python -m scripts.bootstrap_manager` in a trusted server environment with `DATABASE_URL` configured. The bootstrap script prompts for the Leader credentials and refuses to run after any Manager account exists. The Leader can invite additional Managers; invitations expire after 24 hours and each invitee chooses their own username and password. Manager sign-in requires an emailed six-digit verification code. Managers can review school applications and view platform audit history; only the Leader can manage Manager accounts, appoint a backup Leader, and transfer leadership. School approval records a decision only and does not automatically connect a school database.
 
 ## 1. Create an account and sign in
 
