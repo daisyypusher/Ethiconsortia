@@ -4,9 +4,7 @@ import sys
 
 import psycopg
 from argon2 import PasswordHasher
-from psycopg.rows import tuple_row
 
-EMAIL_RE = re.compile(r"^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
 
 def main():
