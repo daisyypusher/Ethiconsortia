@@ -101,14 +101,22 @@ async def _load_message_replies(conn, rows, is_dm=False):
     if not rows:
         return rows
     ids = [row["message_id"] for row in rows]
-    table = "dm_messages" if is_dm else "messages"
-    cur = await conn.execute(
-        f"select m.message_id, m.reply_to_message_id, "
-        f"coalesce(nullif(u.full_name, ''), u.username) as name, "
-        f"p.content from {table} m left join {table} p "
-        f"on p.message_id = m.reply_to_message_id "
-        f"left join users u on u.user_id = p.sender_id "
-        "where m.message_id = any(%s)", (ids,))
+    query = (
+        "select m.message_id, m.reply_to_message_id, "
+        "coalesce(nullif(u.full_name, ''), u.username) as name, "
+        "p.content from dm_messages m left join dm_messages p "
+        "on p.message_id = m.reply_to_message_id "
+        "left join users u on u.user_id = p.sender_id "
+        "where m.message_id = any(%s)"
+        if is_dm else
+        "select m.message_id, m.reply_to_message_id, "
+        "coalesce(nullif(u.full_name, ''), u.username) as name, "
+        "p.content from messages m left join messages p "
+        "on p.message_id = m.reply_to_message_id "
+        "left join users u on u.user_id = p.sender_id "
+        "where m.message_id = any(%s)"
+    )
+    cur = await conn.execute(query, (ids,))
     by_id = {r["message_id"]: r for r in await cur.fetchall()}
     for row in rows:
         reply = by_id.get(row["message_id"])
