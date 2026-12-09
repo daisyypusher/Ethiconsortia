@@ -54,7 +54,8 @@ create table rooms (
   is_archived     boolean not null default false,
   archived_at     timestamptz,
   created_at      timestamptz not null default now()
-);
+,
+  school_id bigint references schools(school_id));
 
 create table room_members (
   room_id            bigint not null references rooms(room_id) on delete cascade,

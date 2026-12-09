@@ -94,8 +94,9 @@ async def create_room(body: RoomIn, user=Depends(current_user)):
             department_name = (await cur.fetchone())["department_name"]
         if department_id and not department_name:
             cur = await conn.execute(
-                "select max(department_name) as department_name from rooms where department_id = %s",
-                (department_id,))
+                "select max(department_name) as department_name from rooms where department_id = %s "
+                "and school_id is not distinct from %s",
+                (department_id, profile["school_id"]))
             department_name = (await cur.fetchone())["department_name"]
 
         for _ in range(5):
