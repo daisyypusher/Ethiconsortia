@@ -27,5 +27,54 @@ class SchoolIntegrationValidationTests(unittest.TestCase):
         self.assertEqual(args["connect_timeout"], 8)
 
 
+
+class SchoolIntegrationCredentialTests(unittest.TestCase):
+    def setUp(self):
+        from cryptography.fernet import Fernet
+        from app.config import settings
+
+        self.settings = settings
+        self.original_key = settings.school_integration_encryption_key
+        settings.school_integration_encryption_key = Fernet.generate_key().decode("ascii")
+
+    def tearDown(self):
+        self.settings.school_integration_encryption_key = self.original_key
+
+    def test_decrypt_credentials_uses_newline_separator(self):
+        from app.school_integrations import _decrypt_credentials, _fernet
+
+        password = "secret-with-a-newline\\ninside"
+        encrypted = _fernet().encrypt(
+            f"school_reader\\n{password}".encode("utf-8")
+        ).decode("ascii")
+
+        self.assertEqual(
+            _decrypt_credentials(encrypted),
+            ("school_reader", password),
+        )
+
+    def test_decrypt_credentials_rejects_invalid_ciphertext(self):
+        from fastapi import HTTPException
+        from app.school_integrations import _decrypt_credentials
+
+        with self.assertRaises(HTTPException) as raised:
+            _decrypt_credentials("not-a-fernet-token")
+
+        self.assertEqual(raised.exception.status_code, 503)
+
+    def test_decrypt_credentials_rejects_payload_without_separator(self):
+        from fastapi import HTTPException
+        from app.school_integrations import _decrypt_credentials, _fernet
+
+        encrypted = _fernet().encrypt(
+            b"school_reader_without_password_separator"
+        ).decode("ascii")
+
+        with self.assertRaises(HTTPException) as raised:
+            _decrypt_credentials(encrypted)
+
+        self.assertEqual(raised.exception.status_code, 503)
+
+
 if __name__ == "__main__":
     unittest.main()
