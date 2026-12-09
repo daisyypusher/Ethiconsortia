@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
+from sqlalchemy import MetaData, Table, create_engine, func, inspect, select, text
 from sqlalchemy.engine import URL
 
 from .codes import hash_code
@@ -112,6 +112,27 @@ def _engine_url(engine: str, host: str, port: int, database: str, username: str,
     raise ValueError("This database engine is not supported for direct connections.")
 
 
+def _validate_postgres_read_only_role(conn) -> None:
+    row = conn.execute(text(
+        "select r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolreplication, "
+        "r.rolbypassrls, current_setting('default_transaction_read_only') = 'on', "
+        "current_setting('transaction_read_only') = 'on', "
+        "pg_has_role(current_user, 'pg_write_all_data', 'member') "
+        "from pg_roles r where r.rolname = current_user"
+    )).one()
+    if (
+        not row
+        or any(row[:5])
+        or not row[5]
+        or not row[6]
+        or row[7]
+    ):
+        raise ValueError(
+            "Use a dedicated PostgreSQL login with default_transaction_read_only enabled, "
+            "no elevated role attributes, and no pg_write_all_data membership."
+        )
+
+
 def _test_database(config: dict, username: str, password: str):
     engine_name = config["database_engine"]
     _validate_public_host(config["host"])
@@ -128,29 +149,34 @@ def _test_database(config: dict, username: str, password: str):
     )
     try:
         with engine.connect() as conn:
-            if engine_name == "sqlserver":
-                version = conn.execute(text("select @@version")).scalar_one_or_none()
-            elif engine_name == "oracle":
-                version = conn.execute(text("select 1 from dual")).scalar_one_or_none()
-            else:
-                version = conn.execute(text("select version()")).scalar_one_or_none()
-            inspector = inspect(conn)
-            schemas = inspector.get_schema_names()
-            selected_schema = schema or (schemas[0] if schemas else None)
-            tables = inspector.get_table_names(schema=selected_schema) if selected_schema else inspector.get_table_names()
-            table_data = []
-            for table in tables[:100]:
-                columns = inspector.get_columns(table, schema=selected_schema)
-                table_data.append({
-                    "name": table,
-                    "columns": [{"name": c["name"], "type": str(c["type"])} for c in columns[:100]],
-                })
-            return {
-                "database_version": str(version or "Connected"),
-                "schemas": [str(item) for item in schemas[:100]],
-                "tables": table_data,
-                "selected_schema": selected_schema,
-            }
+            with conn.begin():
+                if engine_name == "postgresql":
+                    conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+                    _validate_postgres_read_only_role(conn)
+                if engine_name == "sqlserver":
+                    version = conn.execute(text("select @@version")).scalar_one_or_none()
+                elif engine_name == "oracle":
+                    version = conn.execute(text("select 1 from dual")).scalar_one_or_none()
+                else:
+                    version = conn.execute(text("select version()")).scalar_one_or_none()
+                inspector = inspect(conn)
+                schemas = inspector.get_schema_names()
+                selected_schema = schema or (schemas[0] if schemas else None)
+                tables = inspector.get_table_names(schema=selected_schema) if selected_schema else inspector.get_table_names()
+                table_data = []
+                for table in tables[:100]:
+                    columns = inspector.get_columns(table, schema=selected_schema)
+                    table_data.append({
+                        "name": table,
+                        "columns": [{"name": c["name"], "type": str(c["type"])} for c in columns[:100]],
+                    })
+                return {
+                    "database_version": str(version or "Connected"),
+                    "schemas": [str(item) for item in schemas[:100]],
+                    "tables": table_data,
+                    "selected_schema": selected_schema,
+                    "read_only_verified": engine_name == "postgresql",
+                }
     finally:
         engine.dispose()
 
@@ -193,15 +219,28 @@ class MappingIn(SetupTokenIn):
             item = value.get(group)
             if not isinstance(item, dict):
                 raise ValueError("Map both student and employee records.")
-            required = (("table", "id_column", "name_column", "status_column", "eligible_value")
-                        if group == "students" else
-                        ("table", "id_column", "name_column", "role_column", "active_column", "active_value", "access_code_column"))
+            if group == "students":
+                required = ("table", "id_column", "name_column", "status_column", "eligible_value")
+            else:
+                required = ("table", "id_column", "name_column", "role_column", "active_column", "active_value")
+                required += (
+                    ("access_code_staff_id_column", "access_code_column")
+                    if item.get("access_code_table")
+                    else ("access_code_column",)
+                )
             for key in required:
                 if not isinstance(item.get(key), str) or not item[key].strip():
-                    raise ValueError("Each record mapping needs a table, ID column, and name column.")
-            parts = item["table"].split(".")
-            if len(parts) > 2 or any(not IDENTIFIER_RE.fullmatch(part) for part in parts):
-                raise ValueError("Table names must use simple schema and table identifiers.")
+                    raise ValueError("Each record mapping needs its required table and column fields.")
+            table_fields = ("table", "access_code_table") if group == "employees" else ("table",)
+            for key in table_fields:
+                table_name = item.get(key)
+                if table_name is None and key == "access_code_table":
+                    continue
+                if not isinstance(table_name, str):
+                    raise ValueError("Table names must be simple schema and table identifiers.")
+                parts = table_name.split(".")
+                if len(parts) > 2 or any(not IDENTIFIER_RE.fullmatch(part) for part in parts):
+                    raise ValueError("Table names must use simple schema and table identifiers.")
             for key, column in item.items():
                 if key.endswith("_column") and column and not IDENTIFIER_RE.fullmatch(str(column)):
                     raise ValueError("Column names must be simple database identifiers.")
@@ -389,31 +428,66 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
     )
     try:
         with engine.connect() as conn:
-            table = Table(table_name, MetaData(), schema=schema, autoload_with=conn)
-            if record_type == "students":
-                columns = {
-                    "ref": mapping["id_column"],
-                    "full_name": mapping["name_column"],
-                    "status": mapping["status_column"],
-                }
-                predicate = table.c[mapping["id_column"]] == lookup_value
-            else:
-                columns = {
-                    "ref": mapping["id_column"],
-                    "full_name": mapping["name_column"],
-                    "role": mapping["role_column"],
-                    "active": mapping["active_column"],
-                    "department_id": mapping.get("department_id_column"),
-                    "department_name": mapping.get("department_name_column"),
-                }
-                stored_code = hash_code(lookup_value) if mapping.get("access_code_is_hashed") else lookup_value
-                predicate = table.c[mapping["access_code_column"]] == stored_code
-            selected = [table.c[column] for column in columns.values() if column]
-            statement = select(*selected).where(predicate).limit(2)
-            rows = conn.execute(statement).fetchmany(2)
-            if len(rows) != 1:
-                return None
-            values = iter(rows[0])
-            return {key: next(values) if column else None for key, column in columns.items()}
+            with conn.begin():
+                if integration["database_engine"] == "postgresql":
+                    conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+                table = Table(table_name, MetaData(), schema=schema, autoload_with=conn)
+                if record_type == "students":
+                    columns = {
+                        "ref": mapping["id_column"],
+                        "full_name": mapping["name_column"],
+                        "status": mapping["status_column"],
+                    }
+                    predicate = table.c[mapping["id_column"]] == lookup_value
+                    statement = select(
+                        *[table.c[column] for column in columns.values()]
+                    ).where(predicate).limit(2)
+                else:
+                    columns = {
+                        "ref": mapping["id_column"],
+                        "full_name": mapping["name_column"],
+                        "role": mapping["role_column"],
+                        "active": mapping["active_column"],
+                        "department_id": mapping.get("department_id_column"),
+                        "department_name": mapping.get("department_name_column"),
+                    }
+                    stored_code = hash_code(lookup_value) if mapping.get("access_code_is_hashed") else lookup_value
+                    selected = [table.c[column] for column in columns.values() if column]
+                    if mapping.get("access_code_table"):
+                        code_parts = mapping["access_code_table"].split(".")
+                        code_name = code_parts[-1]
+                        code_schema = code_parts[0] if len(code_parts) == 2 else (integration.get("schema_name") or None)
+                        code_table = Table(code_name, MetaData(), schema=code_schema, autoload_with=conn)
+                        join_condition = (
+                            code_table.c[mapping["access_code_staff_id_column"]]
+                            == table.c[mapping["id_column"]]
+                        )
+                        predicates = [code_table.c[mapping["access_code_column"]] == stored_code]
+                        expires_column = mapping.get("access_code_expires_at_column")
+                        used_column = mapping.get("access_code_used_at_column")
+                        if expires_column:
+                            predicates.append(code_table.c[expires_column] > func.now())
+                        if used_column:
+                            predicates.append(code_table.c[used_column].is_(None))
+                        statement = (
+                            select(*selected)
+                            .select_from(table.join(code_table, join_condition))
+                            .where(*predicates)
+                            .limit(2)
+                        )
+                    else:
+                        predicates = [table.c[mapping["access_code_column"]] == stored_code]
+                        expires_column = mapping.get("access_code_expires_at_column")
+                        used_column = mapping.get("access_code_used_at_column")
+                        if expires_column:
+                            predicates.append(table.c[expires_column] > func.now())
+                        if used_column:
+                            predicates.append(table.c[used_column].is_(None))
+                        statement = select(*selected).where(*predicates).limit(2)
+                rows = conn.execute(statement).fetchmany(2)
+                if len(rows) != 1:
+                    return None
+                values = iter(rows[0])
+                return {key: next(values) if column else None for key, column in columns.items()}
     finally:
         engine.dispose()
