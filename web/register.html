@@ -34,14 +34,22 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div id="codebox" hidden>
         <label for="c">Access code</label>
         <input id="c" autocomplete="off" autocapitalize="characters">
-        <p class="helper">Your school-issued code determines whether your account is Professor or Administrator.</p>
+        <button class="show" id="lookup-staff" type="button">Verify school code</button>
+        <p class="helper" id="staff-preview">Your school-issued code determines your staff role.</p>
       </div>
       <div id="namebox">
         <label for="n">Full name</label>
         <input id="n" maxlength="100" autocomplete="name">
       </div>
       <label for="e">Email</label>
-      <input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
+      <div class="field"><input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
+        <button class="show" id="send-email-code" type="button" disabled>Verify</button></div>
+      <div id="email-code-box" hidden>
+        <label for="email-code">Six-digit email code</label>
+        <div class="field"><input id="email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+          <button class="show" id="confirm-email-code" type="button">Confirm</button></div>
+      </div>
+      <p class="helper" id="email-status" role="status" aria-live="polite">Verify your email before creating an account.</p>
       <label for="u">Username</label>
       <input id="u" maxlength="50" autocomplete="username" autocapitalize="none">
       <p class="helper">Usernames are case-sensitive. Renzo and renzo are different usernames. Email addresses are case-insensitive. Passwords are case-sensitive.</p>
@@ -52,7 +60,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       </div>
       <label for="p2">Confirm password</label>
       <input id="p2" type="password" maxlength="128" autocomplete="new-password">
-      <button class="btn" id="go" type="submit">Create account</button>
+      <button class="btn" id="go" type="submit" disabled>Create account</button>
       <div class="status" id="st" role="status" aria-live="polite"></div>
     </form>
   </section>
@@ -60,7 +68,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 </main>
 <script>
 var $=function(i){return document.getElementById(i)};
-var role=null;
+var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,verifiedStaffCode=null,resendTimer=null;
 var NAMES={student:"Student",staff:"School staff"};
 
 $("theme").onclick=function(){
@@ -75,7 +83,14 @@ $("show").onclick=function(){
   this.setAttribute("aria-label",h?"Hide password":"Show password");
 };
 
-function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""})}
+function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school-issued code determines your staff role."}
+function emailValid(){var em=$("e").value.trim();return /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(em)}
+function updateCreateButton(){var staff=role==="staff";$("go").disabled=!(verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&(!staff||verifiedStaffCode===$("c").value.trim()))}
+$("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;updateCreateButton()}$("send-email-code").disabled=!emailValid()});
+$("c").addEventListener("input",function(){verifiedStaffCode=null;$("staff-preview").textContent="Verify your school-issued code to continue." ;updateCreateButton()});
+$("send-email-code").onclick=async function(){if(!emailValid())return;$("send-email-code").disabled=true;$("email-status").textContent="Sending verification code…";try{var r=await fetch("/api/auth/email/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("e").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Could not send code.");challengeId=d.challenge_id;$("email-code-box").hidden=false;$("email-status").textContent="Code sent. It expires in five minutes.";$("email-code").focus();var left=30;$("send-email-code").textContent="Resend in "+left+"s";resendTimer=setInterval(function(){left--;if(left<=0){clearInterval(resendTimer);$("send-email-code").textContent="Resend";$("send-email-code").disabled=!emailValid()}else $("send-email-code").textContent="Resend in "+left+"s"},1000)}catch(e){$("email-status").textContent=e.message;$("send-email-code").disabled=!emailValid()}};
+$("confirm-email-code").onclick=async function(){if(!challengeId)return;$("email-status").textContent="Verifying code…";try{var r=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Verification failed.");verificationToken=d.verification_token;verifiedEmail=$("e").value.trim().toLowerCase();$("email-status").textContent="Email verified.";$("email-status").dataset.state="success";$("send-email-code").textContent="Verified";$("send-email-code").disabled=true;updateCreateButton()}catch(e){$("email-status").textContent=e.message}};
+$("lookup-staff").onclick=async function(){var code=$("c").value.trim();if(!code)return;$("staff-preview").textContent="Checking school record…";try{var r=await fetch("/api/auth/staff/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Code not found.");verifiedStaffCode=code;$("staff-preview").textContent=d.full_name+" · "+d.role.charAt(0).toUpperCase()+d.role.slice(1)+(d.department?" · "+d.department:"");updateCreateButton()}catch(e){verifiedStaffCode=null;$("staff-preview").textContent=e.message;updateCreateButton()}};
 function resetFormState(){
   $("p").type="password";$("p2").type="password";
   $("show").textContent="Show";
@@ -102,6 +117,8 @@ $("f").onsubmit=async function(e){
   function bad(m){st.dataset.state="error";st.textContent=m}
   var u=$("u").value.trim(),p=$("p").value,em=$("e").value.trim();
   if(staff&&!$("c").value.trim())return bad("Enter your access code.");
+  if(!verificationToken||verifiedEmail!==em.toLowerCase())return bad("Verify your email first.");
+  if(staff&&verifiedStaffCode!==$("c").value.trim())return bad("Verify your school-issued code first.");
   if(!staff&&!$("n").value.trim())return bad("Enter your full name.");
   if(u.length<3)return bad("Username needs at least 3 characters.");
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return bad("Enter a valid email.");
@@ -113,7 +130,7 @@ $("f").onsubmit=async function(e){
       headers:{"Content-Type":"application/json"},
             body:JSON.stringify({role:role,username:u,email:em,password:p,
         full_name:staff?"":$("n").value.trim(),
-        code:staff?$("c").value.trim():null})});
+        code:staff?$("c").value.trim():null,verification_token:verificationToken})});
     if(!r.ok){
       var d={};try{d=await r.json()}catch(x){}
       throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");

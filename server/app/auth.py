@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import re
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -44,7 +45,13 @@ class EmailVerificationSendIn(BaseModel):
 
 class EmailVerificationConfirmIn(BaseModel):
     challenge_id: int
-    code: str = Field(min_length=6, max_length=6, pattern=r"^\\d{6}$")
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+
+
+class StaffPreviewIn(BaseModel):
+    code: str = Field(min_length=6, max_length=100)
 
 
 class ForgotIn(BaseModel):
@@ -138,6 +145,21 @@ async def _start_session(conn, response: Response, user_id: int):
         httponly=True, samesite="lax", secure=settings.cookie_secure, path="/")
 
 
+@router.post("/staff/preview")
+async def preview_staff_code(body: StaffPreviewIn):
+    try:
+        staff = await get_verifier(SCHOOL_ADAPTER).redeem(body.code.strip(), None, consume=False)
+    except CodeRejected:
+        raise HTTPException(400, "That school-issued code isn't valid.")
+    if staff.role not in {"professor", "admin", "supervisor"}:
+        raise HTTPException(400, "That school-issued code isn't valid.")
+    return {
+        "full_name": staff.full_name,
+        "role": staff.role,
+        "department": staff.department_name,
+    }
+
+
 @router.post("/email/send")
 async def send_email_verification(body: EmailVerificationSendIn, tasks: BackgroundTasks):
     email = body.email.strip().lower()
@@ -170,7 +192,7 @@ async def send_email_verification(body: EmailVerificationSendIn, tasks: Backgrou
                 if count and count[0] >= 5:
                     error = HTTPException(429, "Too many verification emails. Try again tomorrow.",
                                           headers={"Retry-After": "86400"})
-                elif recent and recent[0] > __import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(seconds=30):
+                elif recent and recent[0] > datetime.now(timezone.utc) - timedelta(seconds=30):
                     error = HTTPException(429, "Wait 30 seconds before requesting another code.",
                                           headers={"Retry-After": "30"})
                 else:
