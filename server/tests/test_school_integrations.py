@@ -82,10 +82,29 @@ class SchoolIntegrationReadOnlyTests(unittest.TestCase):
         from app.school_integrations import _validate_postgres_read_only_role
 
         conn = Mock()
-        conn.execute.return_value.one.return_value = (
+        role_result = Mock()
+        role_result.one.return_value = (
             False, False, False, False, False, True, True, False
         )
+        grants_result = Mock()
+        grants_result.scalar_one.return_value = False
+        conn.execute.side_effect = [role_result, grants_result]
         _validate_postgres_read_only_role(conn)
+
+    def test_postgres_role_with_write_grants_is_rejected(self):
+        from unittest.mock import Mock
+        from app.school_integrations import _validate_postgres_read_only_role
+
+        conn = Mock()
+        role_result = Mock()
+        role_result.one.return_value = (
+            False, False, False, False, False, True, True, False
+        )
+        grants_result = Mock()
+        grants_result.scalar_one.return_value = True
+        conn.execute.side_effect = [role_result, grants_result]
+        with self.assertRaises(ValueError):
+            _validate_postgres_read_only_role(conn)
 
     def test_postgres_elevated_or_writable_role_is_rejected(self):
         from unittest.mock import Mock
@@ -98,7 +117,11 @@ class SchoolIntegrationReadOnlyTests(unittest.TestCase):
         ):
             with self.subTest(row=row):
                 conn = Mock()
-                conn.execute.return_value.one.return_value = row
+                role_result = Mock()
+                role_result.one.return_value = row
+                grants_result = Mock()
+                grants_result.scalar_one.return_value = False
+                conn.execute.side_effect = [role_result, grants_result]
                 with self.assertRaises(ValueError):
                     _validate_postgres_read_only_role(conn)
 
