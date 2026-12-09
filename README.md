@@ -6,6 +6,8 @@ Ethiconsortia is a school-community platform where students, professors, and adm
 
 This guide explains how to use the app. Account access and available controls depend on your assigned role and the permissions granted in each room.
 
+**Schools and universities:** [Register your institution](https://ethiconsortia.vercel.app/school-registration.html) to submit a pending onboarding request. Registration does not connect your school records database.
+
 ## 1. Create an account and sign in
 
 1. Open Ethiconsortia in your browser.

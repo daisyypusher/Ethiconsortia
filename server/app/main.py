@@ -11,6 +11,7 @@ from .room_admin import router as room_admin_router
 from .chat_media import router as chat_media_router
 from .profile import router as profile_router
 from .presence import router as presence_router
+from .school_onboarding import router as school_onboarding_router
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -181,4 +182,5 @@ app.include_router(room_admin_router)
 app.include_router(chat_media_router)
 app.include_router(profile_router)
 app.include_router(presence_router)
+app.include_router(school_onboarding_router)
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

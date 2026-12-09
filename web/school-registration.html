@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Register your school or university's interest in joining Ethiconsortia.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<title>Register your school · Ethiconsortia</title>
+<script>
+(function(){var t;try{t=localStorage.getItem("theme")}catch(e){}
+document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
+</script>
+<link rel="stylesheet" href="school-registration.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html" aria-label="Ethiconsortia home">Ethiconsortia</a>
+  <nav><a href="index.html">Sign in</a><a class="nav-cta" href="#registration">Register a school</a></nav>
+  <button class="theme" id="theme" type="button" aria-label="Switch appearance">◐</button>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">FOR SCHOOLS AND UNIVERSITIES</p>
+    <h1>Your school community,<br>connected.</h1>
+    <p class="lead">Bring your students, faculty, and departments together in one secure place. Tell us about your institution and how its existing records are managed.</p>
+    <a class="primary-link" href="#registration">Register your institution <span aria-hidden="true">→</span></a>
+    <p class="hero-note">Submitting this form starts an onboarding review. It does not connect your database or create school accounts.</p>
+  </section>
+
+  <section class="process" aria-label="How onboarding works">
+    <div><span>01</span><h2>Tell us about your school</h2><p>Share institution and official contact details.</p></div>
+    <div><span>02</span><h2>Describe your records system</h2><p>Choose your database technology. No passwords or database credentials are requested.</p></div>
+    <div><span>03</span><h2>Plan a secure connection</h2><p>After review, we can guide your technical team through a read-only integration.</p></div>
+  </section>
+
+  <section class="registration" id="registration">
+    <div class="form-intro">
+      <p class="eyebrow">SCHOOL ONBOARDING</p>
+      <h2>Let's get your institution started.</h2>
+      <p>Complete the details below. Your submission will be saved as a pending registration for the Ethiconsortia team to review.</p>
+      <div class="privacy-note">
+        <strong>Your school records stay yours.</strong>
+        <p>This form does not ask for database access credentials. Your school database remains separate and disconnected until a secure integration is planned and approved.</p>
+      </div>
+      <a href="index.html" class="quiet-link">Already have an account? Sign in</a>
+    </div>
+
+    <form id="school-form" class="school-form" novalidate>
+      <div class="form-section">
+        <h3>Institution details</h3>
+        <div class="field full"><label for="school_name">Official school name</label><input id="school_name" name="school_name" maxlength="180" autocomplete="organization" required placeholder="e.g. Example University"></div>
+        <div class="field"><label for="school_type">Institution type</label><select id="school_type" name="school_type" required><option value="">Choose type</option><option>K-12 school</option><option>College or university</option><option>Vocational or technical school</option><option>Other</option></select></div>
+        <div class="field"><label for="country">Country</label><input id="country" name="country" maxlength="80" autocomplete="country-name" required placeholder="Country"></div>
+        <div class="field"><label for="region">State / province <span>Optional</span></label><input id="region" name="region" maxlength="100" autocomplete="address-level1" placeholder="State or province"></div>
+        <div class="field"><label for="city">City</label><input id="city" name="city" maxlength="100" autocomplete="address-level2" required placeholder="City"></div>
+        <div class="field full"><label for="website">Official website <span>Optional</span></label><input id="website" name="website" maxlength="240" type="text" inputmode="url" autocomplete="url" placeholder="https://www.yourschool.edu"></div>
+      </div>
+
+      <div class="form-section">
+        <h3>Official contact</h3>
+        <div class="field"><label for="contact_name">Contact person's full name</label><input id="contact_name" name="contact_name" maxlength="120" autocomplete="name" required></div>
+        <div class="field"><label for="contact_role">Position / department</label><input id="contact_role" name="contact_role" maxlength="120" required placeholder="e.g. IT Director"></div>
+        <div class="field"><label for="contact_email">Official contact email</label><input id="contact_email" name="contact_email" type="email" maxlength="254" autocomplete="email" required placeholder="name@school.org"></div>
+        <div class="field"><label for="contact_phone">Contact number <span>Optional</span></label><input id="contact_phone" name="contact_phone" type="tel" maxlength="40" autocomplete="tel"></div>
+      </div>
+
+      <div class="form-section">
+        <h3>Database and integration</h3>
+        <p class="section-help">This helps us prepare the right technical guidance. Do not enter passwords, API keys, connection strings, or private student/staff records.</p>
+        <div class="field"><label for="database_type">Current database technology</label><select id="database_type" name="database_type" required><option value="">Choose database</option><option>PostgreSQL</option><option>MySQL</option><option>Microsoft SQL Server</option><option>Oracle</option><option>Other</option><option>Not sure yet</option></select></div>
+        <div class="field"><label for="database_version">Database version <span>Optional</span></label><input id="database_version" name="database_version" maxlength="80" placeholder="e.g. PostgreSQL 16"></div>
+        <div class="field full"><label for="integration_notes">Anything we should know? <span>Optional</span></label><textarea id="integration_notes" name="integration_notes" maxlength="2000" rows="4" placeholder="Tell us about your current system, API availability, or technical questions. Do not include credentials or personal records."></textarea></div>
+      </div>
+
+      <div class="field honeypot" aria-hidden="true"><label for="company_website">Company website</label><input id="company_website" name="company_website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent"><input id="authorized" name="authorized" type="checkbox" required><span>I am authorized to submit this inquiry on behalf of the institution, and Ethiconsortia may contact me about onboarding.</span></label>
+      <button class="submit" id="submit" type="submit">Submit school registration</button>
+      <p class="form-status" id="status" role="status" aria-live="polite"></p>
+      <p class="fine-print">Your submission is stored as a pending request in Ethiconsortia's application system. It is not an approval or a live database connection.</p>
+    </form>
+  </section>
+
+  <section class="integration-guide">
+    <p class="eyebrow">AFTER YOUR SUBMISSION</p>
+    <h2>A careful connection, on your terms.</h2>
+    <p>When your school is ready to integrate, our team will work with your technical contact to agree on the data fields, authentication method, network access, and read-only permissions needed for verification.</p>
+    <div class="guide-grid">
+      <div><strong>Read-only access</strong><p>Ethiconsortia should request only the approved fields needed to verify school membership.</p></div>
+      <div><strong>Separate systems</strong><p>Your school database remains under your control and never receives access to Ethiconsortia account data.</p></div>
+      <div><strong>No credentials in this form</strong><p>Connection secrets are handled later through a secure technical setup, never through this public form.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer><span>© Ethiconsortia</span><a href="index.html">Sign in</a></footer>
+<script>
+var $=function(id){return document.getElementById(id)};
+$("theme").onclick=function(){
+  var next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  document.documentElement.dataset.theme=next;
+  try{localStorage.setItem("theme",next)}catch(e){}
+};
+$("school-form").onsubmit=async function(event){
+  event.preventDefault();
+  var status=$("status"),submit=$("submit");
+  function show(message,error){status.textContent=message;status.dataset.state=error?"error":"success"}
+  var form=$("school-form");
+  if(!form.reportValidity())return;
+  var email=$("contact_email").value.trim();
+  if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)){show("Enter a valid contact email.",true);$("contact_email").focus();return}
+  var payload={};
+  new FormData(form).forEach(function(value,key){if(key!=="authorized")payload[key]=String(value).trim()});
+  payload.authorized=$("authorized").checked;
+  if(payload.website&&!/^https?:\\/\\//i.test(payload.website))payload.website="https://"+payload.website;
+  submit.disabled=true;submit.textContent="Submitting…";status.textContent="";status.dataset.state="";
+  try{
+    var response=await fetch("/api/schools/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    var data={};try{data=await response.json()}catch(ignore){}
+    if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Please review the form and try again.");
+    form.reset();
+    show(data.message||"Your school inquiry has been submitted.",false);
+    submit.textContent="Submitted";
+  }catch(error){
+    show(error.message||"We couldn't submit the form. Please try again.",true);
+    submit.disabled=false;submit.textContent="Submit school registration";
+  }
+};
+</script>
+</body>
+</html>
