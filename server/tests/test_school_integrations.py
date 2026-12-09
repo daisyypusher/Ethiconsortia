@@ -76,5 +76,89 @@ class SchoolIntegrationCredentialTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 503)
 
 
+class SchoolIntegrationReadOnlyTests(unittest.TestCase):
+    def test_postgres_read_only_role_is_accepted(self):
+        from unittest.mock import Mock
+        from app.school_integrations import _validate_postgres_read_only_role
+
+        conn = Mock()
+        conn.execute.return_value.one.return_value = (
+            False, False, False, False, False, True, True, False
+        )
+        _validate_postgres_read_only_role(conn)
+
+    def test_postgres_elevated_or_writable_role_is_rejected(self):
+        from unittest.mock import Mock
+        from app.school_integrations import _validate_postgres_read_only_role
+
+        for row in (
+            (True, False, False, False, False, True, True, False),
+            (False, False, False, False, False, False, True, False),
+            (False, False, False, False, False, True, True, True),
+        ):
+            with self.subTest(row=row):
+                conn = Mock()
+                conn.execute.return_value.one.return_value = row
+                with self.assertRaises(ValueError):
+                    _validate_postgres_read_only_role(conn)
+
+
+class SchoolIntegrationMappingTests(unittest.TestCase):
+    def _mapping(self):
+        return {
+            "students": {
+                "table": "ethiconsortia_demo_students",
+                "id_column": "student_no",
+                "name_column": "full_name",
+                "status_column": "enrollment_status",
+                "eligible_value": "enrolled",
+            },
+            "employees": {
+                "table": "ethiconsortia_demo_staff",
+                "id_column": "staff_id",
+                "name_column": "full_name",
+                "role_column": "role",
+                "active_column": "is_active",
+                "active_value": "true",
+                "access_code_table": "ethiconsortia_demo_staff_codes",
+                "access_code_staff_id_column": "staff_id",
+                "access_code_column": "code_hash",
+                "access_code_expires_at_column": "expires_at",
+                "access_code_used_at_column": "used_at",
+                "access_code_is_hashed": True,
+            },
+        }
+
+    def test_mapping_accepts_separate_employee_access_code_table(self):
+        from app.school_integrations import MappingIn
+
+        result = MappingIn.model_validate({
+            "token": "x" * 48,
+            "mapping": self._mapping(),
+        })
+        self.assertEqual(
+            result.mapping["employees"]["access_code_table"],
+            "ethiconsortia_demo_staff_codes",
+        )
+
+    def test_mapping_rejects_join_without_employee_reference_column(self):
+        from pydantic import ValidationError
+        from app.school_integrations import MappingIn
+
+        mapping = self._mapping()
+        mapping["employees"].pop("access_code_staff_id_column")
+        with self.assertRaises(ValidationError):
+            MappingIn.model_validate({"token": "x" * 48, "mapping": mapping})
+
+    def test_mapping_rejects_sql_injection_in_code_table_name(self):
+        from pydantic import ValidationError
+        from app.school_integrations import MappingIn
+
+        mapping = self._mapping()
+        mapping["employees"]["access_code_table"] = "staff_codes; DROP TABLE users"
+        with self.assertRaises(ValidationError):
+            MappingIn.model_validate({"token": "x" * 48, "mapping": mapping})
+
+
 if __name__ == "__main__":
     unittest.main()
