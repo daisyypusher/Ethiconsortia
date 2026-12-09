@@ -416,11 +416,14 @@ async def _create_message_with_files(
                 )
                 original = None
                 if reply_to_message_id:
-                    source_table = "dm_messages" if is_dm else "messages"
-                    source_column = "thread_id" if is_dm else "sub_room_id"
+                    source_message_query = (
+                        "select sender_id from dm_messages where message_id = %s and thread_id = %s"
+                        if is_dm else
+                        "select sender_id from messages where message_id = %s and sub_room_id = %s"
+                    )
                     cur = await conn.execute(
-                        f"select sender_id from {source_table} where message_id = %s and {source_column} = %s",
-                        (reply_to_message_id, parent_id))
+                        source_message_query, (reply_to_message_id, parent_id)
+                    )
                     original = await cur.fetchone()
                     if not original:
                         raise HTTPException(400, "The message you're replying to is no longer available here.")
@@ -449,13 +452,19 @@ async def _create_message_with_files(
                         conn, message_id, parent_id, user_id, content, mentions
                     )
                 if original and original["sender_id"] != user_id:
-                        notification_table = "dm_reply_notifications" if is_dm else "message_reply_notifications"
-                        parent_column = "source_thread_id" if is_dm else "source_sub_room_id"
+                        notification_insert_query = (
+                            "insert into dm_reply_notifications "
+                            "(reply_message_id, original_message_id, target_user_id, source_thread_id) "
+                            "values (%s, %s, %s, %s) on conflict do nothing"
+                            if is_dm else
+                            "insert into message_reply_notifications "
+                            "(reply_message_id, original_message_id, target_user_id, source_sub_room_id) "
+                            "values (%s, %s, %s, %s) on conflict do nothing"
+                        )
                         await conn.execute(
-                            f"insert into {notification_table} "
-                            f"(reply_message_id, original_message_id, target_user_id, {parent_column}) "
-                            "values (%s, %s, %s, %s) on conflict do nothing",
-                            (message_id, reply_to_message_id, original["sender_id"], parent_id))
+                            notification_insert_query,
+                            (message_id, reply_to_message_id, original["sender_id"], parent_id)
+                        )
 
                 for attachment in attachment_data:
                     await conn.execute(
@@ -503,13 +512,22 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
     if body.source_kind not in {"room", "dm"}:
         raise HTTPException(400, "Unknown source conversation.")
     async with pool.connection() as conn:
-        source_table = "messages" if body.source_kind == "room" else "dm_messages"
         source_parent = "sub_room_id" if body.source_kind == "room" else "thread_id"
-        attachment_table = "message_attachments" if body.source_kind == "room" else "dm_message_attachments"
-        cur = await conn.execute(
-            f"select m.*, coalesce(nullif(u.full_name, ''), u.username) as sender_name "
-            f"from {source_table} m join users u on u.user_id=m.sender_id "
-            "where m.message_id=%s", (body.message_id,))
+        source_message_query = (
+            "select m.*, coalesce(nullif(u.full_name, ''), u.username) as sender_name "
+            "from messages m join users u on u.user_id=m.sender_id where m.message_id=%s"
+            if body.source_kind == "room" else
+            "select m.*, coalesce(nullif(u.full_name, ''), u.username) as sender_name "
+            "from dm_messages m join users u on u.user_id=m.sender_id where m.message_id=%s"
+        )
+        source_attachment_query = (
+            "select original_name, storage_path, mime_type, file_size "
+            "from message_attachments where message_id=%s order by attachment_id"
+            if body.source_kind == "room" else
+            "select original_name, storage_path, mime_type, file_size "
+            "from dm_message_attachments where message_id=%s order by attachment_id"
+        )
+        cur = await conn.execute(source_message_query, (body.message_id,))
         source = await cur.fetchone()
         if not source:
             raise HTTPException(404, "No such message.")
@@ -521,9 +539,7 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
             source_access = await _thread(conn, source[source_parent], uid)
             if source_access.get("admin_view"):
                 raise HTTPException(403, "Only conversation participants can forward direct messages.")
-        cur = await conn.execute(
-            f"select original_name, storage_path, mime_type, file_size from {attachment_table} "
-            "where message_id=%s order by attachment_id", (body.message_id,))
+        cur = await conn.execute(source_attachment_query, (body.message_id,))
         attachments = await cur.fetchall()
         if len(attachments) > MESSAGE_FILE_LIMIT:
             raise HTTPException(400, "This message has too many attachments to forward.")
@@ -607,11 +623,19 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                                 or member.get("account_role") == "admin" or member.get("can_forward_messages", False)):
                             raise HTTPException(403, "You no longer have permission to forward here.")
                     await enforce_message_rate(conn, "dm" if is_dm else "room", parent_id, uid)
+                    destination_message_insert_query = (
+                        "insert into dm_messages "
+                        "(thread_id, sender_id, content, tag, tag_label, forwarded_from_name, forwarded_from_message_id) "
+                        "values (%s, %s, %s, 'none', null, %s, %s) returning message_id"
+                        if is_dm else
+                        "insert into messages "
+                        "(sub_room_id, sender_id, content, tag, tag_label, forwarded_from_name, forwarded_from_message_id) "
+                        "values (%s, %s, %s, 'none', null, %s, %s) returning message_id"
+                    )
                     cur = await conn.execute(
-                        f"insert into {dest_table} "
-                        f"({parent_column}, sender_id, content, tag, tag_label, forwarded_from_name, forwarded_from_message_id) "
-                        "values (%s, %s, %s, 'none', null, %s, %s) returning message_id",
-                        (parent_id, uid, source["content"], source.get("forwarded_from_name") or source["sender_name"], body.message_id))
+                        destination_message_insert_query,
+                        (parent_id, uid, source["content"], source.get("forwarded_from_name") or source["sender_name"], body.message_id)
+                    )
                     new_id = (await cur.fetchone())["message_id"]
                     copied_total = 0
                     for attachment in attachments:
@@ -622,12 +646,20 @@ async def forward_message(body: ForwardIn, user=Depends(current_user)):
                         new_path = f"{folder}/{parent_id}/{uuid.uuid4().hex}"
                         uploaded_paths.append(new_path)
                         await _storage_upload(new_path, data, attachment["mime_type"])
-                        await conn.execute(
-                            f"insert into {dest_attachment_table} "
+                        attachment_insert_query = (
+                            "insert into dm_message_attachments "
                             "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
-                            "values (%s, %s, %s, %s, %s, %s)",
+                            "values (%s, %s, %s, %s, %s, %s)"
+                            if is_dm else
+                            "insert into message_attachments "
+                            "(message_id, uploader_id, original_name, storage_path, mime_type, file_size) "
+                            "values (%s, %s, %s, %s, %s, %s)"
+                        )
+                        await conn.execute(
+                            attachment_insert_query,
                             (new_id, uid, attachment["original_name"], new_path,
-                             attachment["mime_type"], len(data)))
+                             attachment["mime_type"], len(data))
+                        )
                     copied.append({"kind": kind, "id": parent_id, "message_id": new_id})
         return {"forwarded": copied}
     except Exception:
