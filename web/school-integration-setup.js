@@ -19,6 +19,9 @@ function makeMapping(group){
    select.innerHTML='<option value="">Choose column</option>'+cols.map(x=>'<option value="'+escHtml(x)+'">'+escHtml(x)+'</option>').join("");
    if(cols.includes(current))select.value=current;
   });
+  if(source==="identity"&&!root.querySelector('[data-key="access_code_table"]')?.value){
+   fillColumns("codes",tableName);
+  }
  };
  root.querySelectorAll('select[data-key]').forEach(select=>{
   const key=select.dataset.key;
