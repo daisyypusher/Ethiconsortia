@@ -336,6 +336,15 @@ async def submit_integration(body: SetupTokenIn):
     return {"ok": True, "message": "Your integration setup is ready for platform review. Identity verification remains inactive until the activation step is completed."}
 
 
+def _decrypt_credentials(ciphertext: str) -> tuple[str, str]:
+    try:
+        clear = _fernet().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+        username, password = clear.split("\n", 1)
+    except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError, ValueError):
+        raise HTTPException(503, "The school's encrypted connection could not be opened.")
+    return username, password
+
+
 async def load_active_school_integration(school_id: int) -> dict:
     async with pool.connection() as conn:
         cursor = await conn.execute(
@@ -349,10 +358,7 @@ async def load_active_school_integration(school_id: int) -> dict:
     if not row or not row[6]:
         raise HTTPException(404, "This school's identity integration is not active.")
     try:
-        clear = _fernet().decrypt(row[5].encode("ascii")).decode("utf-8")
-        username, password = clear.split("\\n", 1)
-    except (InvalidToken, ValueError):
-        raise HTTPException(503, "The school's encrypted connection could not be opened.")
+    username, password = _decrypt_credentials(row[5])
     return {
         "school_id": school_id,
         "database_engine": row[0],
