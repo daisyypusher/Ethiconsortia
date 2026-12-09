@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Manager sign in · Ethiconsortia</title><link rel="stylesheet" href="manager.css"></head>
+<body class="auth-page"><main class="auth-card">
+<a class="brand" href="/">Ethiconsortia</a><p class="eyebrow">PLATFORM ACCESS</p><h1>Manager sign in</h1><p class="muted">Sign in to the private platform management area.</p>
+<form id="login-form"><label for="identifier">Email or username</label><input id="identifier" autocomplete="username" required>
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+<button class="primary" type="submit">Continue</button></form>
+<form id="verify-form" hidden><p class="muted" id="challenge-copy"></p><label for="code">Six-digit verification code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+<button class="primary" type="submit">Verify and sign in</button><button class="quiet" id="back-login" type="button">Back</button></form>
+<p class="status" id="status" role="status" aria-live="polite"></p></main>
+<script>
+const $=id=>document.getElementById(id);let challengeId=null;
+$("login-form").addEventListener("submit",async e=>{e.preventDefault();$("status").textContent="Checking credentials…";
+try{const r=await fetch("/api/manager/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:$("identifier").value.trim(),password:$("password").value})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Unable to sign in.");challengeId=d.challenge_id;$("challenge-copy").textContent="A verification code was sent to "+d.email_hint+". It expires in five minutes.";$("login-form").hidden=true;$("verify-form").hidden=false;$("status").textContent="";$("code").focus()}catch(err){$("status").textContent=err.message}});
+$("verify-form").addEventListener("submit",async e=>{e.preventDefault();$("status").textContent="Verifying…";try{const r=await fetch("/api/manager/auth/verify",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("code").value.trim()})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Verification failed.");location.replace("/manager")}catch(err){$("status").textContent=err.message}});
+$("back-login").onclick=()=>{$("verify-form").hidden=true;$("login-form").hidden=false;$("status").textContent=""};
+fetch("/api/manager/auth/me").then(r=>{if(r.ok)location.replace("/manager")}).catch(()=>{});
+</script></body></html>

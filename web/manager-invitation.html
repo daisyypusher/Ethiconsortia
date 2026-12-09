@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>Accept Manager invitation · Ethiconsortia</title><link rel="stylesheet" href="manager.css"></head>
+<body class="auth-page"><main class="auth-card"><a class="brand" href="/">Ethiconsortia</a><p class="eyebrow">TEAM INVITATION</p><h1>Join the Manager team</h1><p class="muted" id="invite-summary">Checking your invitation…</p>
+<form id="accept-form" hidden><label for="full-name">Full name</label><input id="full-name" disabled>
+<label for="email">Invited email</label><input id="email" type="email" disabled>
+<label for="username">Choose a username</label><input id="username" minlength="3" maxlength="50" autocomplete="username" required>
+<label for="password">Create a password</label><input id="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+<label for="confirm">Confirm password</label><input id="confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+<button class="primary" type="submit">Activate Manager account</button></form><p class="status" id="status" role="status" aria-live="polite"></p></main>
+<script>
+const $=id=>document.getElementById(id);const token=new URLSearchParams(location.hash.slice(1)).get("token");
+(async()=>{if(!token){$("invite-summary").textContent="This invitation link is missing its token.";return}
+try{const r=await fetch("/api/manager/invitations/preview?token="+encodeURIComponent(token));const d=await r.json();if(!r.ok)throw Error(d.detail||"Invitation unavailable.");$("email").value=d.email;$("full-name").value=d.full_name;$("invite-summary").textContent="You were invited to join Ethiconsortia as a Manager. Choose your own username and password to activate your account.";$("accept-form").hidden=false}catch(e){$("invite-summary").textContent=e.message}})();
+$("accept-form").addEventListener("submit",async e=>{e.preventDefault();if($("password").value!==$("confirm").value){$("status").textContent="Passwords do not match.";return}
+$("status").textContent="Creating your account…";try{const r=await fetch("/api/manager/invitations/accept",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token,username:$("username").value.trim(),password:$("password").value})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Could not activate account.");location.replace("/manager")}catch(e){$("status").textContent=e.message}});
+</script></body></html>

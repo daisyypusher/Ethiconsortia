@@ -5,6 +5,18 @@
     {
       "source": "/api/:path*",
       "destination": "https://ethiconsortia.onrender.com/api/:path*"
+    },
+    {
+      "source": "/manager",
+      "destination": "/manager.html"
+    },
+    {
+      "source": "/manager-login",
+      "destination": "/manager-login.html"
+    },
+    {
+      "source": "/manager-invitation",
+      "destination": "/manager-invitation.html"
     }
   ],
   "headers": [
