@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Initial Leader setup · Ethiconsortia</title>
+  <link rel="stylesheet" href="manager.css">
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <a class="brand" href="/">Ethiconsortia</a>
+    <p class="eyebrow">ONE-TIME PLATFORM SETUP</p>
+    <h1>Create the first Leader</h1>
+    <p class="muted">This private setup is available only while no Platform Manager exists. Keep your setup secret private.</p>
+    <form id="bootstrap-form">
+      <label for="setup-secret">Setup secret</label>
+      <input id="setup-secret" type="password" autocomplete="off" minlength="32" required>
+      <label for="full-name">Full name</label>
+      <input id="full-name" autocomplete="name" maxlength="120" required>
+      <label for="email">Email address</label>
+      <input id="email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="username">Username</label>
+      <input id="username" autocomplete="username" minlength="3" maxlength="50" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <label for="confirm-password">Confirm password</label>
+      <input id="confirm-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <button class="primary" id="create-button" type="submit">Create Leader account</button>
+    </form>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+    <p class="muted" id="success-note" hidden>Leader account created. Remove <strong>INITIAL_MANAGER_BOOTSTRAP_SECRET</strong> from Render Environment, then sign in with your email or username and password. A six-digit verification code will be sent to your email.</p>
+    <a id="login-link" href="/manager-login.html" hidden>Continue to Manager sign in</a>
+  </main>
+<script>
+const $ = id => document.getElementById(id);
+$("bootstrap-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const password = $("password").value;
+  if (password !== $("confirm-password").value) {
+    $("status").textContent = "The passwords do not match.";
+    return;
+  }
+  const secret = $("setup-secret").value;
+  const button = $("create-button");
+  button.disabled = true;
+  button.textContent = "Creating account…";
+  $("status").textContent = "Securing your Leader account…";
+  try {
+    const response = await fetch("/api/manager/bootstrap/initial", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "content-type": "application/json",
+        "x-initial-manager-bootstrap-secret": secret
+      },
+      body: JSON.stringify({
+        full_name: $("full-name").value,
+        email: $("email").value,
+        username: $("username").value,
+        password
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    $("setup-secret").value = "";
+    if (!response.ok) throw new Error(result.detail || "Unable to create the Leader account.");
+    $("bootstrap-form").hidden = true;
+    $("status").textContent = "Your first Leader account is ready.";
+    $("success-note").hidden = false;
+    $("login-link").hidden = false;
+  } catch (error) {
+    $("status").textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Create Leader account";
+  }
+});
+</script>
+</body>
+</html>

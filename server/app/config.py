@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     reset_minutes: int = 30
     cookie_secure: bool = True       # secure by default; override only for local HTTP development
     api_proxy_secret: str = ""       # required for requests routed through Vercel
+    initial_manager_bootstrap_secret: str = ""  # temporary first-Leader setup; keep private
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""

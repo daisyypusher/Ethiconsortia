@@ -5,13 +5,13 @@ import secrets
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from psycopg.errors import UniqueViolation
 from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from .auth import _consume_login_attempt, _login_bucket
+from .auth import EMAIL_RE, _consume_login_attempt, _login_bucket
 from .config import settings
 from .db import pool
 from .mailer import send_mail
@@ -86,6 +86,13 @@ def _leader(manager):
     return manager
 
 
+class BootstrapLeaderIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+    username: str = Field(min_length=3, max_length=50)
+    password: str = Field(min_length=12, max_length=128)
+
+
 class LoginIn(BaseModel):
     identifier: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
@@ -122,6 +129,101 @@ class BackupIn(BaseModel):
 
 class TransferIn(BaseModel):
     manager_id: int
+
+
+def _bootstrap_secret_matches(candidate: str) -> bool:
+    configured = settings.initial_manager_bootstrap_secret
+    return bool(
+        configured
+        and len(configured) >= 32
+        and secrets.compare_digest(candidate, configured)
+    )
+
+
+@router.post("/bootstrap/initial", status_code=201)
+async def bootstrap_initial_leader(
+    body: BootstrapLeaderIn,
+    request: Request,
+    bootstrap_secret: str = Header(default="", alias="X-Initial-Manager-Bootstrap-Secret"),
+):
+    configured_secret = settings.initial_manager_bootstrap_secret
+    if not configured_secret or len(configured_secret) < 32:
+        raise HTTPException(503, "Initial Leader setup is not configured.")
+
+    client_host = request.client.host if request.client else "unknown"
+    async with pool.connection() as conn:
+        if await _consume_login_attempt(conn, "manager-bootstrap:" + client_host):
+            raise HTTPException(
+                429,
+                "Too many setup attempts. Wait 15 minutes before trying again.",
+                headers={"Retry-After": "900"},
+            )
+
+    if not _bootstrap_secret_matches(bootstrap_secret):
+        raise HTTPException(401, "The setup secret is incorrect.")
+
+    full_name = body.full_name.strip()
+    email = body.email.strip().lower()
+    username = body.username.strip()
+    if len(full_name) < 2 or not EMAIL_RE.fullmatch(email) or len(username) < 3 or any(
+        char.isspace() for char in username
+    ):
+        raise HTTPException(400, "Enter a valid name, email, and username.")
+
+    password_hash = await asyncio.to_thread(ph.hash, body.password)
+    try:
+        async with pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "select pg_advisory_xact_lock(hashtext('platform-manager-bootstrap'))"
+                )
+                if await _one(conn, "select manager_id from platform_managers limit 1"):
+                    raise HTTPException(410, "Initial Leader setup has already been completed.")
+                if not await _one(
+                    conn,
+                    "select singleton from platform_manager_settings where singleton=true for update",
+                ):
+                    raise HTTPException(503, "Platform Manager settings are not initialized.")
+
+                await conn.execute(
+                    "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    ("global-username:" + username,),
+                )
+                if (
+                    await _one(conn, "select 1 from users where username=%s", (username,))
+                    or await _one(conn, "select 1 from platform_managers where username=%s", (username,))
+                ):
+                    raise HTTPException(409, "That username is already in use.")
+                if (
+                    await _one(conn, "select 1 from users where lower(email)=lower(%s)", (email,))
+                    or await _one(conn, "select 1 from platform_managers where lower(email)=lower(%s)", (email,))
+                ):
+                    raise HTTPException(409, "That email is already in use.")
+
+                created = await _one(
+                    conn,
+                    "insert into platform_managers(full_name,email,username,password_hash,manager_role,status,"
+                    "email_verified_at) values (%s,%s,%s,%s,'leader','active',now()) returning manager_id",
+                    (full_name, email, username, password_hash),
+                )
+                await conn.execute(
+                    "update platform_manager_settings set leader_manager_id=%s,backup_manager_id=null,"
+                    "updated_at=now() where singleton=true",
+                    (created[0],),
+                )
+                await _audit(
+                    conn,
+                    created[0],
+                    "leadership.initialized",
+                    "manager",
+                    created[0],
+                    {"setup_method": "one_time_web_bootstrap"},
+                )
+    except UniqueViolation:
+        raise HTTPException(409, "That email or username is already in use.")
+
+    return {"ok": True, "manager_id": created[0]}
+
 
 
 @router.post("/auth/login")
