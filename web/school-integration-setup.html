@@ -33,7 +33,7 @@
     <div id="schema-result" hidden>
       <p class="eyebrow">DATABASE STRUCTURE</p><p id="version" class="muted"></p>
       <div id="table-list" class="table-list"></div>
-      <div class="step-head second"><span class="step">03</span><div><h2>Map identity records</h2><p>Choose the tables and columns that identify students and employees. These mappings are saved separately from community data.</p></div></div>
+      <div class="step-head second"><span class="step">03</span><div><h2>Map identity records</h2><p>Choose the tables and columns that identify students and employees. If access codes live in a related table, map that table and its employee-ID link separately. PostgreSQL connections are checked for a dedicated read-only role and use read-only transactions.</p></div></div>
       <form id="mapping-form">
         <h3>Students</h3><div class="grid mapping" data-group="students"></div>
         <h3>Employees</h3><div class="grid mapping" data-group="employees"></div>
