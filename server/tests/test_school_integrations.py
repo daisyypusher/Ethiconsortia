@@ -43,9 +43,9 @@ class SchoolIntegrationCredentialTests(unittest.TestCase):
     def test_decrypt_credentials_uses_newline_separator(self):
         from app.school_integrations import _decrypt_credentials, _fernet
 
-        password = "secret-with-a-newline\\ninside"
+        password = "secret-with-a-newline\ninside"
         encrypted = _fernet().encrypt(
-            f"school_reader\\n{password}".encode("utf-8")
+            f"school_reader\n{password}".encode("utf-8")
         ).decode("ascii")
 
         self.assertEqual(
