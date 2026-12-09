@@ -31,15 +31,16 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="back" id="back" type="button">← Back</button>
     <h1 id="title">Student</h1>
     <form id="f" novalidate>
+      <div id="schoolbox"><label for="school">School</label><select id="school" required><option value="">Loading schools…</option></select></div>
+      <div id="studentbox">
+        <label for="student-id">Student ID / LRN</label><input id="student-id" maxlength="128" autocomplete="off">
+        <button class="show" id="lookup-student" type="button">Verify student ID</button>
+        <p class="helper" id="student-preview">Your school verifies your current enrollment and supplies your registered name.</p>
+      </div>
       <div id="codebox" hidden>
-        <label for="c">Access code</label>
-        <input id="c" autocomplete="off" autocapitalize="characters">
+        <label for="c">School-issued staff access code</label><input id="c" autocomplete="off" autocapitalize="characters">
         <button class="show" id="lookup-staff" type="button" disabled>Verify school code</button>
         <p class="helper" id="staff-preview">Your school-issued code determines your staff role.</p>
-      </div>
-      <div id="namebox">
-        <label for="n">Full name</label>
-        <input id="n" maxlength="100" autocomplete="name">
       </div>
       <label for="e">Email</label>
       <div class="field"><input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
@@ -68,7 +69,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 </main>
 <script>
 var $=function(i){return document.getElementById(i)};
-var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,verifiedStaffCode=null,resendTimer=null;
+var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,verifiedStaffCode=null,verifiedStudentId=null,verifiedSchoolId=null,resendTimer=null;
 var NAMES={student:"Student",staff:"School staff"};
 
 $("theme").onclick=function(){
@@ -83,14 +84,18 @@ $("show").onclick=function(){
   this.setAttribute("aria-label",h?"Hide password":"Show password");
 };
 
-function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school-issued code determines your staff role."}
+function clearRoleFields(){["c","student-id"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;verifiedStudentId=null;verifiedSchoolId=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school-issued code determines your staff role.";$("student-preview").textContent="Your school verifies your current enrollment and supplies your registered name."}
 function emailValid(){var em=$("e").value.trim();var at=em.indexOf("@");return at>0&&em.lastIndexOf(".")>at+1&&em.indexOf(" ")===-1}
-function updateCreateButton(){var staff=role==="staff";$("go").disabled=!(verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&(!staff||verifiedStaffCode===$("c").value.trim()))}
+function updateCreateButton(){var staff=role==="staff",schoolId=$("school").value;var identityOk=staff?(verifiedStaffCode===$("c").value.trim()&&verifiedSchoolId===schoolId):(verifiedStudentId===$("student-id").value.trim()&&verifiedSchoolId===schoolId);$("go").disabled=!(verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&schoolId&&identityOk)}
 $("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;$("send-email-code").textContent="Verify";$("lookup-staff").disabled=true;verifiedStaffCode=null;updateCreateButton()}$("send-email-code").disabled=!emailValid()});
-$("c").addEventListener("input",function(){verifiedStaffCode=null;$("staff-preview").textContent="Verify your school-issued code to continue." ;updateCreateButton()});
+$("c").addEventListener("input",function(){verifiedStaffCode=null;verifiedSchoolId=null;$("staff-preview").textContent="Verify your school-issued code to continue.";updateCreateButton()});
+$("student-id").addEventListener("input",function(){verifiedStudentId=null;verifiedSchoolId=null;$("student-preview").textContent="Verify your student ID to continue.";updateCreateButton()});
+$("school").addEventListener("change",function(){verifiedStaffCode=null;verifiedStudentId=null;verifiedSchoolId=null;$("staff-preview").textContent="Verify your school-issued code to continue.";$("student-preview").textContent="Verify your student ID to continue.";updateCreateButton()});
+fetch("/api/schools/available").then(function(r){return r.json()}).then(function(d){var s=$("school");s.innerHTML='<option value="">Choose your school</option>'+(d.items||[]).map(function(x){return '<option value="'+x.school_id+'">'+x.name+'</option>'}).join("");if(!d.items||!d.items.length){s.innerHTML='<option value="">No schools are accepting registrations yet</option>';s.disabled=true}}).catch(function(){$("school").innerHTML='<option value="">Schools are temporarily unavailable</option>';$("school").disabled=true});
 $("send-email-code").onclick=async function(){if(!emailValid())return;$("send-email-code").disabled=true;$("email-status").textContent="Sending verification code…";try{var r=await fetch("/api/auth/email/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("e").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Could not send code.");challengeId=d.challenge_id;$("email-code-box").hidden=false;$("email-status").textContent="Code sent. It expires in five minutes.";$("email-code").focus();var left=30;$("send-email-code").textContent="Resend in "+left+"s";resendTimer=setInterval(function(){left--;if(left<=0){clearInterval(resendTimer);$("send-email-code").textContent="Resend";$("send-email-code").disabled=!emailValid()}else $("send-email-code").textContent="Resend in "+left+"s"},1000)}catch(e){$("email-status").textContent=e.message;$("send-email-code").disabled=!emailValid()}};
 $("confirm-email-code").onclick=async function(){if(!challengeId)return;$("email-status").textContent="Verifying code…";try{var r=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Verification failed.");verificationToken=d.verification_token;verifiedEmail=$("e").value.trim().toLowerCase();$("lookup-staff").disabled=false;$("email-status").textContent="Email verified.";$("email-status").dataset.state="success";$("send-email-code").textContent="Verified";$("send-email-code").disabled=true;updateCreateButton()}catch(e){$("email-status").textContent=e.message}};
-$("lookup-staff").onclick=async function(){var code=$("c").value.trim();if(!code)return;$("staff-preview").textContent="Checking school record…";try{var r=await fetch("/api/auth/staff/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:code})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Code not found.");verifiedStaffCode=code;$("staff-preview").textContent=d.full_name+" · "+d.role.charAt(0).toUpperCase()+d.role.slice(1)+(d.department?" · "+d.department:"");updateCreateButton()}catch(e){verifiedStaffCode=null;$("staff-preview").textContent=e.message;updateCreateButton()}};
+$("lookup-staff").onclick=async function(){var code=$("c").value.trim(),schoolId=$("school").value;if(!code||!schoolId)return;$("staff-preview").textContent="Checking school record…";try{var r=await fetch("/api/auth/staff/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({school_id:Number(schoolId),code:code})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Code not found.");verifiedStaffCode=code;verifiedSchoolId=schoolId;$("staff-preview").textContent=d.full_name+" · "+d.role.charAt(0).toUpperCase()+d.role.slice(1)+(d.department?" · "+d.department:"");updateCreateButton()}catch(e){verifiedStaffCode=null;$("staff-preview").textContent=e.message;updateCreateButton()}};
+$("lookup-student").onclick=async function(){var studentId=$("student-id").value.trim(),schoolId=$("school").value;if(!studentId||!schoolId)return;$("student-preview").textContent="Checking enrollment…";try{var r=await fetch("/api/auth/student/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({school_id:Number(schoolId),student_id:studentId})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Student ID not found.");verifiedStudentId=studentId;verifiedSchoolId=schoolId;$("student-preview").textContent=d.full_name+" · Enrollment verified";updateCreateButton()}catch(e){verifiedStudentId=null;$("student-preview").textContent=e.message;updateCreateButton()}};
 function resetFormState(){
   $("p").type="password";$("p2").type="password";
   $("show").textContent="Show";
@@ -103,10 +108,10 @@ document.querySelectorAll(".type").forEach(function(b){
     role=b.dataset.role;clearRoleFields();resetFormState();
     var staff=role!=="student";
     $("title").textContent=NAMES[role];
-    $("codebox").hidden=!staff;      // staff: code, no name
-    $("namebox").hidden=staff;       // the school supplies the name
+    $("codebox").hidden=!staff;
+    $("studentbox").hidden=staff;
     $("s1").hidden=true;$("s2").hidden=false;
-    (staff?$("c"):$("n")).focus();
+    (staff?$("c"):$("student-id")).focus();
   };
 });
 $("back").onclick=function(){
@@ -121,7 +126,7 @@ $("f").onsubmit=async function(e){
   if(staff&&!$("c").value.trim())return bad("Enter your access code.");
   if(!verificationToken||verifiedEmail!==em.toLowerCase())return bad("Verify your email first.");
   if(staff&&verifiedStaffCode!==$("c").value.trim())return bad("Verify your school-issued code first.");
-  if(!staff&&!$("n").value.trim())return bad("Enter your full name.");
+  if(!staff&&verifiedStudentId!==$("student-id").value.trim())return bad("Verify your student ID first.");
   if(u.length<3)return bad("Username needs at least 3 characters.");
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return bad("Enter a valid email.");
   if(p.length<8)return bad("Password needs at least 8 characters.");
@@ -131,7 +136,8 @@ $("f").onsubmit=async function(e){
     var r=await fetch("/api/auth/register",{method:"POST",
       headers:{"Content-Type":"application/json"},
             body:JSON.stringify({role:role,username:u,email:em,password:p,
-        full_name:staff?"":$("n").value.trim(),
+        full_name:"",
+        school_id:Number($("school").value),student_id:staff?null:$("student-id").value.trim(),
         code:staff?$("c").value.trim():null,verification_token:verificationToken})});
     if(!r.ok){
       var d={};try{d=await r.json()}catch(x){}

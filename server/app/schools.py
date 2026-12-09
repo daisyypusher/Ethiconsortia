@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -6,25 +7,34 @@ from psycopg.rows import dict_row
 
 from .codes import hash_code
 from .config import settings
+from .db import pool
+from .school_integrations import load_active_school_integration, lookup_external_record
 
 
 class CodeRejected(Exception):
-    """Unknown, used, expired, or not for the chosen account type.
-    The reason is NOT shown to users on purpose."""
+    """Unknown, used, expired, inactive, or not for the chosen account type."""
 
 
 @dataclass
 class StaffRecord:
-    ref: str                       # employee number at the school
+    ref: str
     full_name: str
-    role: str                      # school-authoritative 'professor' | 'admin' | 'supervisor'
+    role: str
     department_id: str | None
     department_name: str | None
     school_id: int | None = None
 
 
+@dataclass
+class StudentRecord:
+    ref: str
+    full_name: str
+    school_id: int
+
+
 class SchoolVerifier(Protocol):
-    async def redeem(self, code: str, role: str | None, consume: bool = True) -> StaffRecord: ...
+    async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord: ...
+    async def verify_student(self, student_id: str) -> StudentRecord: ...
 
 
 _FIND_CODE = """
@@ -41,14 +51,13 @@ for update of c
 
 
 class DbSchoolVerifier:
-    """Test school: talks straight to a separate Postgres. A real school would get
-    an HttpSchoolVerifier with this same redeem() method."""
+    """Reference/demo school adapter. Its records stay in the separate demo database."""
 
-    def __init__(self, url: str, school_id: int | None = None):
+    def __init__(self, url: str, school_id: int | None = 1):
         self.url = url
         self.school_id = school_id
 
-    async def redeem(self, code: str, role: str | None, consume: bool = True) -> StaffRecord:
+    async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord:
         if not self.url:
             raise RuntimeError("DEMO_SCHOOL_DATABASE_URL is not set")
         conn = await psycopg.AsyncConnection.connect(
@@ -65,8 +74,103 @@ class DbSchoolVerifier:
                         (row["code_id"],))
         finally:
             await conn.close()
-        return StaffRecord(row["employee_no"], row["full_name"], row["role"],
+        return StaffRecord(str(row["employee_no"]), row["full_name"], row["role"],
                            row["department_id"], row["department_name"], self.school_id)
+
+    async def verify_student(self, student_id: str) -> StudentRecord:
+        if not self.url:
+            raise CodeRejected()
+        conn = await psycopg.AsyncConnection.connect(
+            self.url, row_factory=dict_row, autocommit=True, prepare_threshold=None)
+        try:
+            try:
+                cur = await conn.execute(
+                    "select student_no,full_name,enrollment_status from students "
+                    "where student_no=%s limit 2", (student_id,))
+                rows = await cur.fetchall()
+            except psycopg.errors.UndefinedTable:
+                raise CodeRejected()
+            if len(rows) != 1 or str(rows[0]["enrollment_status"]).casefold() not in {"active","enrolled"}:
+                raise CodeRejected()
+            return StudentRecord(str(rows[0]["student_no"]), rows[0]["full_name"], int(self.school_id or 1))
+        finally:
+            await conn.close()
+
+
+class ExternalDbSchoolVerifier:
+    def __init__(self, school_id: int):
+        self.school_id = school_id
+
+    async def _lookup(self, record_type: str, value: str):
+        try:
+            integration = await load_active_school_integration(self.school_id)
+            return await asyncio.to_thread(lookup_external_record, integration, record_type, value), integration
+        except Exception as exc:
+            # Keep external connection details and driver errors out of user-facing responses.
+            raise CodeRejected() from exc
+
+    async def verify_student(self, student_id: str) -> StudentRecord:
+        row, integration = await self._lookup("students", student_id)
+        mapping = integration["mapping"]["students"]
+        if not row or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold():
+            raise CodeRejected()
+        return StudentRecord(str(row["ref"]), str(row["full_name"]), self.school_id)
+
+    async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord:
+        row, integration = await self._lookup("employees", code)
+        mapping = integration["mapping"]["employees"]
+        if not row or str(row.get("active")).casefold() != str(mapping["active_value"]).casefold():
+            raise CodeRejected()
+        role_value = str(row.get("role") or "").strip()
+        role_values = mapping.get("role_values") or {key: mapping.get(key + "_role_value") for key in ("professor", "admin", "supervisor") if mapping.get(key + "_role_value")}
+        actual_role = next(
+            (app_role for app_role, school_value in role_values.items()
+             if str(school_value).casefold() == role_value.casefold()),
+            role_value.casefold(),
+        )
+        if actual_role not in {"professor", "admin", "supervisor"}:
+            raise CodeRejected()
+        if role is not None and actual_role != role:
+            raise CodeRejected()
+        if consume:
+            if app_conn is not None:
+                cur = await app_conn.execute(
+                    "insert into school_staff_code_redemptions(school_id,code_hash) "
+                    "values (%s,%s) on conflict do nothing returning school_id",
+                    (self.school_id, hash_code(code)),
+                )
+                if not await cur.fetchone():
+                    raise CodeRejected()
+            else:
+                async with pool.connection() as conn:
+                    async with conn.transaction():
+                        cur = await conn.execute(
+                            "insert into school_staff_code_redemptions(school_id,code_hash) "
+                            "values (%s,%s) on conflict do nothing returning school_id",
+                            (self.school_id, hash_code(code)),
+                        )
+                        if not await cur.fetchone():
+                            raise CodeRejected()
+        return StaffRecord(
+            str(row["ref"]), str(row["full_name"]), actual_role,
+            str(row["department_id"]) if row.get("department_id") is not None else None,
+            str(row["department_name"]) if row.get("department_name") is not None else None,
+            self.school_id,
+        )
+
+
+async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
+    async with pool.connection() as conn:
+        cur = await conn.execute(
+            "select adapter,is_active from schools where school_id=%s", (school_id,))
+        row = await cur.fetchone()
+    if not row or not row[1]:
+        raise CodeRejected()
+    if row[0] == "demo_db":
+        return DbSchoolVerifier(settings.demo_school_database_url, school_id)
+    if row[0] == "external_db":
+        return ExternalDbSchoolVerifier(school_id)
+    raise CodeRejected()
 
 
 def get_verifier(adapter: str, school_id: int | None = 1) -> SchoolVerifier:

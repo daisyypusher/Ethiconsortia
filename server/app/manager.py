@@ -508,6 +508,35 @@ async def resend_school_integration_access(registration_id: int, tasks: Backgrou
     return {"ok": True}
 
 
+@router.post("/schools/{registration_id}/integration/activate")
+async def activate_school_integration(registration_id: int, manager=Depends(current_manager)):
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select i.school_id,i.status,i.last_test_status,i.read_only_confirmed,i.schema_mapping "
+                "from school_integrations i where i.registration_id=%s for update",
+                (registration_id,),
+            )
+            if not row:
+                raise HTTPException(404, "School integration setup not found.")
+            if row[1] != "pending_review" or row[2] != "success" or not row[3] or not row[4]:
+                raise HTTPException(409, "The school must pass its connection test and complete both identity mappings before activation.")
+            await conn.execute(
+                "update school_integrations set status='active',activated_by=%s,activated_at=now(),updated_at=now() "
+                "where registration_id=%s",
+                (manager["manager_id"], registration_id),
+            )
+            await conn.execute(
+                "update schools set adapter='external_db',is_active=true where school_id=%s",
+                (row[0],),
+            )
+            await _audit(conn, manager["manager_id"], "school_integration.activated",
+                         "school_registration", registration_id,
+                         {"school_id":row[0]})
+    return {"ok": True, "status": "active"}
+
+
 @router.get("/audit")
 async def audit_history(limit: int = 100, offset: int = 0, manager=Depends(current_manager)):
     limit = min(max(limit, 1), 200)

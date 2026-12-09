@@ -6,7 +6,7 @@ Ethiconsortia is a school-community platform where students, professors, supervi
 
 This guide explains how to use the app. Account access and available controls depend on your assigned role and the permissions granted in each room.
 
-**Schools and universities:** [Register your institution](https://ethiconsortia.vercel.app/school-registration.html) to submit an onboarding request. After approval, the school contact receives a secure setup link to test a supported database connection and map student and employee records. Credentials are encrypted; use a read-only database account. Identity verification remains inactive until integration activation is completed.
+**Schools and universities:** [Register your institution](https://ethiconsortia.vercel.app/school-registration.html) to submit an onboarding request. After approval, the school contact receives a secure setup link to test a supported database connection and map student and employee records. Credentials are encrypted; use a read-only database account. A Manager activates the integration after review. Students verify their student ID and enrollment; staff use school-issued access codes, with roles derived from school records.
 
 ## Platform management
 

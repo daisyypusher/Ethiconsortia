@@ -10,7 +10,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
 from sqlalchemy.engine import URL
 
 from .config import settings
@@ -192,7 +192,10 @@ class MappingIn(SetupTokenIn):
             item = value.get(group)
             if not isinstance(item, dict):
                 raise ValueError("Map both student and employee records.")
-            for key in (("table", "id_column", "name_column", "status_column") if group == "students" else ("table", "id_column", "name_column", "role_column", "active_column", "access_code_column")):
+            required = (("table", "id_column", "name_column", "status_column", "eligible_value")
+                        if group == "students" else
+                        ("table", "id_column", "name_column", "role_column", "active_column", "active_value", "access_code_column"))
+            for key in required:
                 if not isinstance(item.get(key), str) or not item[key].strip():
                     raise ValueError("Each record mapping needs a table, ID column, and name column.")
             parts = item["table"].split(".")
@@ -330,3 +333,80 @@ async def submit_integration(body: SetupTokenIn):
                 (access[0],),
             )
     return {"ok": True, "message": "Your integration setup is ready for platform review. Identity verification remains inactive until the activation step is completed."}
+
+
+async def load_active_school_integration(school_id: int) -> dict:
+    async with pool.connection() as conn:
+        cursor = await conn.execute(
+            "select i.database_engine,i.host,i.port,i.database_name,i.schema_name,"
+            "i.credentials_ciphertext,i.schema_mapping "
+            "from school_integrations i join schools s using(school_id) "
+            "where i.school_id=%s and i.status='active' and s.is_active=true limit 1",
+            (school_id,),
+        )
+        row = await cursor.fetchone()
+    if not row or not row[6]:
+        raise HTTPException(404, "This school's identity integration is not active.")
+    try:
+        clear = _fernet().decrypt(row[5].encode("ascii")).decode("utf-8")
+        username, password = clear.split("\\n", 1)
+    except (InvalidToken, ValueError):
+        raise HTTPException(503, "The school's encrypted connection could not be opened.")
+    return {
+        "school_id": school_id,
+        "database_engine": row[0],
+        "host": row[1],
+        "port": row[2],
+        "database_name": row[3],
+        "schema_name": row[4],
+        "username": username,
+        "password": password,
+        "mapping": row[6],
+    }
+
+
+def lookup_external_record(integration: dict, record_type: str, lookup_value: str):
+    if record_type not in {"students", "employees"}:
+        raise ValueError("Unsupported identity record type.")
+    mapping = integration["mapping"][record_type]
+    _validate_public_host(integration["host"])
+    table_parts = mapping["table"].split(".")
+    table_name = table_parts[-1]
+    schema = table_parts[0] if len(table_parts) == 2 else (integration.get("schema_name") or None)
+    url, connect_args = _engine_url(
+        integration["database_engine"], integration["host"], int(integration["port"]),
+        integration["database_name"], integration["username"], integration["password"],
+    )
+    engine = create_engine(
+        url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_timeout=8,
+        connect_args=connect_args,
+    )
+    try:
+        with engine.connect() as conn:
+            table = Table(table_name, MetaData(), schema=schema, autoload_with=conn)
+            if record_type == "students":
+                columns = {
+                    "ref": mapping["id_column"],
+                    "full_name": mapping["name_column"],
+                    "status": mapping["status_column"],
+                }
+                predicate = table.c[mapping["id_column"]] == lookup_value
+            else:
+                columns = {
+                    "ref": mapping["id_column"],
+                    "full_name": mapping["name_column"],
+                    "role": mapping["role_column"],
+                    "active": mapping["active_column"],
+                    "department_id": mapping.get("department_id_column"),
+                    "department_name": mapping.get("department_name_column"),
+                }
+                predicate = table.c[mapping["access_code_column"]] == lookup_value
+            selected = [table.c[column] for column in columns.values() if column]
+            statement = select(*selected).where(predicate).limit(2)
+            rows = conn.execute(statement).fetchmany(2)
+            if len(rows) != 1:
+                return None
+            values = iter(rows[0])
+            return {key: next(values) if column else None for key, column in columns.items()}
+    finally:
+        engine.dispose()

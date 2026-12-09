@@ -131,3 +131,13 @@ async def create_school_registration(body: SchoolRegistrationIn):
         "status": "pending",
         "message": "Your school inquiry has been submitted. Ethiconsortia will contact the person listed.",
     }
+
+
+@router.get("/available")
+async def available_schools():
+    async with pool.connection() as conn:
+        async with conn.cursor(row_factory=tuple_row) as cur:
+            await cur.execute(
+                "select school_id,name from schools where is_active=true order by lower(name)")
+            rows = await cur.fetchall()
+    return {"items":[{"school_id":row[0],"name":row[1]} for row in rows]}

@@ -40,13 +40,15 @@ async function openApplication(id){
     try{
       const i=await api("/schools/"+id+"/integration");
       integrationMarkup=i.configured
-        ?'<h3>Database integration</h3><p>'+esc(i.status)+' · '+esc(i.database_engine)+' · '+esc(i.host)+':'+esc(i.port)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'
+        ?'<h3>Database integration</h3><p>'+esc(i.status)+' · '+esc(i.database_engine)+' · '+esc(i.host)+':'+esc(i.port)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
         :'<h3>Database integration</h3><p class="muted">Waiting for the school to configure its connection.</p>';
     }catch(e){integrationMarkup='<p class="muted">Integration status is temporarily unavailable.</p>'}
     integrationMarkup+='<button class="quiet" id="resend-integration-link">Resend school setup link</button>';
   }
   d.innerHTML='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",a.school_type],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
   d.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>decide(id,b.dataset.status));
+  const activate=$("activate-integration");
+  if(activate)activate.onclick=async()=>{if(!confirm("Activate identity verification for this school? Only the mapped student and employee fields will be queried."))return;activate.disabled=true;try{await api("/schools/"+id+"/integration/activate",{method:"POST"});await openApplication(id)}catch(e){$("decision-status").textContent=e.message;activate.disabled=false}};
   const resend=$("resend-integration-link");
   if(resend)resend.onclick=async()=>{resend.disabled=true;try{await api("/schools/"+id+"/integration-access/resend",{method:"POST"});$("decision-status").textContent="A new setup link was emailed. The previous link is no longer valid."}catch(e){$("decision-status").textContent=e.message;resend.disabled=false}};
   d.querySelectorAll("button").forEach(b=>b.blur());

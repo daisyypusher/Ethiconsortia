@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from .config import settings
 from .db import pool
 from .mailer import send_mail
-from .schools import CodeRejected, get_verifier
+from .schools import CodeRejected, get_verifier_for_school
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 ph = PasswordHasher()
@@ -35,6 +35,8 @@ class RegisterIn(BaseModel):
     role: str = Field(max_length=20)
     code: str | None = Field(default=None, max_length=100)
     verification_token: str | None = Field(default=None, min_length=32, max_length=200)
+    school_id: int | None = Field(default=None, ge=1)
+    student_id: str | None = Field(default=None, max_length=128)
 
 
 
@@ -51,7 +53,13 @@ class EmailVerificationConfirmIn(BaseModel):
 
 
 class StaffPreviewIn(BaseModel):
+    school_id: int = Field(ge=1)
     code: str = Field(min_length=6, max_length=100)
+
+
+class StudentPreviewIn(BaseModel):
+    school_id: int = Field(ge=1)
+    student_id: str = Field(min_length=1, max_length=128)
 
 
 class ForgotIn(BaseModel):
@@ -147,8 +155,12 @@ async def _start_session(conn, response: Response, user_id: int):
 
 @router.post("/staff/preview")
 async def preview_staff_code(body: StaffPreviewIn):
+    async with pool.connection() as conn:
+        if await _consume_login_attempt(conn, "staff-preview:" + str(body.school_id) + ":" + body.code.strip()):
+            raise HTTPException(429, "Too many verification attempts. Try again later.")
     try:
-        staff = await get_verifier(SCHOOL_ADAPTER).redeem(body.code.strip(), None, consume=False)
+        verifier = await get_verifier_for_school(body.school_id)
+        staff = await verifier.redeem(body.code.strip(), None, consume=False)
     except CodeRejected:
         raise HTTPException(400, "That school-issued code isn't valid.")
     if staff.role not in {"professor", "admin", "supervisor"}:
@@ -157,7 +169,21 @@ async def preview_staff_code(body: StaffPreviewIn):
         "full_name": staff.full_name,
         "role": staff.role,
         "department": staff.department_name,
+        "school_id": staff.school_id,
     }
+
+
+@router.post("/student/preview")
+async def preview_student_id(body: StudentPreviewIn):
+    async with pool.connection() as conn:
+        if await _consume_login_attempt(conn, "student-preview:" + str(body.school_id) + ":" + body.student_id.strip()):
+            raise HTTPException(429, "Too many verification attempts. Try again later.")
+    try:
+        verifier = await get_verifier_for_school(body.school_id)
+        student = await verifier.verify_student(body.student_id.strip())
+    except CodeRejected:
+        raise HTTPException(400, "That student ID could not be verified as currently enrolled.")
+    return {"full_name": student.full_name, "student_id": student.ref, "school_id": student.school_id}
 
 
 @router.post("/email/send")
@@ -254,31 +280,29 @@ async def confirm_email_verification(body: EmailVerificationConfirmIn):
 async def register(body: RegisterIn, response: Response):
     requested_role = body.role.strip().lower()
     username = body.username.strip()
-    full_name = body.full_name.strip()
     email = body.email.strip().lower()
+    school_id = body.school_id
     if not EMAIL_RE.match(email):
         raise HTTPException(400, "Enter a valid email.")
     if requested_role not in ROLES | {"staff"}:
         raise HTTPException(400, "Choose Student or Staff.")
+    if not school_id:
+        raise HTTPException(400, "Choose your school.")
+    try:
+        verifier = await get_verifier_for_school(school_id)
+    except CodeRejected:
+        raise HTTPException(400, "This school is not accepting verified registrations yet.")
     code = (body.code or "").strip()
-    verifier = get_verifier(SCHOOL_ADAPTER)
+    if requested_role == "staff" and not code:
+        raise HTTPException(400, "Staff accounts need a school-issued access code.")
+    if requested_role == "student" and (not body.student_id or not body.student_id.strip()):
+        raise HTTPException(400, "Enter your student ID.")
+    if requested_role == "student" and code:
+        raise HTTPException(400, "Choose the student account type.")
     staff = None
-    if code:
-        # The school record, not the user's selection, determines the staff role.
-        try:
-            staff = await verifier.redeem(code, None, consume=False)
-        except CodeRejected:
-            raise HTTPException(400, "That code isn't valid.")
-        role = staff.role
-        if role not in {"professor", "admin", "supervisor"}:
-            raise HTTPException(400, "That code isn't valid.")
-        full_name = staff.full_name
-    else:
-        role = "student"
-        if requested_role != "student":
-            raise HTTPException(400, "Staff accounts need an access code.")
-        if not full_name:
-            raise HTTPException(400, "Enter your full name.")
+    student = None
+    role = "student" if requested_role == "student" else ""
+    full_name = ""
 
     pw_hash = await asyncio.to_thread(ph.hash, body.password)
     try:
@@ -286,8 +310,7 @@ async def register(body: RegisterIn, response: Response):
             async with conn.transaction():
                 await conn.execute("select pg_advisory_xact_lock(hashtextextended(%s, 0))",
                                    ("global-username:" + username,))
-                if await _one(conn, "select 1 from users where username = %s",
-                              (username,)):
+                if await _one(conn, "select 1 from users where username = %s", (username,)):
                     raise HTTPException(409, "That username is taken.")
                 if await _one(conn, "select 1 from users where lower(email) = %s", (email,)):
                     raise HTTPException(409, "That email is already used.")
@@ -302,14 +325,29 @@ async def register(body: RegisterIn, response: Response):
                 )
                 if not verified_email:
                     raise HTTPException(400, "Your email verification has expired. Verify it again.")
+                if code:
+                    try:
+                        staff = await verifier.redeem(code, None, consume=False)
+                    except CodeRejected:
+                        raise HTTPException(400, "That code isn't valid.")
+                    role = staff.role
+                    if role not in {"professor", "admin", "supervisor"}:
+                        raise HTTPException(400, "That code isn't valid.")
+                    full_name = staff.full_name
+                else:
+                    try:
+                        student = await verifier.verify_student(body.student_id.strip())
+                    except CodeRejected:
+                        raise HTTPException(400, "That student ID could not be verified as currently enrolled.")
+                    role = "student"
+                    full_name = student.full_name
                 row = await _one(
                     conn,
                     "insert into users (full_name, username, email, password_hash, role, school_id, "
                     "school_staff_ref, school_department_id, school_department_name, email_verified_at) "
                     "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, now()) returning user_id",
-                    (full_name, username, email, pw_hash, role,
-                     staff.school_id if staff else None,
-                     staff.ref if staff else None,
+                    (full_name, username, email, pw_hash, role, school_id,
+                     staff.ref if staff else student.ref,
                      staff.department_id if staff else None,
                      staff.department_name if staff else None))
                 user_id = row[0]
@@ -318,16 +356,14 @@ async def register(body: RegisterIn, response: Response):
                     (verified_email[0],),
                 )
                 await _start_session(conn, response, user_id)
-                # LAST step before commit: burn the code (once only).
-                # If someone else burned it meanwhile, this raises and EVERYTHING rolls back.
                 if staff:
                     try:
-                        await verifier.redeem(code, role, consume=True)
+                        await verifier.redeem(code, role, consume=True, app_conn=conn)
                     except CodeRejected:
                         raise HTTPException(400, "That code isn't valid.")
     except UniqueViolation:
         raise HTTPException(409, "That username is taken.")
-    return {"user_id": user_id, "full_name": full_name, "role": role}
+    return {"user_id": user_id, "full_name": full_name, "role": role, "school_id": school_id}
 
 
 @router.post("/login")
