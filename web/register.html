@@ -86,7 +86,7 @@ $("show").onclick=function(){
 function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school-issued code determines your staff role."}
 function emailValid(){var em=$("e").value.trim();return /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(em)}
 function updateCreateButton(){var staff=role==="staff";$("go").disabled=!(verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&(!staff||verifiedStaffCode===$("c").value.trim()))}
-$("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;updateCreateButton()}$("send-email-code").disabled=!emailValid()});
+$("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;$("send-email-code").textContent="Verify";updateCreateButton()}$("send-email-code").disabled=!emailValid()});
 $("c").addEventListener("input",function(){verifiedStaffCode=null;$("staff-preview").textContent="Verify your school-issued code to continue." ;updateCreateButton()});
 $("send-email-code").onclick=async function(){if(!emailValid())return;$("send-email-code").disabled=true;$("email-status").textContent="Sending verification code…";try{var r=await fetch("/api/auth/email/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("e").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Could not send code.");challengeId=d.challenge_id;$("email-code-box").hidden=false;$("email-status").textContent="Code sent. It expires in five minutes.";$("email-code").focus();var left=30;$("send-email-code").textContent="Resend in "+left+"s";resendTimer=setInterval(function(){left--;if(left<=0){clearInterval(resendTimer);$("send-email-code").textContent="Resend";$("send-email-code").disabled=!emailValid()}else $("send-email-code").textContent="Resend in "+left+"s"},1000)}catch(e){$("email-status").textContent=e.message;$("send-email-code").disabled=!emailValid()}};
 $("confirm-email-code").onclick=async function(){if(!challengeId)return;$("email-status").textContent="Verifying code…";try{var r=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Verification failed.");verificationToken=d.verification_token;verifiedEmail=$("e").value.trim().toLowerCase();$("email-status").textContent="Email verified.";$("email-status").dataset.state="success";$("send-email-code").textContent="Verified";$("send-email-code").disabled=true;updateCreateButton()}catch(e){$("email-status").textContent=e.message}};
@@ -94,7 +94,9 @@ $("lookup-staff").onclick=async function(){var code=$("c").value.trim();if(!code
 function resetFormState(){
   $("p").type="password";$("p2").type="password";
   $("show").textContent="Show";
-  $("st").dataset.state="";$("st").textContent="";$("go").disabled=false;
+  $("st").dataset.state="";$("st").textContent="";$("go").disabled=true;
+  if(resendTimer){clearInterval(resendTimer);resendTimer=null}
+  $("send-email-code").textContent="Verify";
 }
 document.querySelectorAll(".type").forEach(function(b){
   b.onclick=function(){
