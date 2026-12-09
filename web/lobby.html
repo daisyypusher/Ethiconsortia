@@ -30,7 +30,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
   </nav>
 
   <aside class="subs">
-    <div class="subs-head" id="room-name">Ethiconsortia</div>
+    <div class="subs-head"><span id="room-name">Ethiconsortia</span><button class="subs-close" id="subs-close" type="button" aria-label="Close room navigation" title="Close room navigation">✕</button></div>
     <div class="room-tool-shortcuts"><button class="words-btn" id="room-tools" type="button" hidden>Room Settings</button></div>
     <div id="subs"></div>
     <div class="sec" id="dms-head" hidden><span>Direct Messages</span></div>
@@ -3129,6 +3129,7 @@ $("ppl").onclick=function(){setPeople(!peopleOpen)};
 $("member-search").oninput=function(){drawPeople(peopleData)};
 $("pclose").onclick=function(){setPeople(false)};
 $("nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
+$("subs-close").onclick=function(){ $("app").classList.remove("subs-open");syncScrim();($("chat").hidden?$("stage-nav"):$("nav")).focus()};
 $("stage-nav").onclick=function(){$("app").classList.toggle("subs-open");syncScrim()};
 $("scrim").onclick=function(){$("app").classList.remove("subs-open");setPeople(false)};
 document.addEventListener("keydown",function(event){
