@@ -34,7 +34,7 @@ INSERT INTO public.ethiconsortia_demo_staff
   (employee_no, full_name, role, department_id, department_name, is_active)
 VALUES
   ('DEMO-EMP-001', 'Morgan Demo Professor', 'Professor', 'DEMO-SCI', 'Demo Science', true),
-  ('DEMO-EMP-002', 'Casey Demo Administrator', 'Administrator', 'DEMO-OPS', 'Demo Operations', true),
+  ('DEMO-EMP-002', 'Casey Demo Administrator', 'admin', 'DEMO-OPS', 'Demo Operations', true),
   ('DEMO-EMP-003', 'Riley Inactive Staff', 'Professor', 'DEMO-SCI', 'Demo Science', false)
 ON CONFLICT (employee_no) DO NOTHING;
 
