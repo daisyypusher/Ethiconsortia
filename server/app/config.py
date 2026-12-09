@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = True       # secure by default; override only for local HTTP development
     api_proxy_secret: str = ""       # required for requests routed through Vercel
     initial_manager_bootstrap_secret: str = ""  # temporary first-Leader setup; keep private
+    school_integration_encryption_key: str = ""  # Fernet key kept only in the Render environment
 
     supabase_url: str = ""
     supabase_service_role_key: str = ""

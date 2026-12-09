@@ -12,6 +12,7 @@ from .chat_media import router as chat_media_router
 from .profile import router as profile_router
 from .presence import router as presence_router
 from .school_onboarding import router as school_onboarding_router
+from .school_integrations import router as school_integrations_router
 from .manager import router as manager_router
 from contextlib import asynccontextmanager
 
@@ -184,5 +185,6 @@ app.include_router(chat_media_router)
 app.include_router(profile_router)
 app.include_router(presence_router)
 app.include_router(school_onboarding_router)
+app.include_router(school_integrations_router)
 app.include_router(manager_router)
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

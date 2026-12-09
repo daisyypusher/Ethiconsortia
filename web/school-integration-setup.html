@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>School integration setup · Ethiconsortia</title>
+<link rel="stylesheet" href="school-integration-setup.css"></head>
+<body>
+<header class="topbar"><a href="/" class="brand">Ethiconsortia</a><span class="top-label">SCHOOL INTEGRATION</span></header>
+<main class="page">
+  <section class="intro">
+    <p class="eyebrow">SECURE SCHOOL SETUP</p>
+    <h1>Connect your school's records.</h1>
+    <p class="lead">Keep your existing database. Ethiconsortia reads only the student and employee fields needed for verification.</p>
+    <p class="school-name" id="school-name">Checking your setup link…</p>
+    <p class="note">This self-service setup currently supports PostgreSQL, MySQL, Microsoft SQL Server, and Oracle on publicly reachable hosts. Private school networks and other systems require an assisted integration path, which is being built separately.</p>
+  </section>
+  <section class="panel" id="setup-panel" hidden>
+    <div class="step-head"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. Connections require TLS and a publicly reachable database host.</p></div></div>
+    <form id="connection-form">
+      <div class="grid">
+        <label>Database engine<select id="engine" required><option value="postgresql">PostgreSQL (including Supabase)</option><option value="mysql">MySQL / MariaDB</option><option value="sqlserver">Microsoft SQL Server</option><option value="oracle">Oracle Database</option></select></label>
+        <label>Host<input id="host" autocomplete="off" placeholder="db.school.edu" required maxlength="253"></label>
+        <label>Port<input id="port" type="number" min="1" max="65535" required></label>
+        <label>Database / service name<input id="database" required maxlength="128"></label>
+        <label>Schema (optional)<input id="schema" maxlength="128" placeholder="public, dbo, or leave blank"></label>
+        <label>Read-only username<input id="username" autocomplete="username" required maxlength="128"></label>
+        <label class="wide">Password<input id="password" type="password" autocomplete="new-password" required maxlength="2048"></label>
+      </div>
+      <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
+      <button class="primary" type="submit">Save connection securely</button>
+    </form>
+    <div class="step-head second"><span class="step">02</span><div><h2>Test and discover records</h2><p>We will test the connection and list available schemas, tables, and columns. We do not change school records.</p></div></div>
+    <button class="secondary" id="test-button" type="button">Test database connection</button>
+    <p class="status" id="connection-status" role="status" aria-live="polite"></p>
+    <div id="schema-result" hidden>
+      <p class="eyebrow">DATABASE STRUCTURE</p><p id="version" class="muted"></p>
+      <div id="table-list" class="table-list"></div>
+      <div class="step-head second"><span class="step">03</span><div><h2>Map identity records</h2><p>Choose the tables and columns that identify students and employees. These mappings are saved separately from community data.</p></div></div>
+      <form id="mapping-form">
+        <h3>Students</h3><div class="grid mapping" data-group="students"></div>
+        <h3>Employees</h3><div class="grid mapping" data-group="employees"></div>
+        <button class="primary" type="submit">Save record mapping</button>
+      </form>
+      <button class="primary submit-review" id="submit-review" type="button">Submit for platform review</button>
+    </div>
+  </section>
+  <section class="panel unavailable" id="unavailable" hidden><h2>Setup link unavailable</h2><p id="error-copy">This link is invalid or expired. Contact the platform team to request a new one.</p></section>
+  <p class="footnote">Your school keeps ownership of its records. Connection credentials are encrypted before storage and never shown again after saving. Identity verification stays inactive until the integration is reviewed and activated.</p>
+</main>
+<script src="school-integration-setup.js"></script>
+</body></html>

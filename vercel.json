@@ -19,6 +19,10 @@
       "destination": "/manager-bootstrap.html"
     },
     {
+      "source": "/school-integration-setup",
+      "destination": "/school-integration-setup.html"
+    },
+    {
       "source": "/manager-invitation",
       "destination": "/manager-invitation.html"
     }

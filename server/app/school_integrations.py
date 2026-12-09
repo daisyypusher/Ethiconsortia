@@ -1,0 +1,332 @@
+import asyncio
+import hashlib
+import ipaddress
+import re
+import secrets
+import socket
+import ssl
+
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import APIRouter, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import URL
+
+from .config import settings
+from .db import pool
+
+router = APIRouter(prefix="/api/school-integrations", tags=["school integrations"])
+IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,62}$")
+ENGINES = {"postgresql", "mysql", "sqlserver", "oracle"}
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _fernet() -> Fernet:
+    key = settings.school_integration_encryption_key.strip()
+    if not key:
+        raise HTTPException(503, "School integration storage is not configured yet. Ask the platform team to finish the secure setup.")
+    try:
+        return Fernet(key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        raise HTTPException(503, "School integration storage is unavailable. The platform encryption key is invalid.")
+
+
+async def issue_setup_access(conn, registration_id: int) -> str:
+    token = secrets.token_urlsafe(48)
+    await conn.execute(
+        "insert into school_integration_setup_access(registration_id, token_hash, expires_at) "
+        "values (%s,%s,now()+interval '14 days') "
+        "on conflict (registration_id) do update set token_hash=excluded.token_hash, "
+        "expires_at=excluded.expires_at, revoked_at=null, created_at=now(), last_used_at=null",
+        (registration_id, _hash(token)),
+    )
+    return token
+
+
+async def _authorized_setup(conn, token: str, lock: bool = False):
+    if not token or len(token) < 40 or len(token) > 160:
+        raise HTTPException(401, "This school setup link is invalid or expired.")
+    suffix = " for update" if lock else ""
+    cursor = await conn.execute(
+        "select a.registration_id, r.school_id, r.school_name, r.contact_email, r.status "
+        "from school_integration_setup_access a "
+        "join school_registration_requests r using(registration_id) "
+        "where a.token_hash=%s and a.revoked_at is null and a.expires_at>now()" + suffix,
+        (_hash(token),),
+    )
+    result = await cursor.fetchone()
+    if not result or result[4] != "approved" or result[1] is None:
+        raise HTTPException(401, "This school setup link is invalid, expired, or no longer available.")
+    await conn.execute(
+        "update school_integration_setup_access set last_used_at=now() where registration_id=%s",
+        (result[0],),
+    )
+    return result
+
+
+def _validate_public_host(host: str) -> None:
+    value = host.strip().rstrip(".")
+    if not value or len(value) > 253 or value.lower() in {"localhost", "localhost.localdomain"}:
+        raise ValueError("Use a publicly reachable database hostname. Private school networks are not available through direct connection.")
+    try:
+        addresses = [ipaddress.ip_address(value.strip("[]"))]
+    except ValueError:
+        try:
+            addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(value, None, type=socket.SOCK_STREAM)]
+        except (OSError, ValueError):
+            raise ValueError("The database hostname could not be resolved.")
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("Direct connections to private or reserved network addresses are blocked for security.")
+
+
+def _engine_url(engine: str, host: str, port: int, database: str, username: str, password: str):
+    if engine == "postgresql":
+        return URL.create(
+            "postgresql+psycopg", username=username, password=password, host=host,
+            port=port, database=database, query={"sslmode": "verify-full"},
+        ), {"connect_timeout": 8}
+    if engine == "mysql":
+        return URL.create(
+            "mysql+pymysql", username=username, password=password, host=host,
+            port=port, database=database, query={"charset": "utf8mb4"},
+        ), {"connect_timeout": 8, "ssl": ssl.create_default_context()}
+    if engine == "sqlserver":
+        return URL.create(
+            "mssql+pymssql", username=username, password=password, host=host,
+            port=port, database=database,
+        ), {"login_timeout": 8, "timeout": 8, "encryption": True}
+    if engine == "oracle":
+        dsn = (
+            "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)"
+            f"(HOST={host})(PORT={port}))"
+            f"(CONNECT_DATA=(SERVICE_NAME={database})))"
+        )
+        return URL.create("oracle+oracledb", username=username, password=password, query={"dsn": dsn}), {
+            "tcp_connect_timeout": 8, "ssl_server_dn_match": True
+        }
+    raise ValueError("This database engine is not supported for direct connections.")
+
+
+def _test_database(config: dict, username: str, password: str):
+    engine_name = config["database_engine"]
+    _validate_public_host(config["host"])
+    schema = config.get("schema_name") or (
+        "public" if engine_name == "postgresql" else "dbo" if engine_name == "sqlserver" else ""
+    )
+    url, connect_args = _engine_url(
+        engine_name, config["host"], int(config["port"]),
+        config["database_name"], username, password,
+    )
+    engine = create_engine(
+        url, pool_pre_ping=True, pool_size=1, max_overflow=0,
+        pool_timeout=8, connect_args=connect_args,
+    )
+    try:
+        with engine.connect() as conn:
+            if engine_name == "sqlserver":
+                version = conn.execute(text("select @@version")).scalar_one_or_none()
+            elif engine_name == "oracle":
+                version = conn.execute(text("select 1 from dual")).scalar_one_or_none()
+            else:
+                version = conn.execute(text("select version()")).scalar_one_or_none()
+            inspector = inspect(conn)
+            schemas = inspector.get_schema_names()
+            selected_schema = schema or (schemas[0] if schemas else None)
+            tables = inspector.get_table_names(schema=selected_schema) if selected_schema else inspector.get_table_names()
+            table_data = []
+            for table in tables[:100]:
+                columns = inspector.get_columns(table, schema=selected_schema)
+                table_data.append({
+                    "name": table,
+                    "columns": [{"name": c["name"], "type": str(c["type"])} for c in columns[:100]],
+                })
+            return {
+                "database_version": str(version or "Connected"),
+                "schemas": [str(item) for item in schemas[:100]],
+                "tables": table_data,
+                "selected_schema": selected_schema,
+            }
+    finally:
+        engine.dispose()
+
+
+class SetupTokenIn(BaseModel):
+    token: str = Field(min_length=40, max_length=160)
+
+
+class DatabaseSetupIn(SetupTokenIn):
+    database_engine: str
+    host: str = Field(min_length=1, max_length=253)
+    port: int = Field(ge=1, le=65535)
+    database_name: str = Field(min_length=1, max_length=128)
+    schema_name: str = Field(default="", max_length=128)
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=2048)
+    read_only_confirmed: bool
+
+    @field_validator("database_engine")
+    @classmethod
+    def engine_supported(cls, value):
+        value = value.strip().lower()
+        if value not in ENGINES:
+            raise ValueError("Choose PostgreSQL, MySQL, Microsoft SQL Server, or Oracle.")
+        return value
+
+    @field_validator("host", "database_name", "schema_name", "username", mode="before")
+    @classmethod
+    def trim_values(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class MappingIn(SetupTokenIn):
+    mapping: dict
+
+    @field_validator("mapping")
+    @classmethod
+    def validate_mapping(cls, value):
+        for group in ("students", "employees"):
+            item = value.get(group)
+            if not isinstance(item, dict):
+                raise ValueError("Map both student and employee records.")
+            for key in (("table", "id_column", "name_column", "status_column") if group == "students" else ("table", "id_column", "name_column", "role_column", "active_column", "access_code_column")):
+                if not isinstance(item.get(key), str) or not item[key].strip():
+                    raise ValueError("Each record mapping needs a table, ID column, and name column.")
+            parts = item["table"].split(".")
+            if len(parts) > 2 or any(not IDENTIFIER_RE.fullmatch(part) for part in parts):
+                raise ValueError("Table names must use simple schema and table identifiers.")
+            for key, column in item.items():
+                if key.endswith("_column") and column and not IDENTIFIER_RE.fullmatch(str(column)):
+                    raise ValueError("Column names must be simple database identifiers.")
+        return value
+
+
+@router.post("/setup/preview")
+async def setup_preview(body: SetupTokenIn):
+    async with pool.connection() as conn:
+        access = await _authorized_setup(conn, body.token)
+        cursor = await conn.execute(
+            "select database_engine,host,port,database_name,schema_name,status,last_test_status,"
+            "last_tested_at,schema_mapping from school_integrations where registration_id=%s",
+            (access[0],),
+        )
+        integration = await cursor.fetchone()
+    return {
+        "school_name": access[2], "contact_email": access[3], "application_status": access[4],
+        "integration": ({
+            "database_engine": integration[0], "host": integration[1], "port": integration[2],
+            "database_name": integration[3], "schema_name": integration[4], "status": integration[5],
+            "last_test_status": integration[6], "last_tested_at": integration[7],
+            "schema_mapping": integration[8],
+        } if integration else None),
+    }
+
+
+@router.put("/setup/database")
+async def save_database_setup(body: DatabaseSetupIn):
+    if not body.read_only_confirmed:
+        raise HTTPException(400, "Use a dedicated read-only database account for school verification.")
+    try:
+        await asyncio.to_thread(_validate_public_host, body.host)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    encrypted = _fernet().encrypt((body.username + "\n" + body.password).encode("utf-8")).decode("ascii")
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            access = await _authorized_setup(conn, body.token, lock=True)
+            await conn.execute(
+                "insert into school_integrations(registration_id,school_id,connection_method,database_engine,"
+                "host,port,database_name,schema_name,credentials_ciphertext,read_only_confirmed,status,"
+                "last_test_status,updated_at) values (%s,%s,'database',%s,%s,%s,%s,%s,%s,true,'draft','not_tested',now()) "
+                "on conflict (registration_id) do update set school_id=excluded.school_id,connection_method='database',"
+                "database_engine=excluded.database_engine,host=excluded.host,port=excluded.port,"
+                "database_name=excluded.database_name,schema_name=excluded.schema_name,"
+                "credentials_ciphertext=excluded.credentials_ciphertext,read_only_confirmed=true,"
+                "status='draft',last_test_status='not_tested',last_error_code=null,updated_at=now()",
+                (access[0],access[1],body.database_engine,body.host,body.port,body.database_name,
+                 body.schema_name,encrypted),
+            )
+    return {"ok": True, "message": "Connection details saved securely. Test the connection next."}
+
+
+@router.post("/setup/test")
+async def test_saved_connection(body: SetupTokenIn):
+    async with pool.connection() as conn:
+        access = await _authorized_setup(conn, body.token)
+        cursor = await conn.execute(
+            "select database_engine,host,port,database_name,schema_name,credentials_ciphertext "
+            "from school_integrations where registration_id=%s", (access[0],),
+        )
+        integration = await cursor.fetchone()
+    if not integration:
+        raise HTTPException(409, "Save the database connection details first.")
+    try:
+        decrypted = _fernet().decrypt(integration[5].encode("ascii")).decode("utf-8")
+        username, password = decrypted.split("\n", 1)
+        result = await asyncio.to_thread(
+            _test_database,
+            {"database_engine": integration[0], "host": integration[1], "port": integration[2],
+             "database_name": integration[3], "schema_name": integration[4]},
+            username, password,
+        )
+    except HTTPException:
+        raise
+    except (InvalidToken, ValueError):
+        raise HTTPException(503, "Saved connection credentials could not be decrypted. Ask the platform team to check secure storage.")
+    except Exception as exc:
+        code = type(exc).__name__[:60]
+        async with pool.connection() as conn:
+            await conn.execute(
+                "update school_integrations set status='failed',last_test_status='failed',"
+                "last_error_code=%s,last_tested_at=now(),updated_at=now() where registration_id=%s",
+                (code, access[0]),
+            )
+        raise HTTPException(400, "The connection test failed. Check the hostname, port, database name, credentials, network access, and TLS settings.")
+    async with pool.connection() as conn:
+        await conn.execute(
+            "update school_integrations set status='tested',last_test_status='success',"
+            "last_error_code=null,last_tested_at=now(),updated_at=now() where registration_id=%s",
+            (access[0],),
+        )
+    return {"ok": True, **result}
+
+
+@router.put("/setup/mapping")
+async def save_schema_mapping(body: MappingIn):
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            access = await _authorized_setup(conn, body.token, lock=True)
+            cursor = await conn.execute(
+                "select status,last_test_status from school_integrations where registration_id=%s for update",
+                (access[0],),
+            )
+            integration = await cursor.fetchone()
+            if not integration or integration[1] != "success":
+                raise HTTPException(409, "Test the database connection successfully before mapping records.")
+            await conn.execute(
+                "update school_integrations set schema_mapping=%s,status='draft',updated_at=now() "
+                "where registration_id=%s", (Jsonb(body.mapping), access[0]),
+            )
+    return {"ok": True, "message": "Record mapping saved. Submit it for platform review when ready."}
+
+
+@router.post("/setup/submit")
+async def submit_integration(body: SetupTokenIn):
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            access = await _authorized_setup(conn, body.token, lock=True)
+            cursor = await conn.execute(
+                "select last_test_status,read_only_confirmed,schema_mapping from school_integrations "
+                "where registration_id=%s for update", (access[0],),
+            )
+            integration = await cursor.fetchone()
+            if not integration or integration[0] != "success" or not integration[1] or not integration[2]:
+                raise HTTPException(409, "Complete the connection test and map student and employee records first.")
+            await conn.execute(
+                "update school_integrations set status='pending_review',updated_at=now() where registration_id=%s",
+                (access[0],),
+            )
+    return {"ok": True, "message": "Your integration setup is ready for platform review. Identity verification remains inactive until the activation step is completed."}

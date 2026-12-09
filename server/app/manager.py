@@ -15,6 +15,7 @@ from .auth import EMAIL_RE, _consume_login_attempt, _login_bucket
 from .config import settings
 from .db import pool
 from .mailer import send_mail
+from .school_integrations import issue_setup_access
 
 router = APIRouter(prefix="/api/manager", tags=["platform management"])
 ph = PasswordHasher()
@@ -409,16 +410,40 @@ async def school_application(registration_id: int, manager=Depends(current_manag
 
 @router.patch("/schools/{registration_id}/decision")
 async def decide_school_application(registration_id: int, body: SchoolDecisionIn,
-                                    manager=Depends(current_manager)):
+                                    tasks: BackgroundTasks, manager=Depends(current_manager)):
     reason = body.decline_reason.strip()
     if body.status == "declined" and not reason:
         raise HTTPException(400, "Provide a reason when declining a school application.")
+    setup_token = None
+    contact_email = None
+    school_name = None
     async with pool.connection() as conn:
         async with conn.transaction():
-            row = await _one(conn, "select status from school_registration_requests where registration_id=%s for update",
-                             (registration_id,))
+            row = await _one(conn,
+                "select status,school_id,school_name,contact_email from school_registration_requests "
+                "where registration_id=%s for update", (registration_id,))
             if not row:
                 raise HTTPException(404, "School application not found.")
+            school_id = row[1]
+            if body.status == "approved":
+                if school_id is None:
+                    created = await _one(
+                        conn,
+                        "insert into schools(name,adapter,is_active) values (%s,'external_db',false) returning school_id",
+                        (row[2],),
+                    )
+                    school_id = created[0]
+                    await conn.execute(
+                        "update school_registration_requests set school_id=%s where registration_id=%s",
+                        (school_id, registration_id),
+                    )
+                setup_token = await issue_setup_access(conn, registration_id)
+                contact_email, school_name = row[3], row[2]
+            elif body.status == "declined":
+                await conn.execute(
+                    "update school_integration_setup_access set revoked_at=now() where registration_id=%s",
+                    (registration_id,),
+                )
             await conn.execute(
                 "update school_registration_requests set status=%s, reviewed_by=%s, reviewed_at=now(), "
                 "decline_reason=%s, updated_at=now() where registration_id=%s",
@@ -427,7 +452,60 @@ async def decide_school_application(registration_id: int, body: SchoolDecisionIn
             await _audit(conn, manager["manager_id"], f"school_application.{body.status}",
                          "school_registration", registration_id,
                          {"previous_status":row[0], "new_status":body.status, "decline_reason":reason})
-    return {"ok": True, "status": body.status}
+    if setup_token:
+        link = settings.app_url.rstrip("/") + "/school-integration-setup.html#token=" + setup_token
+        tasks.add_task(
+            send_mail, contact_email, "Set up your Ethiconsortia school integration",
+            f"<p>{html.escape(school_name)} has been approved to continue onboarding.</p>"
+            f'<p><a href="{html.escape(link, quote=True)}">Configure your school database connection</a></p>'
+            "<p>This secure setup link expires in 14 days. Use a dedicated read-only database account. "
+            "Your records remain in your school's database.</p>",
+        )
+    return {"ok": True, "status": body.status, "setup_email_sent": bool(setup_token)}
+
+
+@router.get("/schools/{registration_id}/integration")
+async def school_integration_status(registration_id: int, manager=Depends(current_manager)):
+    async with pool.connection() as conn:
+        row = await _one(
+            conn,
+            "select i.status,i.connection_method,i.database_engine,i.host,i.port,i.database_name,"
+            "i.schema_name,i.last_test_status,i.last_tested_at,i.last_error_code,"
+            "case when i.schema_mapping is null then false else true end "
+            "from school_integrations i join school_registration_requests r using(registration_id) "
+            "where i.registration_id=%s", (registration_id,),
+        )
+    if not row:
+        return {"configured": False}
+    return {"configured": True, "status": row[0], "connection_method": row[1],
+            "database_engine": row[2], "host": row[3], "port": row[4], "database_name": row[5],
+            "schema_name": row[6], "last_test_status": row[7], "last_tested_at": row[8],
+            "last_error_code": row[9], "mapping_complete": row[10]}
+
+
+@router.post("/schools/{registration_id}/integration-access/resend")
+async def resend_school_integration_access(registration_id: int, tasks: BackgroundTasks,
+                                           manager=Depends(current_manager)):
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(conn,
+                "select school_name,contact_email,status,school_id from school_registration_requests "
+                "where registration_id=%s for update", (registration_id,))
+            if not row:
+                raise HTTPException(404, "School application not found.")
+            if row[2] != "approved" or row[3] is None:
+                raise HTTPException(409, "Approve the school application before sending its setup link.")
+            token = await issue_setup_access(conn, registration_id)
+            await _audit(conn, manager["manager_id"], "school_integration.setup_link_resent",
+                         "school_registration", registration_id)
+    link = settings.app_url.rstrip("/") + "/school-integration-setup.html#token=" + token
+    tasks.add_task(
+        send_mail, row[1], "Your Ethiconsortia school integration setup link",
+        f"<p>Continue configuring {html.escape(row[0])}.</p>"
+        f'<p><a href="{html.escape(link, quote=True)}">Open secure integration setup</a></p>'
+        "<p>This link expires in 14 days. Previous setup links are no longer valid.</p>",
+    )
+    return {"ok": True}
 
 
 @router.get("/audit")
