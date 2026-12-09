@@ -1,5 +1,12 @@
 -- Run once in Supabase SQL Editor.
 
+create table if not exists schools (
+  school_id bigint generated always as identity primary key,
+  name text not null,
+  adapter text not null default 'demo_db',
+  is_active boolean not null default true
+);
+
 create table users (
   user_id       bigint generated always as identity primary key,
   full_name     text not null default '',
@@ -8,6 +15,8 @@ create table users (
   role          text not null default 'student'
                 check (role in ('student','professor','admin','supervisor')),
   email                  text,
+  school_id              bigint references schools(school_id),
+  email_verified_at      timestamptz,
   school_staff_ref       text,
   school_department_id   text,
   school_department_name text,
@@ -53,9 +62,9 @@ create table rooms (
   logo            text,
   is_archived     boolean not null default false,
   archived_at     timestamptz,
-  created_at      timestamptz not null default now()
-,
-  school_id bigint references schools(school_id));
+  created_at      timestamptz not null default now(),
+  school_id bigint references schools(school_id)
+);
 
 create table room_members (
   room_id            bigint not null references rooms(room_id) on delete cascade,
