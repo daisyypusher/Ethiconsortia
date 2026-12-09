@@ -120,16 +120,33 @@ def _validate_postgres_read_only_role(conn) -> None:
         "pg_has_role(current_user, 'pg_write_all_data', 'member') "
         "from pg_roles r where r.rolname = current_user"
     )).one()
+    write_access = conn.execute(text(
+        "select "
+        "exists (select 1 from pg_tables t where t.schemaname not in ('pg_catalog','information_schema') "
+        "and (has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'INSERT') "
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'UPDATE') "
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'DELETE') "
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'TRUNCATE') "
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'REFERENCES') "
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'TRIGGER'))) "
+        "or exists (select 1 from pg_sequences q where q.schemaname not in ('pg_catalog','information_schema') "
+        "and (has_sequence_privilege(current_user, format('%I.%I', q.schemaname, q.sequencename), 'USAGE') "
+        "or has_sequence_privilege(current_user, format('%I.%I', q.schemaname, q.sequencename), 'UPDATE'))) "
+        "or exists (select 1 from pg_namespace n where n.nspname not in ('pg_catalog','information_schema') "
+        "and has_schema_privilege(current_user, n.oid, 'CREATE')) "
+        "or has_database_privilege(current_user, current_database(), 'CREATE')"
+    )).scalar_one()
     if (
         not row
         or any(row[:5])
         or not row[5]
         or not row[6]
         or row[7]
+        or write_access
     ):
         raise ValueError(
-            "Use a dedicated PostgreSQL login with default_transaction_read_only enabled, "
-            "no elevated role attributes, and no pg_write_all_data membership."
+            "Use a dedicated PostgreSQL login with read-only defaults, no elevated role attributes, "
+            "no write-capable table/sequence/schema/database grants, and no pg_write_all_data membership."
         )
 
 
