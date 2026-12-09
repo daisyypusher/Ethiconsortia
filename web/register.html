@@ -84,7 +84,7 @@ $("show").onclick=function(){
 };
 
 function clearRoleFields(){["c","n"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school-issued code determines your staff role."}
-function emailValid(){var em=$("e").value.trim();return /^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(em)}
+function emailValid(){var em=$("e").value.trim();var at=em.indexOf("@");return at>0&&em.lastIndexOf(".")>at+1&&em.indexOf(" ")===-1}
 function updateCreateButton(){var staff=role==="staff";$("go").disabled=!(verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&(!staff||verifiedStaffCode===$("c").value.trim()))}
 $("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;$("send-email-code").textContent="Verify";updateCreateButton()}$("send-email-code").disabled=!emailValid()});
 $("c").addEventListener("input",function(){verifiedStaffCode=null;$("staff-preview").textContent="Verify your school-issued code to continue." ;updateCreateButton()});
