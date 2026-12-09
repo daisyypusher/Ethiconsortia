@@ -1,6 +1,5 @@
 import getpass
 import os
-import re
 import sys
 
 import psycopg
@@ -20,7 +19,9 @@ def main():
     username = input("Leader username: ").strip()
     password = getpass.getpass("Leader password (min 12 characters): ")
     confirm = getpass.getpass("Confirm password: ")
-    if len(full_name) < 2 or not EMAIL_RE.fullmatch(email) or len(username) < 3:
+    email_local, separator, email_domain = email.partition("@")
+    if (len(full_name) < 2 or not separator or not email_local or not email_domain
+            or "." not in email_domain or " " in email or len(username) < 3):
         raise SystemExit("Enter a valid name, email, and username.")
     if len(password) < 12 or password != confirm:
         raise SystemExit("Passwords must match and contain at least 12 characters.")
