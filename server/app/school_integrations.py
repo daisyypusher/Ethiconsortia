@@ -165,6 +165,14 @@ def _test_database(config: dict, username: str, password: str):
                 tables = inspector.get_table_names(schema=selected_schema) if selected_schema else inspector.get_table_names()
                 table_data = []
                 for table in tables[:100]:
+                    if engine_name == "postgresql":
+                        qualified_name = f"{selected_schema}.{table}"
+                        can_select = conn.execute(
+                            text("select has_table_privilege(current_user, :table_name, 'SELECT')"),
+                            {"table_name": qualified_name},
+                        ).scalar_one()
+                        if not can_select:
+                            continue
                     columns = inspector.get_columns(table, schema=selected_schema)
                     table_data.append({
                         "name": table,
