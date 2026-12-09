@@ -33,6 +33,18 @@ class RegisterIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     role: str = Field(max_length=20)
     code: str | None = Field(default=None, max_length=100)
+    verification_token: str | None = Field(default=None, min_length=32, max_length=200)
+
+
+
+
+class EmailVerificationSendIn(BaseModel):
+    email: str = Field(min_length=5, max_length=254)
+
+
+class EmailVerificationConfirmIn(BaseModel):
+    challenge_id: int
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\\d{6}$")
 
 
 class ForgotIn(BaseModel):
@@ -126,6 +138,96 @@ async def _start_session(conn, response: Response, user_id: int):
         httponly=True, samesite="lax", secure=settings.cookie_secure, path="/")
 
 
+@router.post("/email/send")
+async def send_email_verification(body: EmailVerificationSendIn, tasks: BackgroundTasks):
+    email = body.email.strip().lower()
+    if not EMAIL_RE.fullmatch(email):
+        raise HTTPException(400, "Enter a valid email.")
+    error = None
+    challenge = None
+    code = None
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                "select pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                ("email-verification:" + email,),
+            )
+            if await _one(conn, "select 1 from users where lower(email)=%s", (email,)):
+                error = HTTPException(409, "That email is already used.")
+            else:
+                count = await _one(
+                    conn,
+                    "select count(*) from email_verification_challenges "
+                    "where lower(email)=lower(%s) and sent_at>now()-interval '24 hours'",
+                    (email,),
+                )
+                recent = await _one(
+                    conn,
+                    "select sent_at from email_verification_challenges "
+                    "where lower(email)=lower(%s) order by sent_at desc limit 1",
+                    (email,),
+                )
+                if count and count[0] >= 5:
+                    error = HTTPException(429, "Too many verification emails. Try again tomorrow.",
+                                          headers={"Retry-After": "86400"})
+                elif recent and recent[0] > __import__("datetime").datetime.now(__import__("datetime").timezone.utc) - __import__("datetime").timedelta(seconds=30):
+                    error = HTTPException(429, "Wait 30 seconds before requesting another code.",
+                                          headers={"Retry-After": "30"})
+                else:
+                    await conn.execute(
+                        "update email_verification_challenges set consumed_at=now() "
+                        "where lower(email)=lower(%s) and consumed_at is null",
+                        (email,),
+                    )
+                    code = f"{secrets.randbelow(1_000_000):06d}"
+                    challenge = await _one(
+                        conn,
+                        "insert into email_verification_challenges(email,code_hash,expires_at,sent_at) "
+                        "values (%s,%s,now()+interval '5 minutes',now()) returning challenge_id",
+                        (email, _h(code)),
+                    )
+    if error:
+        raise error
+    tasks.add_task(
+        send_mail, email, "Verify your Ethiconsortia email",
+        f"<p>Your six-digit verification code is:</p><p style='font-size:28px;font-weight:600;letter-spacing:8px'>{code}</p>"
+        "<p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>",
+    )
+    return {"challenge_id": challenge[0], "expires_in_seconds": 300, "resend_after_seconds": 30}
+
+
+@router.post("/email/confirm")
+async def confirm_email_verification(body: EmailVerificationConfirmIn):
+    invalid = False
+    token = None
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select challenge_id,code_hash,attempts from email_verification_challenges "
+                "where challenge_id=%s and consumed_at is null and verified_at is null "
+                "and expires_at>now() for update",
+                (body.challenge_id,),
+            )
+            if not row or row[2] >= 8 or not secrets.compare_digest(row[1], _h(body.code)):
+                if row:
+                    await conn.execute(
+                        "update email_verification_challenges set attempts=attempts+1 where challenge_id=%s",
+                        (body.challenge_id,),
+                    )
+                invalid = True
+            else:
+                token = secrets.token_urlsafe(40)
+                await conn.execute(
+                    "update email_verification_challenges set verified_at=now(),expires_at=now()+interval '15 minutes',"
+                    "verification_token_hash=%s where challenge_id=%s",
+                    (_h(token), body.challenge_id),
+                )
+    if invalid:
+        raise HTTPException(400, "The verification code is invalid or expired.")
+    return {"verified": True, "verification_token": token, "expires_in_seconds": 900}
+
+
 @router.post("/register", status_code=201)
 async def register(body: RegisterIn, response: Response):
     requested_role = body.role.strip().lower()
@@ -167,17 +269,32 @@ async def register(body: RegisterIn, response: Response):
                     raise HTTPException(409, "That username is taken.")
                 if await _one(conn, "select 1 from users where lower(email) = %s", (email,)):
                     raise HTTPException(409, "That email is already used.")
+                if not body.verification_token:
+                    raise HTTPException(400, "Verify your email before creating an account.")
+                verified_email = await _one(
+                    conn,
+                    "select challenge_id from email_verification_challenges "
+                    "where lower(email)=lower(%s) and verification_token_hash=%s "
+                    "and verified_at is not null and consumed_at is null and expires_at>now() for update",
+                    (email, _h(body.verification_token)),
+                )
+                if not verified_email:
+                    raise HTTPException(400, "Your email verification has expired. Verify it again.")
                 row = await _one(
                     conn,
                     "insert into users (full_name, username, email, password_hash, role, school_id, "
-                    "school_staff_ref, school_department_id, school_department_name) "
-                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s) returning user_id",
+                    "school_staff_ref, school_department_id, school_department_name, email_verified_at) "
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, now()) returning user_id",
                     (full_name, username, email, pw_hash, role,
                      staff.school_id if staff else None,
                      staff.ref if staff else None,
                      staff.department_id if staff else None,
                      staff.department_name if staff else None))
                 user_id = row[0]
+                await conn.execute(
+                    "update email_verification_challenges set consumed_at=now() where challenge_id=%s",
+                    (verified_email[0],),
+                )
                 await _start_session(conn, response, user_id)
                 # LAST step before commit: burn the code (once only).
                 # If someone else burned it meanwhile, this raises and EVERYTHING rolls back.
