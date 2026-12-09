@@ -11,6 +11,7 @@ from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from .auth import _consume_login_attempt, _login_bucket
 from .config import settings
 from .db import pool
 from .mailer import send_mail
@@ -126,42 +127,67 @@ class TransferIn(BaseModel):
 @router.post("/auth/login")
 async def manager_login(body: LoginIn, tasks: BackgroundTasks):
     identifier = body.identifier.strip()
+    error = None
+    challenge = None
+    email = None
     async with pool.connection() as conn:
-        row = await _one(
-            conn,
-            "select manager_id, full_name, email, password_hash, status "
-            "from platform_managers where (lower(email) = lower(%s) or username = %s) "
-            "order by manager_id limit 1",
-            (identifier, identifier),
-        )
-        try:
-            await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
-            valid = bool(row and row[4] == "active")
-        except (VerificationError, InvalidHashError):
-            valid = False
-        if not valid:
-            raise HTTPException(401, "Invalid Manager credentials.")
-        recent = await _one(
-            conn, "select created_at from platform_manager_login_challenges "
-            "where manager_id = %s and used_at is null and created_at > now() - interval '30 seconds' "
-            "order by created_at desc limit 1", (row[0],)
-        )
-        if recent:
-            raise HTTPException(429, "A verification code was just sent. Wait 30 seconds before trying again.")
-        await conn.execute("update platform_manager_login_challenges set used_at=now() where manager_id=%s and used_at is null", (row[0],))
-        code = f"{secrets.randbelow(1_000_000):06d}"
-        challenge = await _one(
-            conn,
-            "insert into platform_manager_login_challenges(manager_id, code_hash, expires_at) "
-            "values (%s,%s,now() + interval '5 minutes') returning challenge_id",
-            (row[0], _hash(code)),
-        )
+        rate_limited = await _consume_login_attempt(conn, identifier)
+        if rate_limited:
+            error = HTTPException(
+                429,
+                "Too many sign-in attempts. Wait 15 minutes before trying again.",
+                headers={"Retry-After": "900"},
+            )
+        else:
+            row = await _one(
+                conn,
+                "select manager_id, full_name, email, password_hash, status "
+                "from platform_managers where (lower(email) = lower(%s) or username = %s) "
+                "order by manager_id limit 1",
+                (identifier, identifier),
+            )
+            try:
+                await asyncio.to_thread(ph.verify, row[3] if row else DUMMY_HASH, body.password)
+                valid = bool(row and row[4] == "active")
+            except (VerificationError, InvalidHashError):
+                valid = False
+            if not valid:
+                error = HTTPException(401, "Invalid Manager credentials.")
+            else:
+                await conn.execute(
+                    "delete from auth_rate_limits where bucket_hash = %s",
+                    (_login_bucket(identifier),),
+                )
+                recent = await _one(
+                    conn, "select created_at from platform_manager_login_challenges "
+                    "where manager_id = %s and used_at is null and created_at > now() - interval '30 seconds' "
+                    "order by created_at desc limit 1", (row[0],)
+                )
+                if recent:
+                    error = HTTPException(
+                        429, "A verification code was just sent. Wait 30 seconds before trying again."
+                    )
+                else:
+                    await conn.execute(
+                        "update platform_manager_login_challenges set used_at=now() "
+                        "where manager_id=%s and used_at is null", (row[0],)
+                    )
+                    code = f"{secrets.randbelow(1_000_000):06d}"
+                    challenge = await _one(
+                        conn,
+                        "insert into platform_manager_login_challenges(manager_id, code_hash, expires_at) "
+                        "values (%s,%s,now() + interval '5 minutes') returning challenge_id",
+                        (row[0], _hash(code)),
+                    )
+                    email = row[2]
+    if error:
+        raise error
     tasks.add_task(
-        send_mail, row[2], "Your Ethiconsortia Manager sign-in code",
+        send_mail, email, "Your Ethiconsortia Manager sign-in code",
         f"<p>Your Manager sign-in code is:</p><p style='font-size:28px;font-weight:600;letter-spacing:8px'>{code}</p>"
         "<p>This code expires in 5 minutes. If you did not request it, ignore this email.</p>",
     )
-    return {"challenge_id": challenge[0], "email_hint": row[2][:2] + "•••" + row[2][row[2].find("@"):],
+    return {"challenge_id": challenge[0], "email_hint": email[:2] + "•••" + email[email.find("@"):],
             "expires_in_seconds": OTP_MINUTES * 60}
 
 

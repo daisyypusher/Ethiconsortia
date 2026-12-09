@@ -3,7 +3,31 @@ async function api(path,options={}){const r=await fetch("/api/manager"+path,{cre
 function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(v)+'</span>'}
-async function init(){try{me=await api("/auth/me");$("identity").textContent=me.full_name+" · "+(me.manager_role==="leader"?"Leader":"Manager");if(me.manager_role==="leader")$("accounts-nav").hidden=false;const d=await api("/dashboard");$("stats").innerHTML=[["Pending",d.school_applications.pending],["Reviewing",d.school_applications.reviewing],["Approved",d.school_applications.approved],["Active Managers",d.active_managers]].map(x=>'<div class="stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("");$("leadership-copy").textContent=me.manager_role==="leader"?"You are the platform Leader. You can invite Managers, appoint a backup Leader, and transfer leadership.":"You have standard Manager access. You can review school applications and view platform audit history.";if(me.manager_role!=="leader"){$("recovery-actions").hidden=false;const s=await api("/leadership/recovery");if(s.request){$("complete-recovery").hidden=true;$("recovery-actions").hidden=false;$("request-recovery").hidden=true;$("leadership-copy").textContent="A leadership recovery request is pending until "+new Date(s.request.effective_at).toLocaleString()+"."}}}catch(e){$("status")?.replaceChildren(document.createTextNode(e.message))}}
+async function init(){try{
+me=await api("/auth/me");
+$("identity").textContent=me.full_name+" · "+(me.manager_role==="leader"?"Leader":"Manager");
+if(me.manager_role==="leader")$("accounts-nav").hidden=false;
+const d=await api("/dashboard");
+$("stats").innerHTML=[["Pending",d.school_applications.pending],["Reviewing",d.school_applications.reviewing],["Approved",d.school_applications.approved],["Active Managers",d.active_managers]].map(x=>'<div class="stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("");
+$("leadership-copy").textContent=me.manager_role==="leader"?"You are the platform Leader. You can invite Managers, appoint a backup Leader, and transfer leadership.":"You have standard Manager access. You can review school applications and view platform audit history.";
+const s=await api("/leadership/recovery");
+if(me.manager_role!=="leader" && d.has_backup)$("recovery-actions").hidden=false;
+if(s.request){
+  $("recovery-actions").hidden=false;
+  $("request-recovery").hidden=true;
+  const deadline=new Date(s.request.effective_at);
+  if(me.manager_role==="leader"){
+    $("cancel-recovery").hidden=false;
+    $("complete-recovery").hidden=true;
+    $("leadership-copy").textContent="Your designated backup requested leadership succession. You can cancel it before "+deadline.toLocaleString()+".";
+  }else if(s.request.backup_manager_id===me.manager_id){
+    $("complete-recovery").hidden=deadline.getTime()>Date.now();
+    $("leadership-copy").textContent=deadline.getTime()>Date.now()
+      ?"Leadership recovery is pending until "+deadline.toLocaleString()+". The current Leader can cancel during this period."
+      :"The recovery waiting period has ended. You can now complete leadership succession.";
+  }
+}
+}catch(e){$("status")?.replaceChildren(document.createTextNode(e.message))}}
 document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>view(b.dataset.view));
 $("signout").onclick=async()=>{await api("/auth/logout",{method:"POST"}).catch(()=>{});location.replace("/manager-login.html")};
 async function loadApplications(){const q=$("application-search").value;const s=$("application-filter").value;const d=await api("/schools?status="+encodeURIComponent(s)+"&q="+encodeURIComponent(q));applications=d.items;const list=$("application-list");list.innerHTML=applications.map(a=>'<button class="record '+(selected===a.registration_id?"selected":"")+'" data-id="'+a.registration_id+'"><span><strong>'+esc(a.school_name)+'</strong><small>'+esc(a.city)+", "+esc(a.country)+'</small></span>'+status(a.status)+'</button>').join("")||'<p class="muted">No applications found.</p>';list.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>openApplication(Number(b.dataset.id)))}
