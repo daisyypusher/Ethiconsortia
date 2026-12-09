@@ -6,7 +6,7 @@ create table users (
   username      text not null,
   password_hash text not null,
   role          text not null default 'student'
-                check (role in ('student','professor','admin')),
+                check (role in ('student','professor','admin','supervisor')),
   email                  text,
   school_staff_ref       text,
   school_department_id   text,
@@ -25,7 +25,7 @@ create unique index users_email_lower on users (lower(email)) where email is not
 
 create table verification_codes (
   code_id   bigint generated always as identity primary key,
-  role      text not null check (role in ('professor','admin')),
+  role      text not null check (role in ('professor','admin','supervisor')),
   code      text not null unique,
   is_active boolean not null default true
 );

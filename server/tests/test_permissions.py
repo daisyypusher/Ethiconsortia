@@ -128,7 +128,7 @@ class SubRoomMutePermissionTests(unittest.TestCase):
         self.assertTrue(resolve_mute_permission(
             "admin", [False], False, kind="text"))
 
-    def test_admin_account_bypasses_room_channel_restrictions(self):
+    def test_account_admin_outside_assigned_department_does_not_bypass_room_permissions(self):
         admin = {
             "room_role": "member", "account_role": "admin",
             "is_dept_admin": False, "is_member": True,
@@ -136,7 +136,19 @@ class SubRoomMutePermissionTests(unittest.TestCase):
             "is_archived": False,
         }
         locked = {"everyone_read": False, "everyone_send": False, "everyone_upload": False}
-        self.assertEqual(_perms(admin, False, locked), (True, True, True))
+        self.assertEqual(_perms(admin, False, locked), (False, False, False))
+
+    def test_supervisor_bypasses_room_permissions_only_in_assigned_department(self):
+        supervisor = {
+            "room_role": "admin", "account_role": "supervisor",
+            "is_dept_admin": True, "is_member": False,
+            "can_read_history": False, "can_send_messages": False,
+            "is_archived": False,
+        }
+        locked = {"everyone_read": False, "everyone_send": False, "everyone_upload": False}
+        self.assertEqual(_perms(supervisor, False, locked), (True, True, True))
+        supervisor["is_dept_admin"] = False
+        self.assertEqual(_perms(supervisor, False, locked), (False, False, False))
 
     def test_role_permissions_inherit_when_unset(self):
         self.assertTrue(resolve_role_permission(True, [None, None]))

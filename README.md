@@ -1,6 +1,6 @@
 # Ethiconsortia User Guide
 
-Ethiconsortia is a school-community platform where students, professors, and administrators can connect through departments, rooms, sub-rooms, and private conversations.
+Ethiconsortia is a school-community platform where students, professors, supervisors, and administrators can connect through departments, rooms, sub-rooms, and private conversations.
 
 **Open Ethiconsortia:** https://ethiconsortia.vercel.app
 
@@ -18,7 +18,7 @@ Platform Managers use the private [Manager Dashboard](https://ethiconsortia.verc
 2. Select **Create account**.
 3. Choose **Student** or **Professor or administrator**:
    - **Student** — accounts without a school staff code default to Student.
-   - **Professor or administrator** — enter your school-issued access code. The school record determines whether your account role is Professor or Administrator.
+   - **Professor, Supervisor, or Administrator** — enter your school-issued access code. The school record determines your staff role.
 4. Choose a username that no one else has registered. Usernames are case-sensitive, so `Renzo`, `renzo`, and `RENZO` are different usernames. The exact spelling and capitalization must be unique.
 5. Enter your email address. Email addresses are case-insensitive, so capitalization differences do not create separate accounts.
 6. Choose a password. Passwords are case-sensitive; remember the exact capitalization you use.

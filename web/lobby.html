@@ -792,7 +792,7 @@ async function pick(r){
   $("room-name").textContent=r.room_name;
   $("room-tools").hidden=true;roomSettings=null;
   api("/api/rooms/"+r.room_id+"/settings").then(function(s){
-    if(current===r){roomSettings=s;var canManageRoles=r.room_role==="host"||s.is_department_admin||me.role==="admin";$("room-tools").hidden=!(s.can_manage_settings||canManageRoles)}
+    if(current===r){roomSettings=s;var canManageRoles=r.room_role==="host"||s.is_department_admin;$("room-tools").hidden=!(s.can_manage_settings||canManageRoles)}
   }).catch(function(){});
   $("hello").textContent=r.room_name;
   $("sub").textContent=r.description||"Pick a sub-room to start.";
@@ -821,7 +821,7 @@ async function loadDms(){
     if(current!==r)return;
     dms=l;drawDms();
   }catch(e){}
-  if(me&&me.role==="admin"){
+  if(me&&(me.role==="admin"||me.role==="supervisor")){
     try{
       var all=await api("/api/rooms/"+r.room_id+"/dms/all");
       if(current!==r)return;
@@ -2332,7 +2332,7 @@ function build(m){
     var senderTime=el("time","msg-time message-timestamp",formatMessageTimestamp(m.created_at));
     senderTime.dateTime=m.created_at;
     head.appendChild(senderTime);
-    if(m.role!=="student")head.appendChild(el("span","badge",m.role==="admin"?"Admin":"Professor"));
+    if(m.role!=="student")head.appendChild(el("span","badge",m.role==="admin"?"Admin":m.role==="supervisor"?"Supervisor":"Professor"));
     col.appendChild(head);
   }
 
@@ -3223,7 +3223,7 @@ function openMember(p){
   $("mmessage").hidden=!!p.me||!!p.banned;
   $("mmessage").onclick=function(){if(MEMBER)startDirectMessage(MEMBER.user_id)};
   var box=$("minfo");box.textContent="";
-  var rows=[["Role",p.role==="professor"?"Professor":p.role==="admin"?"Administrator":"Student"],
+  var rows=[["Role",p.role==="professor"?"Professor":p.role==="admin"?"Administrator":p.role==="supervisor"?"Supervisor":"Student"],
             ["In this room",p.room_role==="host"?"Host":"Member"]];
   if(p.info){
     rows.push(["Username","@"+p.info.username]);
@@ -3272,7 +3272,7 @@ function openMember(p){
     };
     memberActions.appendChild(perms);
   }
-  if(current&&(current.room_role==="host"||me.role==="admin")&&p.room_role!=="host"&&p.role!=="admin"){
+  if(current&&(current.room_role==="host"||(roomSettings&&roomSettings.is_department_admin))&&p.room_role!=="host"&&p.role!=="admin"&&p.role!=="supervisor"){
     var manageRole=el("button","action-secondary","Manage Role");manageRole.type="button";
     manageRole.onclick=async function(){
       try{
@@ -3294,11 +3294,11 @@ function openMember(p){
   }
   if(memberActions.children.length)box.appendChild(memberActions);
 
-  var can=p.room_role!=="host"&&p.role!=="admin"&&!p.banned;
+  var can=p.room_role!=="host"&&p.role!=="admin"&&p.role!=="supervisor"&&!p.banned;
   $("mhost").hidden=!can;
   $("mst").dataset.state="";
   $("mst").textContent=can?"":(p.banned?"Unban first to make this person host.":
-    (p.room_role==="host"?"Already the host.":"Admins can't be hosts."));
+    (p.room_role==="host"?"Already the host.":"Staff administrators can't be hosts."));
   $("mdlg").showModal();
 }
 $("mclose").onclick=function(){$("mdlg").close()};
@@ -3443,7 +3443,7 @@ async function openRoomRoles(){
       panel.appendChild(memberSearch);
       var peopleData=await api("/api/rooms/"+r.room_id+"/people"),members=peopleData.people||[];
       var memberList=el("div","role-member-list"),checks=new Map();
-      members.filter(function(member){return member.room_role!=="host"&&member.role!=="admin"}).forEach(function(member){
+      members.filter(function(member){return member.room_role!=="host"&&member.role!=="admin"&&member.role!=="supervisor"}).forEach(function(member){
         var assigned=(member.custom_roles||[]).some(function(x){return x.role_id===role.role_id});
         var label=el("label","role-member-row"),checkbox=document.createElement("input");
         checkbox.type="checkbox";checkbox.checked=assigned;checkbox.disabled=assigned;checkbox.value=String(member.user_id);
@@ -3720,7 +3720,7 @@ async function assignHost(uid,st,dlg){
 function openHostPrompt(list){
   var dlg=$("hostdlg");if(dlg.open)return;
   var box=$("hlist2");box.textContent="";$("hst").textContent="";
-  var ok=list.filter(function(p){return p.role!=="admin"&&!p.banned});
+  var ok=list.filter(function(p){return p.role!=="admin"&&p.role!=="supervisor"&&!p.banned});
   $("hclose2").hidden=!!ok.length;     // only closable if nobody is eligible
   if(!ok.length)box.textContent="No eligible members right now. Close this, add or unban someone, then try again.";
   ok.forEach(function(p){
@@ -3814,7 +3814,7 @@ async function loadWords(){
     l.forEach(function(w){
       var row=el("div","word-row");
       row.appendChild(el("span",null,w.word+(w.scope==="all"?"  (all rooms)":"")));
-      if(w.scope!=="all"||me.role==="admin"){
+      if(w.scope!=="all"||me.role==="admin"||me.role==="supervisor"){
         var b=el("button",null,"Remove");b.type="button";
         b.onclick=async function(){
           try{await api("/api/words/"+w.word_id,{method:"DELETE"});loadWords()}
