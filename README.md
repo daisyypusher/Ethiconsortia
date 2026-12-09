@@ -14,20 +14,20 @@ Platform Managers use the private [Manager Dashboard](https://ethiconsortia.verc
 
 ## 1. Create an account and sign in
 
-1. Open Ethiconsortia in your browser.
-2. Select **Create account**.
-3. Choose **Student** or **Professor or administrator**:
-   - **Student** — accounts without a school staff code default to Student.
-   - **Professor, Supervisor, or Administrator** — enter your school-issued access code. The school record determines your staff role.
-5. Choose a username that no one else has registered. Usernames are case-sensitive, so `Renzo`, `renzo`, and `RENZO` are different usernames. The exact spelling and capitalization must be unique.
-6. Enter your email address. Email addresses are case-insensitive, so capitalization differences do not create separate accounts.
-7. Choose a password. Passwords are case-sensitive; remember the exact capitalization you use.
-8. Complete the requested details and submit the form. If the exact username or email address is already in use, the registration form will ask you to choose another.
-8. Return to the sign-in page and sign in using your exact username capitalization and your case-sensitive password.
+1. Open Ethiconsortia and select **Create account**.
+2. Choose **Student** or **School staff**:
+   - **Student** — enter your full name.
+   - **School staff** — enter your school-issued access code. The school record determines whether your role is Professor, Supervisor, or Administrator.
+3. Enter your email and verify it using the six-digit code. Codes expire after five minutes; request another after the 30-second resend delay.
+4. Choose a unique username. Usernames are case-sensitive.
+5. Choose a password of at least eight characters and confirm it.
+6. Submit the form. School staff codes are checked again before the account is created.
+
+Student LRN verification and live school-record integration are not active until a school integration has been configured.
 
 If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
-Keep your password private. If you need an access code, ask your school or department administrator.
+Keep your password private. Ask your school for an employee access code if you are school staff.
 
 ## 2. Find and join rooms
 
