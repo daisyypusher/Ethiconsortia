@@ -21,7 +21,8 @@ where (r.host_id = %(me)s
    or (%(professor)s and exists (select 1 from room_members rm
                                  where rm.room_id = r.room_id and rm.user_id = %(me)s))
    or (%(admin)s and (
-       r.department_id in (select department_id from admin_departments where user_id = %(me)s)
+       r.department_id = (select school_department_id from users where user_id = %(me)s)
+       or r.department_id in (select department_id from admin_departments where user_id = %(me)s)
        or r.department_id in (select r2.department_id from rooms r2
                               join room_members rm2 on rm2.room_id = r2.room_id
                               where rm2.user_id = %(me)s and r2.department_id is not null))))
@@ -38,7 +39,7 @@ class WordIn(BaseModel):
 
 async def _who(conn, user):
     return {"me": user["user_id"],
-            "admin": user["role"] == "admin",
+            "admin": user["role"] in {"admin", "supervisor"},
             "professor": user["role"] == "professor"}
 
 

@@ -11,12 +11,12 @@ class HostIn(BaseModel):
     user_id: int
 
 _ORDER = ("case when rm.room_role = 'host' then 0 when u.role = 'admin' then 1 "
-          "when u.role = 'professor' then 2 else 3 end")
+          "when u.role = 'supervisor' then 2 when u.role = 'professor' then 3 else 4 end")
 
 
 async def _viewer(conn, room_id: int, user_id: int):
     m, _ = await _member(conn, room_id, user_id)
-    admin = bool(m["is_dept_admin"] or m.get("account_role") == "admin")
+    admin = bool(m["is_dept_admin"])
     return {"admin": admin, "host": m["room_role"] == "host",
             "manage": admin or bool(m["is_member"] and m["can_manage_members"]),
             "settings": admin or bool(m["is_member"] and (m["room_role"] == "host" or m.get("can_manage_room_settings", False)))}
@@ -27,7 +27,7 @@ def _can_kick(v, target_sys_role, target_room_role, is_me):
         return False
     if target_room_role == "host":
         return v["admin"]          # only an admin removes a host, and must pick a new one
-    return v["admin"] or (v["manage"] and target_sys_role != "admin")
+    return v["admin"] or (v["manage"] and target_sys_role not in ("admin", "supervisor"))
 
 
 @router.get("/{room_id}/people")

@@ -54,10 +54,10 @@ async def my_rooms(user=Depends(current_user)):
             "where not r.is_archived and not exists (select 1 from department_bans b "
             "  where b.department_id = r.department_id and b.user_id = %(me)s) "
             "and (m.user_id is not null or exists ("
-            "  select 1 from users u where u.user_id = %(me)s and u.role = 'admin' "
+            "  select 1 from users u where u.user_id = %(me)s and u.role in ('admin','supervisor') "
             "  and r.department_id is not null and (u.school_department_id = r.department_id "
-            "    or exists (select 1 from admin_departments ad where ad.user_id = u.user_id "
-            "      and ad.department_id = r.department_id)))) "
+            "    or (u.role = 'admin' and exists (select 1 from admin_departments ad where ad.user_id = u.user_id "
+            "      and ad.department_id = r.department_id))))) "
             "order by r.created_at", {"me": user["user_id"]})
         rows = await cur.fetchall()
     return [_shape(r, r["room_role"]) for r in rows]

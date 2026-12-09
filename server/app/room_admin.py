@@ -85,10 +85,10 @@ async def _department_admin(conn, user_id: int, department_id: str | None) -> bo
     if not department_id:
         return False
     cur = await conn.execute(
-        "select 1 as ok from users u where u.user_id = %s and u.role = 'admin' "
-        "and (u.school_department_id = %s or exists ("
+        "select 1 as ok from users u where u.user_id = %s and u.role in ('admin','supervisor') "
+        "and (u.school_department_id = %s or (u.role = 'admin' and exists ("
         "  select 1 from admin_departments ad "
-        "  where ad.user_id = u.user_id and ad.department_id = %s)) "
+        "  where ad.user_id = u.user_id and ad.department_id = %s))) "
         "and not exists (select 1 from department_bans b where b.user_id = u.user_id "
         "and b.department_id = %s)",
         (user_id, department_id, department_id, department_id),
@@ -130,7 +130,7 @@ async def _room_gate(conn, room_id: int, user_id: int, *, manager: bool = False,
         "where rm.room_id=%s and rm.user_id=%s", (room_id, user_id))
     member = await cur.fetchone()
     department_admin = await _department_admin(conn, user_id, room["department_id"])
-    admin = bool(department_admin or (member and member["account_role"] == "admin"))
+    admin = bool(department_admin)
     host = bool(member and member["room_role"] == "host")
     # Hosts and verified administrators bypass room permission restrictions.
     can_manage = _can_manage_members(member, admin)
@@ -365,7 +365,7 @@ async def department_people(department_id: str, user=Depends(current_user)):
             "select u.user_id, coalesce(nullif(u.full_name, ''), u.username) as name, "
             "u.username, u.role, exists (select 1 from department_bans b "
             "where b.department_id = %s and b.user_id = u.user_id) as is_banned "
-            "from users u where u.role in ('admin','professor') and u.user_id <> %s "
+            "from users u where u.role in ('admin','supervisor','professor') and u.user_id <> %s "
             "and (exists (select 1 from rooms r join room_members rm on rm.room_id = r.room_id "
             "where r.department_id = %s and rm.user_id = u.user_id) "
             "or exists (select 1 from admin_departments ad where ad.department_id = %s "
@@ -716,7 +716,7 @@ async def add_role_members(room_id: int, role_id: int, body: RoleMembersIn,
         cur = await conn.execute(
             "select count(*) as n from room_members rm join users u on u.user_id=rm.user_id "
             "where rm.room_id = %s and rm.user_id = any(%s) "
-            "and (rm.room_role = 'host' or u.role = 'admin')", (room_id, user_ids))
+            "and (rm.room_role = 'host' or u.role in ('admin','supervisor'))", (room_id, user_ids))
         if (await cur.fetchone())["n"]:
             raise HTTPException(400, "Custom roles can't be assigned to hosts or administrators.")
         async with conn.transaction():

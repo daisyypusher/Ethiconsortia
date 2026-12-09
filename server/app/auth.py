@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 ph = PasswordHasher()
 DUMMY_HASH = ph.hash("not-a-real-password")   # makes unknown usernames take the same time
 COOKIE = "session"
-ROLES = {"student", "professor", "admin"}
+ROLES = {"student", "professor", "admin", "supervisor"}
 SCHOOL_ADAPTER = "demo_db"
 
 
@@ -146,7 +146,7 @@ async def register(body: RegisterIn, response: Response):
         except CodeRejected:
             raise HTTPException(400, "That code isn't valid.")
         role = staff.role
-        if role not in {"professor", "admin"}:
+        if role not in {"professor", "admin", "supervisor"}:
             raise HTTPException(400, "That code isn't valid.")
         full_name = staff.full_name
     else:

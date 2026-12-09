@@ -203,10 +203,10 @@ def _msg(r: dict, me: int) -> dict:
 async def _is_dept_admin(conn, room_id: int, user_id: int) -> bool:
     cur = await conn.execute(
         "select 1 as x from users u join rooms r on r.room_id = %s "
-        "where u.user_id = %s and u.role = 'admin' and r.department_id is not null "
-        "and (u.school_department_id = r.department_id or exists ("
+        "where u.user_id = %s and u.role in ('admin','supervisor') and r.department_id is not null "
+        "and (u.school_department_id = r.department_id or (u.role = 'admin' and exists ("
         "  select 1 from admin_departments ad where ad.user_id = u.user_id "
-        "  and ad.department_id = r.department_id)) "
+        "  and ad.department_id = r.department_id))) "
         "and not exists (select 1 from department_bans b where b.department_id = r.department_id "
         "and b.user_id = u.user_id)",
         (room_id, user_id))
@@ -249,7 +249,7 @@ async def _member(conn, room_id: int, user_id: int):
 
 def _perms(m: dict, banned: bool, sr: dict, role_perms=()):
     host = m["room_role"] == "host"
-    admin = m["is_dept_admin"] or m.get("account_role") == "admin"
+    admin = m["is_dept_admin"]
     can_read_role = any(p["can_read"] for p in role_perms)
     can_send_role = any(p["can_send"] for p in role_perms)
     can_upload_role = any(p["can_upload"] for p in role_perms)
@@ -290,13 +290,13 @@ def resolve_mute_permission(account_role, role_permissions, default_permission,
                             *, kind, is_admin=False) -> bool:
     if kind == "announcement":
         return False
-    if account_role == "admin" or is_admin:
+    if is_admin:
         return True
     return resolve_role_permission(default_permission, role_permissions)
 
 
 async def _mute_permission(conn, room_id: int, user_id: int, member: dict, kind: str) -> bool:
-    if kind == "announcement" or member.get("account_role") == "admin" or member.get("is_dept_admin"):
+    if kind == "announcement" or member.get("is_dept_admin"):
         return resolve_mute_permission(
             member.get("account_role"), (), False,
             kind=kind, is_admin=bool(member.get("is_dept_admin")))
@@ -342,7 +342,7 @@ async def _access(conn, sub_room_id: int, user_id: int):
     can_mute = await _mute_permission(conn, sr["room_id"], user_id, m, sr["kind"])
     muted = bool(can_mute and await _is_sub_room_muted(conn, sub_room_id, user_id))
     can_forward = (m["room_role"] == "host" or m.get("is_dept_admin")
-                   or m.get("account_role") == "admin"
+                   
                    or (m.get("is_member") and m.get("can_forward_messages", False)))
     return {"can_read": can_read, "can_send": can_send, "can_upload": can_upload,
             "can_forward": bool(can_forward and can_send),
@@ -413,7 +413,7 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
             "order by position, sub_room_id", (room_id,))
         rows = await cur.fetchall()
         manager = (m["room_role"] == "host" or m["is_dept_admin"]
-                   or m.get("account_role") == "admin"
+                   
                    or m.get("can_manage_room_settings", False))
         role_flags = {}
         if m["is_member"]:
@@ -434,7 +434,7 @@ async def sub_rooms(room_id: int, user=Depends(current_user)):
                     "can_read": can_read, "can_send": can_send, "can_upload": can_upload,
                     "can_mute": can_mute, "muted": muted,
                     "can_forward": bool((m["room_role"] == "host" or m.get("is_dept_admin")
-                                         or m.get("account_role") == "admin"
+                                         
                                          or (m.get("is_member") and m.get("can_forward_messages", False)))
                                         and can_send)}
             if manager:

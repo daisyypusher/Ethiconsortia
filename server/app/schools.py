@@ -17,7 +17,7 @@ class CodeRejected(Exception):
 class StaffRecord:
     ref: str                       # employee number at the school
     full_name: str
-    role: str                      # 'professor' | 'admin'
+    role: str                      # school-authoritative 'professor' | 'admin' | 'supervisor'
     department_id: str | None
     department_name: str | None
 
