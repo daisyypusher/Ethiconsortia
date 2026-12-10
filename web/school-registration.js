@@ -8,6 +8,23 @@
   const submit = document.getElementById("submit");
   const emailInput = document.getElementById("contact_email");
   const websiteInput = document.getElementById("website");
+  const databaseInput = document.getElementById("database_type");
+  const requestFields = document.getElementById("database-request-fields");
+  const customDatabaseField = document.getElementById("custom-database-field");
+  const customDatabaseInput = document.getElementById("custom_database_name");
+
+  function updateDatabaseRequestFields() {
+    const direct = new Set(["PostgreSQL", "MySQL", "MariaDB", "Microsoft SQL Server", "Oracle Database"]);
+    const selected = databaseInput.value;
+    const needsRequest = Boolean(selected) && selected !== "Not sure yet" && !direct.has(selected);
+    requestFields.hidden = !needsRequest;
+    const isCustom = selected === "Other / not listed";
+    customDatabaseField.hidden = !isCustom;
+    customDatabaseInput.required = isCustom;
+  }
+
+  databaseInput.addEventListener("change", updateDatabaseRequestFields);
+  updateDatabaseRequestFields();
 
   function showStatus(message, state) {
     status.textContent = message;
@@ -86,8 +103,11 @@
       }
 
       form.reset();
+      const requestMessage = data.database_integration_request
+        ? " Database integration request #" + data.database_integration_request.request_id + " was created. Its preliminary assessment is ready for manual technical review."
+        : "";
       showStatus(
-        data.message || "Your school inquiry has been submitted.",
+        (data.message || "Your school inquiry has been submitted.") + requestMessage,
         "success",
       );
       submit.textContent = "Submitted";
