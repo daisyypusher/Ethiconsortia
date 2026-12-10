@@ -566,6 +566,52 @@
     return parsed.toString();
   }
 
+
+  const formSteps = [...form.querySelectorAll(":scope > .form-section")];
+  const consent = form.querySelector(".consent");
+  const finePrint = form.querySelector(".fine-print");
+  const stepNames = ["Institution", "Contact", "Database"];
+  const stepper = document.createElement("div");
+  stepper.className = "registration-stepper";
+  stepper.setAttribute("aria-label", "Registration progress");
+  stepper.innerHTML = '<span class="step-progress-label">Step 1 of 3</span><div class="step-progress-track"><span></span></div><div class="step-progress-name">Institution</div>';
+  form.insertBefore(stepper, formSteps[0]);
+  const wizardActions = document.createElement("div");
+  wizardActions.className = "wizard-actions";
+  wizardActions.innerHTML = '<button type="button" class="wizard-back" hidden>Back</button><button type="button" class="wizard-next">Continue</button>';
+  submit.insertAdjacentElement("beforebegin", wizardActions);
+  let activeStep = 0;
+  function showStep(index) {
+    activeStep = Math.max(0, Math.min(formSteps.length - 1, index));
+    formSteps.forEach((section, i) => { section.hidden = i !== activeStep; });
+    if (consent) consent.hidden = activeStep !== formSteps.length - 1;
+    submit.hidden = activeStep !== formSteps.length - 1;
+    if (finePrint) finePrint.hidden = activeStep !== formSteps.length - 1;
+    wizardActions.querySelector(".wizard-back").hidden = activeStep === 0;
+    wizardActions.querySelector(".wizard-next").hidden = activeStep === formSteps.length - 1;
+    stepper.querySelector(".step-progress-label").textContent = "Step " + (activeStep + 1) + " of " + formSteps.length;
+    stepper.querySelector(".step-progress-name").textContent = stepNames[activeStep];
+    stepper.querySelector(".step-progress-track span").style.width = ((activeStep + 1) / formSteps.length * 100) + "%";
+    const heading = formSteps[activeStep].querySelector("h3");
+    if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
+  }
+  function validateStep(index) {
+    let valid = true;
+    formSteps[index].querySelectorAll(".field").forEach(field => { if (!validateField(field)) valid = false; });
+    if (index === formSteps.length - 1 && !validateAuthorization()) valid = false;
+    if (!valid) {
+      const invalid = formSteps[index].querySelector('[aria-invalid="true"]');
+      const picker = invalid && registrationPickers.get(invalid);
+      (picker?.trigger || invalid)?.focus();
+    }
+    return valid;
+  }
+  wizardActions.querySelector(".wizard-next").addEventListener("click", () => {
+    if (validateStep(activeStep)) showStep(activeStep + 1);
+  });
+  wizardActions.querySelector(".wizard-back").addEventListener("click", () => showStep(activeStep - 1));
+  showStep(0);
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
@@ -585,7 +631,7 @@
 
     submit.disabled = true;
     submit.setAttribute("aria-busy", "true");
-    submit.textContent = "Submitting…";
+    submit.classList.remove("is-success");\n    submit.classList.add("is-loading");\n    submit.querySelector(".submit-label").textContent = "Submitting…";
     showStatus("", "");
 
     try {
@@ -602,7 +648,7 @@
         throw new Error(detail || "We couldn't submit the form. Please review your details and try again.");
       }
 
-      form.reset();
+      submit.classList.remove("is-loading");\n      submit.classList.add("is-success");\n      submit.querySelector(".submit-label").textContent = "Submitted";\n      form.reset();\n      showStep(formSteps.length - 1);
       const requestMessage = data.database_integration_request
         ? " Database integration request #" + data.database_integration_request.request_id + " was created. Its preliminary assessment is ready for manual technical review."
         : "";
@@ -610,13 +656,13 @@
         (data.message || "Your school inquiry has been submitted.") + requestMessage,
         "success",
       );
-      submit.textContent = "Submitted";
+
     } catch (error) {
       showStatus(
         error.message || "We couldn't submit the form. Please try again.",
         "error",
       );
-      submit.disabled = false;
+      submit.classList.remove("is-loading", "is-success");\n      submit.querySelector(".submit-label").textContent = "Submit registration";\n      submit.disabled = false;
       submit.textContent = "Submit school registration";
     } finally {
       submit.setAttribute("aria-busy", "false");
