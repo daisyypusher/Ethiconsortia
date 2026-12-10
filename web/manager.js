@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);let me=null,applications=[],selected=nul
 async function api(path,options={}){const r=await fetch("/api/manager"+path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});if(r.status===401){location.replace("/manager-login.html");throw Error("Sign in required.")}const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.detail||"Request failed.");return d}
 function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(v)+'</span>'}
+function statusLabel(v){return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}\nfunction status(v){return '<span class="status-pill '+esc(v)+'">'+esc(statusLabel(v))+'</span>'}
 function closeApplication(message="Select an application to review its details."){
   applicationOpenRequest++;
   selected=null;
@@ -15,7 +15,7 @@ function updateApplicationHeading(){
   const value=$("application-filter").value;
   const labels={ "":"All statuses",pending:"Pending",reviewing:"Reviewing",approved:"Approved",declined:"Declined" };
   const label=labels[value]||"All statuses";
-  $("application-list-heading").innerHTML='<h2>'+esc(value?label+" applications":"All applications")+'</h2><span class="status-pill '+(value||"all")+'">'+esc(value?label:"All statuses")+'</span>';
+  $("application-list-heading").innerHTML='<h2>'+esc(value?label+" applications":"All applications")+'</h2>';
 }
 function enhanceApplicationFilter(){
   const select=$("application-filter"),root=$("application-filter-picker");
