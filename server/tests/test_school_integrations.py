@@ -4,6 +4,52 @@ from unittest.mock import patch
 from app.school_integrations import _validate_public_host, _engine_url, IDENTIFIER_RE
 
 
+class SchoolIntegrationRowFactoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_authorization_uses_positional_rows_with_dict_row_pool(self):
+        from unittest.mock import AsyncMock, MagicMock
+        from psycopg.rows import tuple_row
+        from app.school_integrations import _authorized_setup
+
+        cursor = MagicMock()
+        cursor.execute = AsyncMock()
+        cursor.fetchone = AsyncMock(return_value=(17, 23, "Demo School", "school@example.edu", "approved"))
+        cursor_context = MagicMock()
+        cursor_context.__aenter__ = AsyncMock(return_value=cursor)
+        cursor_context.__aexit__ = AsyncMock(return_value=None)
+
+        conn = MagicMock()
+        conn.cursor = MagicMock(return_value=cursor_context)
+        conn.execute = AsyncMock()
+
+        result = await _authorized_setup(conn, "t" * 48)
+
+        self.assertIs(conn.cursor.call_args.kwargs["row_factory"], tuple_row)
+        self.assertEqual(result, (17, 23, "Demo School", "school@example.edu", "approved"))
+        conn.execute.assert_awaited_once()
+
+    async def test_setup_authorization_rejects_non_approved_application(self):
+        from unittest.mock import AsyncMock, MagicMock
+        from fastapi import HTTPException
+        from app.school_integrations import _authorized_setup
+
+        cursor = MagicMock()
+        cursor.execute = AsyncMock()
+        cursor.fetchone = AsyncMock(return_value=(17, 23, "Demo School", "school@example.edu", "pending"))
+        cursor_context = MagicMock()
+        cursor_context.__aenter__ = AsyncMock(return_value=cursor)
+        cursor_context.__aexit__ = AsyncMock(return_value=None)
+
+        conn = MagicMock()
+        conn.cursor = MagicMock(return_value=cursor_context)
+        conn.execute = AsyncMock()
+
+        with self.assertRaises(HTTPException) as raised:
+            await _authorized_setup(conn, "t" * 48)
+
+        self.assertEqual(raised.exception.status_code, 401)
+        conn.execute.assert_not_awaited()
+
+
 class SchoolIntegrationValidationTests(unittest.TestCase):
     def test_private_and_local_hosts_are_rejected(self):
         for host in ("localhost", "127.0.0.1", "10.0.0.4", "192.168.1.10", "::1"):
