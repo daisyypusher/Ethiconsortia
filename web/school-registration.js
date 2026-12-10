@@ -86,9 +86,9 @@
       });
     }
 
-    function choose(option) {
-      if (!option || option.disabled) return;
-      select.value = option.dataset.value;
+    function choose(optionButton) {
+      if (!optionButton || optionButton.disabled) return;
+      select.value = optionButton.dataset.value;
       select.dispatchEvent(new Event("change", { bubbles: true }));
       sync();
       close();
@@ -147,7 +147,7 @@
           }
         }
 
-        button.addEventListener("click", () => choose(option));
+        button.addEventListener("click", () => choose(button));
         group.append(button);
         optionButtons.push(button);
       });
@@ -226,6 +226,7 @@
       if (!picker.contains(event.target)) close();
     });
 
+    select.dataset.enhanced = "true";
     select.classList.add("registration-native-select");
     select.tabIndex = -1;
     select.setAttribute("aria-hidden", "true");
