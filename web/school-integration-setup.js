@@ -15,7 +15,8 @@ function setupEnginePicker(){
  const searchWrap=document.createElement("div");searchWrap.className="engine-search-wrap";
  const search=document.createElement("input");search.type="search";search.className="engine-search";search.placeholder="Search database engines";search.setAttribute("aria-label","Search database engines");search.autocomplete="off";search.spellcheck=false;
  searchWrap.append(search);menu.append(searchWrap);
- const empty=document.createElement("p");empty.className="engine-empty";empty.textContent="No matching database engines.";empty.hidden=true;menu.append(empty);
+ const optionsList=document.createElement("div");optionsList.className="engine-options-list";
+ const empty=document.createElement("p");empty.className="engine-empty";empty.textContent="No matching database engines.";empty.hidden=true;optionsList.append(empty);menu.append(optionsList);
  const close=()=>{menu.hidden=true;trigger.setAttribute("aria-expanded","false");active=-1};
  const options=()=>[...menu.querySelectorAll(".engine-option:not(:disabled):not([hidden])")];
  const filter=()=>{
@@ -37,7 +38,7 @@ function setupEnginePicker(){
    const pill=document.createElement("span");pill.className="engine-status"+(ready?" ready":"");pill.textContent=ready?"Ready":"Connector needed";
    row.append(title,pill);row.addEventListener("click",()=>choose(value,name));group.append(row);
   });
-  menu.insertBefore(group,empty);
+  optionsList.insertBefore(group,empty);
  });
  const selectedName=()=>{const opt=engineCatalog.flatMap(s=>s.items).find(x=>x[0]===select.value);return opt?.[1]||"Choose database engine"};
  const sync=()=>{label.textContent=selectedName();menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===select.value)))};
