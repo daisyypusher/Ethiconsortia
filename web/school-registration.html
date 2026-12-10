@@ -31,7 +31,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 
   <section class="process" aria-label="How onboarding works">
     <div><span>01</span><h2>Tell us about your school</h2><p>Share institution and official contact details.</p></div>
-    <div><span>02</span><h2>Describe your records system</h2><p>Choose your database technology. No passwords or database credentials are requested.</p></div>
+    <div><span>02</span><h2>Describe your records system</h2><p>Choose from relational, NoSQL, warehouse, and other data platforms. No passwords or database credentials are requested.</p></div>
     <div><span>03</span><h2>Plan a secure connection</h2><p>After review, we can guide your technical team through a read-only integration.</p></div>
   </section>
 
@@ -69,7 +69,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div class="form-section">
         <h3>Database and integration</h3>
         <p class="section-help">This helps us prepare the right technical guidance. Do not enter passwords, API keys, connection strings, or private student/staff records.</p>
-        <div class="field"><label for="database_type">Current database technology</label><select id="database_type" name="database_type" required><option value="">Choose database</option><option>PostgreSQL</option><option>MySQL</option><option>Microsoft SQL Server</option><option>Oracle</option><option>Other</option><option>Not sure yet</option></select></div>
+        <div class="field"><label for="database_type">Current database technology</label><select id="database_type" name="database_type" required><option value="">Choose database</option><optgroup label="Relational SQL"><option>PostgreSQL</option><option>MySQL</option><option>MariaDB</option><option>Microsoft SQL Server</option><option>Oracle Database</option><option>SQLite</option><option>IBM Db2</option><option>SAP HANA</option><option>CockroachDB</option><option>TiDB</option><option>YugabyteDB</option><option>Firebird</option><option>Informix</option></optgroup><optgroup label="NoSQL and document"><option>MongoDB</option><option>CouchDB</option><option>Couchbase</option><option>Amazon DynamoDB</option><option>Apache Cassandra</option><option>ScyllaDB</option><option>Google Cloud Firestore</option></optgroup><optgroup label="Cloud data warehouses"><option>Snowflake</option><option>Google BigQuery</option><option>Amazon Redshift</option><option>Azure Synapse Analytics</option><option>Databricks</option></optgroup><optgroup label="Other data platforms"><option>Neo4j</option><option>Elasticsearch</option><option>OpenSearch</option><option>Redis</option><option>ClickHouse</option></optgroup><option>Not sure yet</option></select></div>
         <div class="field"><label for="database_version">Database version <span>Optional</span></label><input id="database_version" name="database_version" maxlength="80" placeholder="e.g. PostgreSQL 16"></div>
         <div class="field full"><label for="integration_notes">Anything we should know? <span>Optional</span></label><textarea id="integration_notes" name="integration_notes" maxlength="2000" rows="4" placeholder="Tell us about your current system, API availability, or technical questions. Do not include credentials or personal records."></textarea></div>
       </div>
