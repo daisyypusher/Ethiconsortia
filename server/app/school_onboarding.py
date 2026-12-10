@@ -9,7 +9,7 @@ from .db import pool
 
 router = APIRouter(prefix="/api/schools", tags=["school onboarding"])
 
-EMAIL_RE = re.compile(r"^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SCHOOL_TYPES = {"K-12 school", "College or university", "Vocational or technical school", "Other"}
 DATABASE_TYPES = {"PostgreSQL", "MySQL", "Microsoft SQL Server", "Oracle", "Other", "Not sure yet"}
 
