@@ -71,3 +71,78 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .database-request-fields h3{margin:0}
 .database-request-fields .section-help{margin:0}
 @media(max-width:480px){.database-request-fields{padding:16px}.database-request-fields .field.full{grid-column:1}}
+
+
+/* Searchable registration dropdowns mirror the integration setup picker. */
+.registration-native-select{
+  position:absolute!important;
+  width:1px!important;
+  height:1px!important;
+  padding:0!important;
+  margin:-1px!important;
+  overflow:hidden!important;
+  clip:rect(0,0,0,0)!important;
+  white-space:nowrap!important;
+  border:0!important;
+}
+.registration-picker{position:relative;width:100%}
+.registration-picker-trigger{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-height:46px;padding:11px 14px;border:1px solid var(--line);
+  border-radius:11px;background:var(--soft);color:var(--muted);
+  font:400 16px/1.4 var(--text);letter-spacing:-.2px;text-align:left;cursor:pointer;
+}
+.registration-picker-trigger.has-value{color:var(--ink)}
+.registration-picker-trigger:active{transform:scale(.99)}
+.registration-picker-chevron{
+  width:9px;height:9px;flex:0 0 auto;border-right:1.8px solid currentColor;
+  border-bottom:1.8px solid currentColor;transform:rotate(45deg) translateY(-2px);
+  transition:transform .16s ease;
+}
+.registration-picker-trigger[aria-expanded="true"] .registration-picker-chevron{
+  transform:rotate(225deg) translate(-2px,-1px)
+}
+.registration-picker-menu{
+  position:absolute;z-index:30;top:calc(100% + 7px);left:0;right:0;
+  max-height:min(58vh,420px);overflow-y:auto;overscroll-behavior:contain;
+  padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--paper);
+}
+.registration-picker-menu[hidden],.registration-picker-group[hidden],
+.registration-picker-option[hidden],.registration-picker-empty[hidden]{display:none}
+.registration-picker-search-wrap{
+  position:sticky;top:0;z-index:2;padding:6px 6px 10px;background:var(--paper)
+}
+.registration-picker-search{
+  display:block;width:100%;height:44px;min-height:44px;padding:10px 16px 10px 40px;
+  border:1px solid var(--line);border-radius:9999px;background:var(--canvas);
+  color:var(--ink);font:400 14px/1.4 var(--text);letter-spacing:normal;outline:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237a7a7a' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:14px center
+}
+.registration-picker-search:focus{border-color:var(--focus);outline:2px solid color-mix(in srgb,var(--focus) 22%,transparent);outline-offset:1px}
+.registration-picker-group-label{
+  padding:12px 10px 5px;color:var(--muted);font-size:11px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase
+}
+.registration-picker-option{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;min-height:46px;padding:9px 10px;border:0;border-radius:9px;
+  background:transparent;color:var(--ink);font:400 14px/1.35 var(--text);
+  letter-spacing:-.15px;text-align:left;cursor:pointer
+}
+.registration-picker-option+.registration-picker-option{margin-top:2px}
+.registration-picker-option:active{transform:scale(.99)}
+.registration-picker-option[aria-selected="true"]{background:var(--canvas)}
+.registration-picker-option:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.registration-picker-option:disabled{opacity:.5;cursor:not-allowed}
+.registration-picker-option-name{min-width:0}
+.registration-picker-status{
+  flex:0 0 auto;white-space:nowrap;border-radius:9999px;padding:4px 8px;
+  background:var(--canvas);color:var(--muted);font-size:11px;font-weight:600;line-height:1.2
+}
+.registration-picker-status.ready{background:rgba(0,102,204,.1);color:var(--blue)}
+.registration-picker-empty{margin:0;padding:18px 12px;text-align:center;color:var(--muted);font-size:13px}
+@media(max-width:640px){
+  .registration-picker-menu{max-height:55vh}
+  .registration-picker-option{min-height:48px;padding:10px}
+}
