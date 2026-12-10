@@ -2,7 +2,10 @@ import unittest
 
 from fastapi import HTTPException
 
-from app.manager import _normalize_school_application_status
+from app.manager import (
+    _build_school_application_list_query,
+    _normalize_school_application_status,
+)
 
 
 class SchoolApplicationStatusFilterTests(unittest.TestCase):
@@ -21,6 +24,33 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             _normalize_school_application_status("archived")
         self.assertEqual(raised.exception.status_code, 400)
+
+    def test_all_statuses_and_empty_search_omit_optional_filters(self):
+        query, params = _build_school_application_list_query(None, "", 100, 0)
+        self.assertNotIn(" where ", query.lower())
+        self.assertNotIn("is null", query.lower())
+        self.assertEqual(params, (100, 0))
+
+    def test_status_filter_adds_only_status_predicate(self):
+        query, params = _build_school_application_list_query("pending", "", 50, 10)
+        self.assertIn("where status = %s", query.lower())
+        self.assertEqual(params, ("pending", 50, 10))
+
+    def test_search_filter_adds_three_bound_patterns(self):
+        query, params = _build_school_application_list_query(None, "Biringan", 100, 0)
+        self.assertIn("school_name ilike %s", query.lower())
+        self.assertIn("contact_email ilike %s", query.lower())
+        self.assertIn("city ilike %s", query.lower())
+        self.assertEqual(params, ("%Biringan%", "%Biringan%", "%Biringan%", 100, 0))
+
+    def test_status_and_search_filters_compose(self):
+        query, params = _build_school_application_list_query("pending", "Biringan", 25, 5)
+        self.assertIn("where status = %s and (school_name ilike %s", query.lower())
+        self.assertEqual(
+            params,
+            ("pending", "%Biringan%", "%Biringan%", "%Biringan%", 25, 5),
+        )
+
 
 
 if __name__ == "__main__":
