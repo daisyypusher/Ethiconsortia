@@ -631,7 +631,9 @@
 
     submit.disabled = true;
     submit.setAttribute("aria-busy", "true");
-    submit.classList.remove("is-success");\n    submit.classList.add("is-loading");\n    submit.querySelector(".submit-label").textContent = "Submitting…";
+    submit.classList.remove("is-success");
+    submit.classList.add("is-loading");
+    submit.querySelector(".submit-label").textContent = "Submitting…";
     showStatus("", "");
 
     try {
@@ -648,7 +650,11 @@
         throw new Error(detail || "We couldn't submit the form. Please review your details and try again.");
       }
 
-      submit.classList.remove("is-loading");\n      submit.classList.add("is-success");\n      submit.querySelector(".submit-label").textContent = "Submitted";\n      form.reset();\n      showStep(formSteps.length - 1);
+      submit.classList.remove("is-loading");
+      submit.classList.add("is-success");
+      submit.querySelector(".submit-label").textContent = "Submitted";
+      form.reset();
+      showStep(formSteps.length - 1);
       const requestMessage = data.database_integration_request
         ? " Database integration request #" + data.database_integration_request.request_id + " was created. Its preliminary assessment is ready for manual technical review."
         : "";
@@ -662,8 +668,9 @@
         error.message || "We couldn't submit the form. Please try again.",
         "error",
       );
-      submit.classList.remove("is-loading", "is-success");\n      submit.querySelector(".submit-label").textContent = "Submit registration";\n      submit.disabled = false;
-      submit.textContent = "Submit school registration";
+      submit.classList.remove("is-loading", "is-success");
+      submit.querySelector(".submit-label").textContent = "Submit registration";
+      submit.disabled = false;
     } finally {
       submit.setAttribute("aria-busy", "false");
     }
