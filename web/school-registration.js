@@ -42,13 +42,9 @@
   let selectedPhoneCountry = phoneCountries.find(([region]) => region === "PH");
 
   function detectPhoneCountry() {
-    try {
-      const locale = new Intl.Locale(navigator.language || "en-PH");
-      const region = (locale.region || "").toUpperCase();
-      return phoneCountries.find(([code]) => code === region) || selectedPhoneCountry;
-    } catch {
-      return selectedPhoneCountry;
-    }
+    // Ethiconsortia is primarily for Philippine schools: always default to +63.
+    // Users can still choose any other country from the searchable country picker.
+    return phoneCountries.find(([region]) => region === "PH") || selectedPhoneCountry;
   }
 
   function syncPhoneValue() {
