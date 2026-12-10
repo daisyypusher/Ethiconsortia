@@ -1,8 +1,104 @@
-const $=id=>document.getElementById(id);let me=null,applications=[],selected=null,accounts=[];
+const $=id=>document.getElementById(id);let me=null,applications=[],selected=null,accounts=[],applicationOpenRequest=0,selectedApplicationExpanded=true;
 async function api(path,options={}){const r=await fetch("/api/manager"+path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});if(r.status===401){location.replace("/manager-login.html");throw Error("Sign in required.")}const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.detail||"Request failed.");return d}
 function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(v)+'</span>'}
+function closeApplication(message="Select an application to review its details."){
+  applicationOpenRequest++;
+  selected=null;
+  selectedApplicationExpanded=true;
+  const detail=$("application-detail");
+  detail.innerHTML='<p class="muted">'+esc(message)+'</p>';
+  $("application-list")?.querySelectorAll("[data-id]").forEach(button=>button.classList.remove("selected"));
+}
+function updateApplicationHeading(){
+  const value=$("application-filter").value;
+  const labels={ "":"All statuses",pending:"Pending",reviewing:"Reviewing",approved:"Approved",declined:"Declined" };
+  const label=labels[value]||"All statuses";
+  $("application-list-heading").innerHTML='<h2>'+esc(value?label+" applications":"All applications")+'</h2>'+status(value||"all");
+}
+function enhanceApplicationFilter(){
+  const select=$("application-filter"),root=$("application-filter-picker");
+  if(!select||!root||select.dataset.enhanced==="true")return;
+  select.dataset.enhanced="true";
+  select.classList.add("manager-native-select");
+  select.tabIndex=-1;
+  select.setAttribute("aria-hidden","true");
+  const trigger=document.createElement("button");
+  trigger.type="button";trigger.id="application-filter-trigger";
+  trigger.className="manager-picker-trigger";
+  trigger.setAttribute("aria-haspopup","listbox");
+  trigger.setAttribute("aria-expanded","false");
+  const value=document.createElement("span");
+  const chevron=document.createElement("span");
+  chevron.className="manager-picker-chevron";chevron.setAttribute("aria-hidden","true");
+  trigger.append(value,chevron);
+  const menu=document.createElement("div");
+  menu.className="manager-picker-menu";menu.hidden=true;
+  menu.setAttribute("role","listbox");menu.setAttribute("aria-label","Application status");
+  const search=document.createElement("input");
+  search.type="search";search.className="manager-picker-search";
+  search.placeholder="Search statuses";search.setAttribute("aria-label","Search statuses");
+  search.autocomplete="off";search.spellcheck=false;
+  const options=document.createElement("div");options.className="manager-picker-options";
+  const empty=document.createElement("p");empty.className="manager-picker-empty";
+  empty.textContent="No matching statuses.";empty.hidden=true;
+  const buttons=[];
+  [...select.options].forEach(option=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="manager-picker-option";
+    button.setAttribute("role","option");button.dataset.value=option.value;
+    button.dataset.search=(option.textContent+" "+(option.value||"all")).toLowerCase();
+    const name=document.createElement("span");name.className="manager-picker-option-name";
+    name.textContent=option.textContent;
+    const pill=document.createElement("span");
+    pill.className="status-pill "+(option.value||"all");
+    pill.textContent=option.value?option.textContent:"All";
+    button.append(name,pill);
+    button.addEventListener("click",()=>{
+      select.value=option.value;
+      select.dispatchEvent(new Event("change",{bubbles:true}));
+      sync();closeMenu();trigger.focus();
+    });
+    buttons.push(button);options.append(button);
+  });
+  options.append(empty);menu.append(search,options);root.append(trigger,menu);
+  function sync(){
+    const option=select.selectedOptions[0];
+    value.textContent=option?.textContent||"All statuses";
+    trigger.classList.toggle("has-value",Boolean(select.value));
+    buttons.forEach(button=>button.setAttribute("aria-selected",String(button.dataset.value===select.value)));
+    updateApplicationHeading();
+  }
+  function closeMenu(){menu.hidden=true;trigger.setAttribute("aria-expanded","false")}
+  function filter(){
+    const query=search.value.trim().toLowerCase();let count=0;
+    buttons.forEach(button=>{button.hidden=Boolean(query)&&!button.dataset.search.includes(query);if(!button.hidden)count++});
+    empty.hidden=count>0;
+  }
+  trigger.addEventListener("click",()=>{
+    const opening=menu.hidden;menu.hidden=!opening;
+    trigger.setAttribute("aria-expanded",String(opening));
+    if(opening){search.value="";filter()}
+  });
+  search.addEventListener("input",filter);
+  search.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){event.preventDefault();closeMenu();trigger.focus()}
+    if(event.key==="ArrowDown"){event.preventDefault();buttons.find(button=>!button.hidden)?.focus()}
+  });
+  menu.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){event.preventDefault();closeMenu();trigger.focus()}
+    if(event.key==="ArrowDown"||event.key==="ArrowUp"){
+      event.preventDefault();
+      const visible=buttons.filter(button=>!button.hidden);
+      const index=visible.indexOf(document.activeElement);
+      visible[(index+(event.key==="ArrowDown"?1:-1)+visible.length)%visible.length]?.focus();
+    }
+  });
+  document.addEventListener("pointerdown",event=>{if(!root.contains(event.target))closeMenu()});
+  select.addEventListener("change",sync);
+  sync();
+}
 async function init(){try{
 me=await api("/auth/me");
 $("identity").textContent=me.full_name+" · "+(me.manager_role==="leader"?"Leader":"Manager");
@@ -30,10 +126,23 @@ if(s.request){
 }catch(e){$("status")?.replaceChildren(document.createTextNode(e.message))}}
 document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>view(b.dataset.view));
 $("signout").onclick=async()=>{await api("/auth/logout",{method:"POST"}).catch(()=>{});location.replace("/manager-login.html")};
-async function loadApplications(){const q=$("application-search").value.trim();const s=$("application-filter").value;const params=new URLSearchParams();if(s)params.set("status",s);if(q)params.set("q",q);const query=params.toString();const d=await api("/schools"+(query?"?"+query:""));applications=d.items;const list=$("application-list");list.innerHTML=applications.map(a=>'<button class="record '+(selected===a.registration_id?"selected":"")+'" data-id="'+a.registration_id+'"><span><strong>'+esc(a.school_name)+'</strong><small>'+esc(a.city)+", "+esc(a.country)+'</small></span>'+status(a.status)+'</button>').join("")||'<p class="muted">No applications found.</p>';list.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>openApplication(Number(b.dataset.id)))}
+async function loadApplications(){
+  const q=$("application-search").value.trim(),s=$("application-filter").value;
+  const params=new URLSearchParams();if(s)params.set("status",s);if(q)params.set("q",q);
+  const query=params.toString(),data=await api("/schools"+(query?"?"+query:""));
+  applications=data.items;
+  if(selected!==null&&!applications.some(item=>item.registration_id===selected))closeApplication("The selected application is no longer in this status view.");
+  const list=$("application-list");
+  list.innerHTML=applications.map(a=>'<button class="record '+(selected===a.registration_id?"selected":"")+'" data-id="'+a.registration_id+'"><span><strong>'+esc(a.school_name)+'</strong><small>'+esc(a.city)+", "+esc(a.country)+'</small></span>'+status(a.status)+'</button>').join("")||'<p class="muted">No applications found.</p>';
+  list.querySelectorAll("[data-id]").forEach(button=>button.onclick=()=>openApplication(Number(button.dataset.id)));
+  updateApplicationHeading();
+}
 async function openApplication(id){
   selected=id;
+  selectedApplicationExpanded=true;
+  const request=++applicationOpenRequest;
   const a=await api("/schools/"+id);
+  if(request!==applicationOpenRequest)return;
   const d=$("application-detail");
   let integrationMarkup="";
   if(a.status==="approved"){
@@ -45,8 +154,17 @@ async function openApplication(id){
     }catch(e){integrationMarkup='<p class="muted">Integration status is temporarily unavailable.</p>'}
     integrationMarkup+='<button class="quiet" id="resend-integration-link">Resend school setup link</button>';
   }
+  if(request!==applicationOpenRequest)return;
   const institutionType=a.school_type_other?a.school_type+" — "+a.school_type_other:a.school_type;
-  d.innerHTML='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",institutionType],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
+  const detailMarkup='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",institutionType],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
+  d.innerHTML='<div class="application-detail-heading"><div><p class="eyebrow">SELECTED APPLICATION</p><h2>'+esc(a.school_name)+'</h2></div><button type="button" class="detail-collapse-toggle" id="application-collapse-toggle" aria-expanded="true"><span>Collapse details</span><span class="detail-collapse-chevron" aria-hidden="true"></span></button></div><div id="application-detail-content">'+detailMarkup+'</div>';
+  const collapseButton=$("application-collapse-toggle");
+  collapseButton.onclick=()=>{
+    selectedApplicationExpanded=!selectedApplicationExpanded;
+    $("application-detail-content").hidden=!selectedApplicationExpanded;
+    collapseButton.setAttribute("aria-expanded",String(selectedApplicationExpanded));
+    collapseButton.querySelector("span").textContent=selectedApplicationExpanded?"Collapse details":"Expand details";
+  };
   d.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>decide(id,b.dataset.status));
   const activate=$("activate-integration");
   if(activate)activate.onclick=async()=>{if(!confirm("Activate identity verification for this school? Only the mapped student and employee fields will be queried."))return;activate.disabled=true;try{await api("/schools/"+id+"/integration/activate",{method:"POST"});await openApplication(id)}catch(e){$("decision-status").textContent=e.message;activate.disabled=false}};
@@ -55,7 +173,7 @@ async function openApplication(id){
   d.querySelectorAll("button").forEach(b=>b.blur());
 }
 async function decide(id,status){let reason="";if(status==="declined"){reason=prompt("Enter the reason for declining this school application:")||"";if(!reason.trim())return}try{await api("/schools/"+id+"/decision",{method:"PATCH",body:JSON.stringify({status,decline_reason:reason})});await loadApplications();await openApplication(id)}catch(e){$("decision-status").textContent=e.message}}
-$("application-filter").onchange=loadApplications;$("application-search").oninput=()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadApplications,250)};
+$("application-filter").onchange=()=>{closeApplication("Choose a school from the updated status results.");loadApplications()};$("application-search").oninput=()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadApplications,250)};
 
 async function loadDatabaseRequests(){
   const q=$("database-request-search").value.trim();
@@ -144,4 +262,4 @@ async function revoke(id){if(!confirm("Revoke this invitation?"))return;try{awai
 $("request-recovery").onclick=async()=>{if(!confirm("Request emergency leadership succession? The current Leader will be notified and has 48 hours to cancel."))return;try{await api("/leadership/recovery",{method:"POST"});init()}catch(e){alert(e.message)}};
 $("complete-recovery").onclick=async()=>{if(!confirm("Complete leadership succession? You will become Leader."))return;try{await api("/leadership/recovery/complete",{method:"POST"});location.reload()}catch(e){alert(e.message)}};
 $("cancel-recovery").onclick=async()=>{if(!confirm("Cancel the pending leadership recovery?"))return;try{await api("/leadership/recovery/cancel",{method:"POST"});init()}catch(e){alert(e.message)}};
-init();
+enhanceApplicationFilter();init();
