@@ -146,3 +146,8 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
   .registration-picker-menu{max-height:55vh}
   .registration-picker-option{min-height:48px;padding:10px}
 }
+
+
+/* Keep the conditional institution detail directly beneath its picker. */
+.institution-type-field{display:grid;gap:16px;align-content:start}
+.institution-type-other[hidden]{display:none}
