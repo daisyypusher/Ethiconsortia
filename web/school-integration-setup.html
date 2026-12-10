@@ -8,12 +8,14 @@
   <section class="intro">
     <p class="eyebrow">SECURE SCHOOL SETUP</p>
     <h1>Connect your school's records.</h1>
-    <p class="lead">Keep your existing database. Ethiconsortia reads only the student and employee fields needed for verification.</p>
+    <p class="lead">Connect your existing database with read-only access.</p>
     <p class="school-name" id="school-name">Checking your setup link…</p>
-    <p class="note">The catalog covers relational SQL, NoSQL, cloud warehouses, and other data platforms. Direct setup is currently available for PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, and Oracle. Other engines are listed for visibility but need a connector before they can be connected.</p>
+
   </section>
   <section class="panel" id="setup-panel" hidden>
-    <div class="step-head"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. Connections require TLS and a publicly reachable database host.</p></div></div>
+    <div class="setup-progress" id="setup-progress"><span class="active">01 Connection</span><i></i><span>02 Records</span></div>
+    <div id="setup-connection-step">
+    <div class="step-head"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. TLS is required.</p></div></div>
     <form id="connection-form">
       <div class="grid">
         <label class="engine-field">Database engine<select id="engine" class="engine-native" tabindex="-1" aria-hidden="true"><option value="">Choose database engine</option><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">Microsoft SQL Server</option><option value="oracle">Oracle Database</option></select><button class="engine-trigger" id="engine-trigger" type="button" aria-required="true" aria-haspopup="listbox" aria-expanded="false" aria-controls="engine-options"><span id="engine-label">Choose database engine</span><span class="engine-chevron" aria-hidden="true"></span></button><div class="engine-menu" id="engine-options" role="listbox" aria-label="Database engines" hidden></div></label>
@@ -25,9 +27,12 @@
         <label class="wide">Password<input id="password" type="password" autocomplete="new-password" placeholder="Enter database password" required maxlength="2048"></label>
       </div>
       <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
-      <button class="primary" type="submit">Save connection securely</button>
+      <button class="primary" type="submit"><span class="submit-label">Save connection</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </form>
-    <div class="step-head second"><span class="step">02</span><div><h2>Test and discover records</h2><p>We will test the connection and list available schemas, tables, and columns. We do not change school records.</p></div></div>
+    </div>
+    <div id="setup-records-step" hidden>
+    <button class="secondary setup-back" id="setup-back" type="button">Back to connection</button>
+    <div class="step-head second"><span class="step">02</span><div><h2>Find and map records</h2><p>Test the connection, then choose the student and employee fields.</p></div></div>
     <button class="secondary" id="test-button" type="button">Test database connection</button>
     <p class="status" id="connection-status" role="status" aria-live="polite"></p>
     <div id="schema-result" hidden>
@@ -37,13 +42,14 @@
       <form id="mapping-form">
         <h3>Students</h3><div class="grid mapping" data-group="students"></div>
         <h3>Employees</h3><div class="grid mapping" data-group="employees"></div>
-        <button class="primary" type="submit">Save record mapping</button>
+        <button class="primary" type="submit"><span class="submit-label">Save mapping</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
       </form>
-      <button class="primary submit-review" id="submit-review" type="button">Submit for platform review</button>
+      <button class="primary submit-review" id="submit-review" type="button"><span class="submit-label">Submit for review</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
+    </div>
     </div>
   </section>
   <section class="panel unavailable" id="unavailable" hidden><h2>Setup link unavailable</h2><p id="error-copy">This link is invalid or expired. Contact the platform team to request a new one.</p></section>
-  <p class="footnote">Your school keeps ownership of its records. Connection credentials are encrypted before storage and never shown again after saving. Identity verification stays inactive until the integration is reviewed and activated.</p>
+  <p class="footnote">Your school owns its records. Credentials are encrypted, and verification stays inactive until review and activation.</p>
 </main>
 <script src="school-integration-setup.js"></script>
 </body></html>
