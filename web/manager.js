@@ -45,7 +45,8 @@ async function openApplication(id){
     }catch(e){integrationMarkup='<p class="muted">Integration status is temporarily unavailable.</p>'}
     integrationMarkup+='<button class="quiet" id="resend-integration-link">Resend school setup link</button>';
   }
-  d.innerHTML='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",a.school_type],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
+  const institutionType=a.school_type_other?a.school_type+" — "+a.school_type_other:a.school_type;
+  d.innerHTML='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",institutionType],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
   d.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>decide(id,b.dataset.status));
   const activate=$("activate-integration");
   if(activate)activate.onclick=async()=>{if(!confirm("Activate identity verification for this school? Only the mapped student and employee fields will be queried."))return;activate.disabled=true;try{await api("/schools/"+id+"/integration/activate",{method:"POST"});await openApplication(id)}catch(e){$("decision-status").textContent=e.message;activate.disabled=false}};
@@ -89,7 +90,7 @@ async function openDatabaseRequest(id){
     '<h2>'+esc(r.engine_name)+(r.engine_version?" "+esc(r.engine_version):"")+'</h2>'+
     status(r.review_status)+
     '<div class="detail-grid">'+[
-      ["School",r.school_name],["Institution type",r.school_type],
+      ["School",r.school_name],["Institution type",r.school_type_other?r.school_type+" — "+r.school_type_other:r.school_type],
       ["Location",[r.city,r.region,r.country].filter(Boolean).join(", ")],
       ["Representative",r.contact_name+" · "+r.contact_role],
       ["Email",r.contact_email],["Phone",r.contact_phone],
