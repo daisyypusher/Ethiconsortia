@@ -36,19 +36,20 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
         self.assertIn("where status = %s", query.lower())
         self.assertEqual(params, ("pending", 50, 10))
 
-    def test_search_filter_adds_three_bound_patterns(self):
+    def test_search_filter_adds_four_bound_patterns_including_custom_school_type(self):
         query, params = _build_school_application_list_query(None, "Biringan", 100, 0)
         self.assertIn("school_name ilike %s", query.lower())
+        self.assertIn("school_type_other ilike %s", query.lower())
         self.assertIn("contact_email ilike %s", query.lower())
         self.assertIn("city ilike %s", query.lower())
-        self.assertEqual(params, ("%Biringan%", "%Biringan%", "%Biringan%", 100, 0))
+        self.assertEqual(params, ("%Biringan%", "%Biringan%", "%Biringan%", "%Biringan%", 100, 0))
 
     def test_status_and_search_filters_compose(self):
         query, params = _build_school_application_list_query("pending", "Biringan", 25, 5)
         self.assertIn("where status = %s and (school_name ilike %s", query.lower())
         self.assertEqual(
             params,
-            ("pending", "%Biringan%", "%Biringan%", "%Biringan%", 25, 5),
+            ("pending", "%Biringan%", "%Biringan%", "%Biringan%", "%Biringan%", 25, 5),
         )
 
 
