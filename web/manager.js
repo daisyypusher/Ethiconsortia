@@ -15,7 +15,7 @@ function updateApplicationHeading(){
   const value=$("application-filter").value;
   const labels={ "":"All statuses",pending:"Pending",reviewing:"Reviewing",approved:"Approved",declined:"Declined" };
   const label=labels[value]||"All statuses";
-  $("application-list-heading").innerHTML='<h2>'+esc(value?label+" applications":"All applications")+'</h2>'+status(value||"all");
+  $("application-list-heading").innerHTML='<h2>'+esc(value?label+" applications":"All applications")+'</h2><span class="status-pill '+(value||"all")+'">'+esc(value?label:"All statuses")+'</span>';
 }
 function enhanceApplicationFilter(){
   const select=$("application-filter"),root=$("application-filter-picker");
@@ -141,6 +141,7 @@ async function openApplication(id){
   selected=id;
   selectedApplicationExpanded=true;
   const request=++applicationOpenRequest;
+  $("application-detail").innerHTML='<p class="muted">Loading application…</p>';
   const a=await api("/schools/"+id);
   if(request!==applicationOpenRequest)return;
   const d=$("application-detail");
