@@ -12,23 +12,40 @@ const engineCatalog=[
 function setupEnginePicker(){
  const select=$("engine"),trigger=$("engine-trigger"),menu=$("engine-options"),label=$("engine-label");
  let active=-1;
+ const searchWrap=document.createElement("div");searchWrap.className="engine-search-wrap";
+ const search=document.createElement("input");search.type="search";search.className="engine-search";search.placeholder="Search database engines";search.setAttribute("aria-label","Search database engines");search.autocomplete="off";search.spellcheck=false;
+ searchWrap.append(search);menu.append(searchWrap);
+ const empty=document.createElement("p");empty.className="engine-empty";empty.textContent="No matching database engines.";empty.hidden=true;menu.append(empty);
  const close=()=>{menu.hidden=true;trigger.setAttribute("aria-expanded","false");active=-1};
- const options=()=>[...menu.querySelectorAll(".engine-option:not(:disabled)")];
+ const options=()=>[...menu.querySelectorAll(".engine-option:not(:disabled):not([hidden])")];
+ const filter=()=>{
+  const query=search.value.trim().toLocaleLowerCase();let visible=0;
+  menu.querySelectorAll(".engine-section").forEach(section=>{
+   let count=0;
+   section.querySelectorAll(".engine-option").forEach(row=>{const match=!query||row.querySelector(".engine-name").textContent.toLocaleLowerCase().includes(query);row.hidden=!match;if(match)count++});
+   section.hidden=count===0;visible+=count;
+  });
+  empty.hidden=visible!==0;active=-1;
+ };
  const choose=(value,name)=>{select.value=value;label.textContent=name;select.dispatchEvent(new Event("change",{bubbles:true}));menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===value)));close();trigger.focus()};
  engineCatalog.forEach(section=>{
-  const heading=document.createElement("div");heading.className="engine-group";heading.textContent=section.group;menu.append(heading);
+  const group=document.createElement("div");group.className="engine-section";
+  const heading=document.createElement("div");heading.className="engine-group";heading.textContent=section.group;group.append(heading);
   section.items.forEach(([value,name,ready])=>{
    const row=document.createElement("button");row.type="button";row.className="engine-option";row.dataset.value=value;row.setAttribute("role","option");row.setAttribute("aria-selected","false");row.disabled=!ready;
    const title=document.createElement("span");title.className="engine-name";title.textContent=name;
    const pill=document.createElement("span");pill.className="engine-status"+(ready?" ready":"");pill.textContent=ready?"Ready":"Connector needed";
-   row.append(title,pill);row.addEventListener("click",()=>choose(value,name));menu.append(row);
+   row.append(title,pill);row.addEventListener("click",()=>choose(value,name));group.append(row);
   });
+  menu.insertBefore(group,empty);
  });
  const selectedName=()=>{const opt=engineCatalog.flatMap(s=>s.items).find(x=>x[0]===select.value);return opt?.[1]||"Choose database engine"};
  const sync=()=>{label.textContent=selectedName();menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===select.value)))};
- trigger.addEventListener("click",()=>{const opening=menu.hidden;menu.hidden=!opening;trigger.setAttribute("aria-expanded",String(opening));if(opening){const current=options().findIndex(o=>o.dataset.value===select.value);active=current>=0?current:0;options()[active]?.focus()}});
+ trigger.addEventListener("click",()=>{const opening=menu.hidden;menu.hidden=!opening;trigger.setAttribute("aria-expanded",String(opening));if(opening){search.value="";filter();search.focus()}});
+ search.addEventListener("input",filter);
+ search.addEventListener("keydown",e=>{const list=options();if(e.key==="ArrowDown"&&list.length){e.preventDefault();active=0;list[0].focus()}else if(e.key==="Escape"){e.preventDefault();close();trigger.focus()}});
  menu.addEventListener("keydown",e=>{const list=options();if(!list.length)return;if(e.key==="Escape"){e.preventDefault();close();trigger.focus()}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();active=(active+(e.key==="ArrowDown"?1:-1)+list.length)%list.length;list[active].focus()}else if(e.key==="Home"||e.key==="End"){e.preventDefault();active=e.key==="Home"?0:list.length-1;list[active].focus()}});
- menu.addEventListener("focusin",e=>{active=options().indexOf(e.target)});
+ menu.addEventListener("focusin",e=>{if(e.target.classList.contains("engine-option"))active=options().indexOf(e.target)});
  document.addEventListener("pointerdown",e=>{if(!e.target.closest(".engine-field"))close()});
  document.addEventListener("keydown",e=>{if(e.key==="Tab"&&!menu.hidden&&!e.target.closest(".engine-menu"))close()});
  select.addEventListener("change",sync);sync();
