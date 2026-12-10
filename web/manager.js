@@ -38,19 +38,12 @@ function enhanceApplicationFilter(){
   const menu=document.createElement("div");
   menu.className="manager-picker-menu";menu.hidden=true;
   menu.setAttribute("role","listbox");menu.setAttribute("aria-label","Application status");
-  const search=document.createElement("input");
-  search.type="search";search.className="manager-picker-search";
-  search.placeholder="Search statuses";search.setAttribute("aria-label","Search statuses");
-  search.autocomplete="off";search.spellcheck=false;
   const options=document.createElement("div");options.className="manager-picker-options";
-  const empty=document.createElement("p");empty.className="manager-picker-empty";
-  empty.textContent="No matching statuses.";empty.hidden=true;
   const buttons=[];
   [...select.options].forEach(option=>{
     const button=document.createElement("button");
     button.type="button";button.className="manager-picker-option";
     button.setAttribute("role","option");button.dataset.value=option.value;
-    button.dataset.search=(option.textContent+" "+(option.value||"all")).toLowerCase();
     button.setAttribute("aria-label",option.textContent);
     const pill=document.createElement("span");
     pill.className="status-pill "+(option.value||"all");
@@ -63,7 +56,7 @@ function enhanceApplicationFilter(){
     });
     buttons.push(button);options.append(button);
   });
-  options.append(empty);menu.append(search,options);root.append(trigger,menu);
+  menu.append(options);root.append(trigger,menu);
   function sync(){
     const option=select.selectedOptions[0];
     value.className="status-pill "+(select.value||"all");
@@ -74,28 +67,17 @@ function enhanceApplicationFilter(){
     updateApplicationHeading();
   }
   function closeMenu(){menu.hidden=true;trigger.setAttribute("aria-expanded","false")}
-  function filter(){
-    const query=search.value.trim().toLowerCase();let count=0;
-    buttons.forEach(button=>{button.hidden=Boolean(query)&&!button.dataset.search.includes(query);if(!button.hidden)count++});
-    empty.hidden=count>0;
-  }
   trigger.addEventListener("click",()=>{
     const opening=menu.hidden;menu.hidden=!opening;
     trigger.setAttribute("aria-expanded",String(opening));
-    if(opening){search.value="";filter()}
-  });
-  search.addEventListener("input",filter);
-  search.addEventListener("keydown",event=>{
-    if(event.key==="Escape"){event.preventDefault();closeMenu();trigger.focus()}
-    if(event.key==="ArrowDown"){event.preventDefault();buttons.find(button=>!button.hidden)?.focus()}
+    if(opening)buttons.find(button=>button.dataset.value===select.value)?.focus();
   });
   menu.addEventListener("keydown",event=>{
     if(event.key==="Escape"){event.preventDefault();closeMenu();trigger.focus()}
     if(event.key==="ArrowDown"||event.key==="ArrowUp"){
       event.preventDefault();
-      const visible=buttons.filter(button=>!button.hidden);
-      const index=visible.indexOf(document.activeElement);
-      visible[(index+(event.key==="ArrowDown"?1:-1)+visible.length)%visible.length]?.focus();
+      const index=buttons.indexOf(document.activeElement);
+      buttons[(index+(event.key==="ArrowDown"?1:-1)+buttons.length)%buttons.length]?.focus();
     }
   });
   document.addEventListener("pointerdown",event=>{if(!root.contains(event.target))closeMenu()});
