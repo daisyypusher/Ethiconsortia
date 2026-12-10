@@ -63,7 +63,20 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
         <div class="field"><label for="contact_name">Contact person's full name</label><input id="contact_name" name="contact_name" maxlength="120" autocomplete="name" required placeholder="e.g. Alex Morgan"></div>
         <div class="field"><label for="contact_role">Position / department</label><input id="contact_role" name="contact_role" maxlength="120" required placeholder="e.g. IT Director"></div>
         <div class="field"><label for="contact_email">Official contact email</label><input id="contact_email" name="contact_email" type="email" maxlength="254" autocomplete="email" required placeholder="name@school.org"></div>
-        <div class="field"><label for="contact_phone">Contact number <span>Optional</span></label><input id="contact_phone" name="contact_phone" type="tel" maxlength="40" autocomplete="tel" placeholder="e.g. +1 555 123 4567"></div>
+        <div class="field"><label for="contact_phone_local">Contact number <span>Optional</span></label><div class="phone-control" id="phone-control">
+          <div class="phone-country">
+            <button class="phone-country-trigger" id="phone-country-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="phone-country-menu" aria-label="Choose country calling code">
+              <span id="phone-country-flag" aria-hidden="true">🇵🇭</span><span id="phone-country-code">+63</span><span class="phone-country-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="phone-country-menu" id="phone-country-menu" role="listbox" aria-label="Country calling codes" hidden>
+              <input class="phone-country-search" id="phone-country-search" type="search" placeholder="Search countries or codes" aria-label="Search countries or calling codes" autocomplete="off">
+              <div id="phone-country-options"></div>
+              <p class="phone-country-empty" id="phone-country-empty" hidden>No matching countries.</p>
+            </div>
+          </div>
+          <input id="contact_phone_local" name="contact_phone_local" type="tel" maxlength="30" autocomplete="tel-national" inputmode="tel" placeholder="Phone number">
+          <input id="contact_phone" name="contact_phone" type="hidden" value="">
+        </div></div>
       </div>
 
       <div class="form-section">
