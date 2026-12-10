@@ -1,12 +1,14 @@
+import html
 import re
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg.types.json import Jsonb
 from psycopg.rows import tuple_row
 from pydantic import BaseModel, Field, field_validator
 
 from .db import pool
+from .mailer import send_mail
 
 router = APIRouter(prefix="/api/schools", tags=["school onboarding"])
 
@@ -162,7 +164,7 @@ class SchoolRegistrationIn(BaseModel):
 
 
 @router.post("/registrations", status_code=201)
-async def create_school_registration(body: SchoolRegistrationIn):
+async def create_school_registration(body: SchoolRegistrationIn, tasks: BackgroundTasks):
     if body.company_website:
         # Quietly accept the request without persisting bot submissions.
         return {"status": "pending", "message": "Thank you. Your request has been received."}
@@ -235,6 +237,17 @@ async def create_school_registration(body: SchoolRegistrationIn):
                 database_integration_request = {
                     "request_id": request_id, "status": "submitted", "assessment": assessment
                 }
+                tasks.add_task(
+                    send_mail,
+                    values["contact_email"],
+                    "Your Ethiconsortia database integration request",
+                    f"<p>Hello {html.escape(values['contact_name'])},</p>"
+                    f"<p>We received the database integration request for {html.escape(values['school_name'])} "
+                    f"(request #{request_id}) covering {html.escape(selected_engine)}.</p>"
+                    f"<p>{html.escape(assessment['summary'])}</p>"
+                    "<p>The preliminary assessment is complete. An Ethiconsortia Manager must manually review "
+                    "the request. This does not authorize database access or create a connection.</p>",
+                )
 
     return {
         "registration_id": registration_id,
