@@ -13,15 +13,15 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<button class="theme" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
+<button class="theme" id="theme" type="button" aria-label="Switch to dark mode" data-mode="light"><svg class="theme-icon" viewBox="0 0 48 48" aria-hidden="true"><g class="sun-rays" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path class="ray ray-1" d="M24 3v6"/><path class="ray ray-2" d="M24 39v6"/><path class="ray ray-3" d="m9.15 9.15 4.25 4.25"/><path class="ray ray-4" d="m34.6 34.6 4.25 4.25"/><path class="ray ray-5" d="M3 24h6"/><path class="ray ray-6" d="M39 24h6"/><path class="ray ray-7" d="m9.15 38.85 4.25-4.25"/><path class="ray ray-8" d="m34.6 13.4 4.25-4.25"/></g><circle class="sun-core" cx="24" cy="24" r="9.5"/><path class="moon-shape" d="M31.5 5.8A18.4 18.4 0 1 0 42.2 35 19.4 19.4 0 0 1 31.5 5.8Z"/></svg></button>
 <main class="card">
 
   <section id="s1">
     <h1>Create account</h1>
     <p class="sub">Who are you?</p>
     <div class="cards">
-      <button class="type" type="button" data-role="student">Student<small>Join rooms and message</small></button>
-      <button class="type" type="button" data-role="staff">Professor, Supervisor, or Administrator<small>Use your school-issued code. Your account role is detected automatically.</small></button>
+      <button class="type" type="button" data-role="student">Student<small>Connect with your school community</small></button>
+      <button class="type" type="button" data-role="staff">Professor, Supervisor, or Administrator<small>Verify with your school-issued code.</small></button>
     </div>
     <p class="foot">Have an account? <a href="index.html">Sign in</a></p>
     <p class="foot">Representing a school? <a href="school-registration.html">Register your institution</a></p>
@@ -35,12 +35,12 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <div id="studentbox">
         <label for="student-id">Student ID / LRN</label><input id="student-id" maxlength="128" autocomplete="off">
         <button class="show" id="lookup-student" type="button" disabled>Verify student ID</button>
-        <p class="helper" id="student-preview">Your school verifies your current enrollment and supplies your registered name.</p>
+        <p class="helper" id="student-preview">Verify your current enrollment.</p>
       </div>
       <div id="codebox" hidden>
         <label for="c">School-issued staff access code</label><input id="c" autocomplete="off" autocapitalize="characters">
         <button class="show" id="lookup-staff" type="button" disabled>Verify school code</button>
-        <p class="helper" id="staff-preview">Your school-issued code determines your staff role.</p>
+        <p class="helper" id="staff-preview">Your code confirms your staff role.</p>
       </div>
       <label for="e">Email</label>
       <div class="field"><input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
@@ -53,7 +53,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <p class="helper" id="email-status" role="status" aria-live="polite">Verify your email before creating an account.</p>
       <label for="u">Username</label>
       <input id="u" maxlength="50" autocomplete="username" autocapitalize="none">
-      <p class="helper">Usernames are case-sensitive. Renzo and renzo are different usernames. Email addresses are case-insensitive. Passwords are case-sensitive.</p>
+      <p class="helper">Usernames and passwords are case-sensitive.</p>
       <label for="p">Password</label>
       <div class="field">
         <input id="p" class="pw" type="password" maxlength="128" autocomplete="new-password">
@@ -61,7 +61,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       </div>
       <label for="p2">Confirm password</label>
       <input id="p2" type="password" maxlength="128" autocomplete="new-password">
-      <button class="btn" id="go" type="submit" disabled>Create account</button>
+      <button class="btn" id="go" type="submit" disabled><span class="submit-label">Create account</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
       <div class="status" id="st" role="status" aria-live="polite"></div>
     </form>
   </section>
@@ -72,11 +72,19 @@ var $=function(i){return document.getElementById(i)};
 var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,verifiedStaffCode=null,verifiedStudentId=null,verifiedSchoolId=null,resendTimer=null;
 var NAMES={student:"Student",staff:"School staff"};
 
-$("theme").onclick=function(){
-  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
-  document.documentElement.dataset.theme=n;
-  try{localStorage.setItem("theme",n)}catch(e){}
-};
+function setTheme(next){
+  var button=$("theme"),dark=next==="dark";
+  button.classList.remove("animate-to-dark","animate-to-light");
+  void button.offsetWidth;
+  button.classList.add(dark?"animate-to-dark":"animate-to-light");
+  button.dataset.mode=next;
+  button.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
+  document.documentElement.dataset.theme=next;
+  try{localStorage.setItem("theme",next)}catch(e){}
+  setTimeout(function(){button.classList.remove("animate-to-dark","animate-to-light")},950);
+}
+$("theme").dataset.mode=document.documentElement.dataset.theme||"light";
+$("theme").onclick=function(){setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark")};
 $("show").onclick=function(){
   var p=$("p"),h=p.type==="password";
   p.type=h?"text":"password";$("p2").type=p.type;
@@ -131,7 +139,7 @@ $("f").onsubmit=async function(e){
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return bad("Enter a valid email.");
   if(p.length<8)return bad("Password needs at least 8 characters.");
   if(p!==$("p2").value)return bad("Passwords don't match.");
-  go.disabled=true;st.dataset.state="";st.textContent="Creating account…";
+  go.disabled=true;go.classList.remove("is-success");go.classList.add("is-loading");go.querySelector(".submit-label").textContent="Creating account…";st.dataset.state="";st.textContent="";
   try{
     var r=await fetch("/api/auth/register",{method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -143,8 +151,8 @@ $("f").onsubmit=async function(e){
       var d={};try{d=await r.json()}catch(x){}
       throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");
     }
-    location.href="lobby.html";      // register already started the session
-  }catch(err){bad(err.message||"Can't reach the server.");go.disabled=false}
+    go.classList.remove("is-loading");go.classList.add("is-success");go.querySelector(".submit-label").textContent="Created";setTimeout(function(){location.href="lobby.html"},700);      // register already started the session
+  }catch(err){go.classList.remove("is-loading","is-success");go.querySelector(".submit-label").textContent="Create account";bad(err.message||"Can't reach the server.");go.disabled=false}
 };
 
 fetch("/api/auth/me").then(function(r){if(r.ok)location.replace("lobby.html")}).catch(function(){});
