@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);let me=null,applications=[],selected=null,accounts=[];
 async function api(path,options={}){const r=await fetch("/api/manager"+path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});if(r.status===401){location.replace("/manager-login.html");throw Error("Sign in required.")}const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.detail||"Request failed.");return d}
-function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
+function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(v)+'</span>'}
 async function init(){try{
@@ -55,6 +55,83 @@ async function openApplication(id){
 }
 async function decide(id,status){let reason="";if(status==="declined"){reason=prompt("Enter the reason for declining this school application:")||"";if(!reason.trim())return}try{await api("/schools/"+id+"/decision",{method:"PATCH",body:JSON.stringify({status,decline_reason:reason})});await loadApplications();await openApplication(id)}catch(e){$("decision-status").textContent=e.message}}
 $("application-filter").onchange=loadApplications;$("application-search").oninput=()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadApplications,250)};
+
+async function loadDatabaseRequests(){
+  const q=$("database-request-search").value.trim();
+  const s=$("database-request-filter").value;
+  const params=new URLSearchParams();
+  if(s)params.set("status",s);
+  if(q)params.set("q",q);
+  const query=params.toString();
+  const data=await api("/database-integration-requests"+(query?"?"+query:""));
+  const list=$("database-request-list");
+  list.innerHTML=data.items.map(r=>'<button class="record '+(selected===("db-"+r.request_id)?"selected":"")+'" data-id="'+r.request_id+'"><span><strong>'+esc(r.school_name)+'</strong><small>'+esc(r.engine_name)+(r.engine_version?" · "+esc(r.engine_version):"")+'</small></span>'+status(r.review_status)+'</button>').join("")||'<p class="muted">No database integration requests found.</p>';
+  list.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>openDatabaseRequest(Number(b.dataset.id)));
+}
+async function openDatabaseRequest(id){
+  selected="db-"+id;
+  const r=await api("/database-integration-requests/"+id);
+  const assessment=r.assessment_result||{};
+  const details=Array.isArray(assessment.security_considerations)
+    ?'<ul>'+assessment.security_considerations.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul>':"";
+  const docs=r.documentation_url
+    ?'<p><strong>Documentation:</strong> <a href="'+esc(r.documentation_url)+'" target="_blank" rel="noopener noreferrer">'+esc(r.documentation_url)+'</a></p>':"";
+  const actions=[
+    ["under_review","Mark under review","quiet"],
+    ["needs_information","Request information","quiet"],
+    ["approved_for_evaluation","Approve for evaluation","primary"],
+    ["declined","Decline request","quiet danger"],
+    ["implementation_planned","Plan implementation","quiet"],
+    ["implemented","Mark implemented","quiet"]
+  ];
+  $("database-request-detail").innerHTML=
+    '<p class="eyebrow">DATABASE REQUEST #'+r.request_id+' · SCHOOL APPLICATION #'+r.registration_id+'</p>'+
+    '<h2>'+esc(r.engine_name)+(r.engine_version?" "+esc(r.engine_version):"")+'</h2>'+
+    status(r.review_status)+
+    '<div class="detail-grid">'+[
+      ["School",r.school_name],["Institution type",r.school_type],
+      ["Location",[r.city,r.region,r.country].filter(Boolean).join(", ")],
+      ["Representative",r.contact_name+" · "+r.contact_role],
+      ["Email",r.contact_email],["Phone",r.contact_phone],
+      ["Hosting",String(r.hosting_model||"unknown").replaceAll("_"," ")],
+      ["API available",r.api_available],["Submitted",new Date(r.created_at).toLocaleString()]
+    ].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div>'+
+    '<h3>Automatic preliminary assessment</h3>'+
+    '<p><strong>'+esc(assessment.engine_category||"Assessment")+'</strong></p>'+
+    '<p>'+esc(assessment.summary||"No assessment summary available.")+'</p>'+
+    '<p><strong>Suggested path:</strong> '+esc(String(assessment.recommended_path||"manual_review_required").replaceAll("_"," "))+'</p>'+
+    '<p><strong>Direct connector available:</strong> '+(assessment.direct_connector_available?"Yes":"No")+'</p>'+
+    '<p><strong>Manual review required:</strong> '+(assessment.manual_review_required?"Yes":"No")+'</p>'+
+    (details?'<h3>Security considerations</h3>'+details:"")+
+    '<h3>School technical notes</h3><p>'+esc(r.technical_notes||"No additional notes.")+'</p>'+
+    docs+
+    '<h3>Reviewer notes</h3><textarea id="database-reviewer-notes" rows="4" maxlength="3000" placeholder="Explain the decision or what the school should provide next.">'+esc(r.reviewer_notes||"")+'</textarea>'+
+    '<div class="actions">'+actions.map(a=>'<button class="'+a[2]+'" data-db-status="'+a[0]+'">'+a[1]+'</button>').join("")+'</div>'+
+    '<p class="status" id="database-decision-status"></p>';
+  $("database-request-detail").querySelectorAll("[data-db-status]").forEach(b=>b.onclick=()=>decideDatabaseRequest(id,b.dataset.dbStatus));
+}
+async function decideDatabaseRequest(id,nextStatus){
+  const notes=$("database-reviewer-notes").value.trim();
+  if(["needs_information","declined"].includes(nextStatus)&&!notes){
+    $("database-decision-status").textContent="Add reviewer notes before requesting information or declining.";
+    return;
+  }
+  const button=$("database-request-detail").querySelector('[data-db-status="'+nextStatus+'"]');
+  button.disabled=true;
+  try{
+    await api("/database-integration-requests/"+id+"/decision",{
+      method:"PATCH",body:JSON.stringify({status:nextStatus,reviewer_notes:notes})
+    });
+    await loadDatabaseRequests();
+    await openDatabaseRequest(id);
+  }catch(e){
+    $("database-decision-status").textContent=e.message;
+    button.disabled=false;
+  }
+}
+$("database-request-filter").onchange=loadDatabaseRequests;
+$("database-request-search").oninput=()=>{clearTimeout(window._dbSearchTimer);window._dbSearchTimer=setTimeout(loadDatabaseRequests,250)};
+
 async function loadAudit(){const d=await api("/audit");$("audit-list").innerHTML=d.items.map(a=>'<div class="record"><span><strong>'+esc(a.actor_name)+'</strong><small>'+esc(a.action)+' · '+esc(a.entity_type)+' '+esc(a.entity_id||"")+'</small></span><small>'+new Date(a.created_at).toLocaleString()+'</small></div>').join("")||'<p class="muted">No audit events yet.</p>'}
 async function loadAccounts(){const d=await api("/accounts");accounts=d.items;$("manager-list").innerHTML=accounts.map(a=>'<div class="record"><span><strong>'+esc(a.full_name)+(a.manager_role==="leader"?" · Leader":a.is_backup?" · Backup Leader":"")+'</strong><small>'+esc(a.email)+' · @'+esc(a.username)+' · '+esc(a.status)+'</small></span><span class="actions"><button class="quiet" data-backup="'+a.manager_id+'">Set backup</button>'+(a.manager_role!=="leader"?'<button class="quiet" data-transfer="'+a.manager_id+'">Transfer Leader</button>':'')+(a.manager_role!=="leader"&&a.status==="active"?'<button class="quiet danger" data-deactivate="'+a.manager_id+'">Deactivate</button>':'')+'</span></div>').join("");$("invitation-list").innerHTML=d.invitations.map(i=>'<div class="record"><span><strong>'+esc(i.full_name)+'</strong><small>'+esc(i.email)+' · expires '+new Date(i.expires_at).toLocaleString()+'</small></span><span class="actions"><button class="quiet" data-resend="'+i.invitation_id+'">Resend</button><button class="quiet danger" data-revoke="'+i.invitation_id+'">Revoke</button></span></div>').join("")||'<p class="muted">No pending invitations.</p>';$("manager-list").querySelectorAll("[data-backup]").forEach(b=>b.onclick=()=>setBackup(Number(b.dataset.backup)));$("manager-list").querySelectorAll("[data-transfer]").forEach(b=>b.onclick=()=>transfer(Number(b.dataset.transfer)));$("manager-list").querySelectorAll("[data-deactivate]").forEach(b=>b.onclick=()=>managerStatus(Number(b.dataset.deactivate),"deactivated"));$("invitation-list").querySelectorAll("[data-resend]").forEach(b=>b.onclick=()=>resend(Number(b.dataset.resend)));$("invitation-list").querySelectorAll("[data-revoke]").forEach(b=>b.onclick=()=>revoke(Number(b.dataset.revoke)))}
 $("invite-form").onsubmit=async e=>{e.preventDefault();$("invite-status").textContent="Sending invitation…";try{await api("/invitations",{method:"POST",body:JSON.stringify({full_name:$("invite-name").value.trim(),email:$("invite-email").value.trim()})});$("invite-status").textContent="Invitation sent. It expires in 24 hours.";$("invite-form").reset();loadAccounts()}catch(e){$("invite-status").textContent=e.message}};
