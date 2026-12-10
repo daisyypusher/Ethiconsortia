@@ -385,18 +385,34 @@ async def list_school_applications(status: str | None = None, q: str = "", limit
     status = _normalize_school_application_status(status)
     limit = min(max(limit, 1), 100)
     offset = max(offset, 0)
+    search = q.strip()
+    filters = []
+    params = []
+    if status is not None:
+        filters.append("status = %s")
+        params.append(status)
+    if search:
+        filters.append("(school_name ilike %s or contact_email ilike %s or city ilike %s)")
+        pattern = f"%{search}%"
+        params.extend((pattern, pattern, pattern))
+
+    query = (
+        "select registration_id, school_name, school_type, country, region, city, website, "
+        "contact_name, contact_role, contact_email, contact_phone, database_type, database_version, "
+        "integration_notes, status, created_at, updated_at, reviewed_at, decline_reason "
+        "from school_registration_requests"
+    )
+    if filters:
+        query += " where " + " and ".join(filters)
+    query += (
+        " order by case status when 'pending' then 0 when 'reviewing' then 1 else 2 end, created_at desc "
+        "limit %s offset %s"
+    )
+    params.extend((limit, offset))
+
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=tuple_row) as cur:
-            await cur.execute(
-                "select registration_id, school_name, school_type, country, region, city, website, "
-                "contact_name, contact_role, contact_email, contact_phone, database_type, database_version, "
-                "integration_notes, status, created_at, updated_at, reviewed_at, decline_reason "
-                "from school_registration_requests where (%s is null or status=%s) "
-                "and (%s='' or school_name ilike %s or contact_email ilike %s or city ilike %s) "
-                "order by case status when 'pending' then 0 when 'reviewing' then 1 else 2 end, created_at desc "
-                "limit %s offset %s",
-                (status, status, q.strip(), f"%{q.strip()}%", f"%{q.strip()}%", f"%{q.strip()}%", limit, offset),
-            )
+            await cur.execute(query, tuple(params))
             rows = await cur.fetchall()
     fields = ("registration_id","school_name","school_type","country","region","city","website",
               "contact_name","contact_role","contact_email","contact_phone","database_type","database_version",
