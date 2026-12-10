@@ -112,7 +112,7 @@ class SchoolRegistrationIn(BaseModel):
     company_website: str = Field(default="", max_length=200)
 
     @field_validator(
-        "school_name", "school_type", "country", "region", "city", "website",
+        "school_name", "school_type", "school_type_other", "country", "region", "city", "website",
         "contact_name", "contact_role", "contact_email", "contact_phone",
         "database_type", "database_version", "integration_notes", "custom_database_name",
         "database_hosting", "database_api_available", "database_docs_url", "database_integration_notes", mode="before"
