@@ -171,11 +171,14 @@
     searchWrap.append(search);
     menu.append(searchWrap);
 
+    const optionsList = document.createElement("div");
+    optionsList.className = "registration-picker-options-list";
     const empty = document.createElement("p");
     empty.className = "registration-picker-empty";
     empty.textContent = "No matching options.";
     empty.hidden = true;
-    menu.append(empty);
+    optionsList.append(empty);
+    menu.append(optionsList);
 
     const optionButtons = [];
     let activeIndex = -1;
@@ -265,7 +268,7 @@
         group.append(button);
         optionButtons.push(button);
       });
-      menu.insertBefore(group, empty);
+      optionsList.insertBefore(group, empty);
     }
 
     const groups = [];
