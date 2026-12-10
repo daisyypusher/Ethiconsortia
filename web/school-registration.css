@@ -214,7 +214,7 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .sun-rays .ray{transform-box:fill-box;transform-origin:center;transition:transform .36s ease,opacity .24s ease}
 .theme[data-mode="dark"] .sun-core{opacity:0;transform:scale(.72)}
 .theme[data-mode="dark"] .moon-shape{opacity:1;transform:rotate(0) scale(1)}
-.theme.animate-to-dark .sun-core{animation:sun-shadow .72s ease both}
+.theme.animate-to-dark .sun-core{opacity:1;animation:sun-shadow .72s ease both}
 .theme.animate-to-dark .ray{animation:ray-retract .42s cubic-bezier(.4,0,.2,1) both}
 .theme.animate-to-dark .ray-1{animation-delay:0ms}.theme.animate-to-dark .ray-2{animation-delay:55ms}
 .theme.animate-to-dark .ray-3{animation-delay:110ms}.theme.animate-to-dark .ray-4{animation-delay:165ms}
