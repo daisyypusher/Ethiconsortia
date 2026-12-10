@@ -50,3 +50,8 @@
   .application-status-heading h1{font-size:42px}
   .applications-split{margin-top:16px}
 }
+
+/* Give the status heading a stronger display scale on desktop only. */
+@media(min-width:1069px){
+  .application-status-heading h1{font-size:64px;line-height:1.04;letter-spacing:-.05em}
+}
