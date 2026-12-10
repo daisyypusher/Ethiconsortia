@@ -1,6 +1,8 @@
 import unittest
 
-from app.school_onboarding import DATABASE_TYPES, EMAIL_RE
+from pydantic import ValidationError
+
+from app.school_onboarding import DATABASE_TYPES, EMAIL_RE, SchoolRegistrationIn
 
 
 class SchoolRegistrationValidationTests(unittest.TestCase):
@@ -8,6 +10,24 @@ class SchoolRegistrationValidationTests(unittest.TestCase):
         expected = {"PostgreSQL", "MariaDB", "MongoDB", "Amazon DynamoDB", "Snowflake", "Google BigQuery", "Neo4j", "ClickHouse"}
         self.assertTrue(expected.issubset(DATABASE_TYPES))
         self.assertIn("Not sure yet", DATABASE_TYPES)
+
+
+    def test_other_institution_type_requires_a_specific_value(self):
+        base = {
+            "school_name": "Example Institute",
+            "school_type": "Other",
+            "country": "Philippines",
+            "city": "Caloocan",
+            "contact_name": "Alex Morgan",
+            "contact_role": "IT Director",
+            "contact_email": "alex@example.edu",
+            "database_type": "PostgreSQL",
+            "authorized": True,
+        }
+        with self.assertRaises(ValidationError):
+            SchoolRegistrationIn(**base)
+        request = SchoolRegistrationIn(**base, school_type_other="Research institute")
+        self.assertEqual(request.school_type_other, "Research institute")
 
     def test_school_contact_addresses_with_s_are_accepted(self):
         self.assertIsNotNone(EMAIL_RE.fullmatch("it.support@schools.edu"))
