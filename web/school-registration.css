@@ -171,3 +171,22 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .phone-country-option-code{color:var(--muted);font-variant-numeric:tabular-nums}
 .phone-country-empty{margin:0;padding:14px 8px;color:var(--muted);font-size:13px;text-align:center}
 @media(max-width:480px){.phone-country-menu{max-height:50vh}.phone-country-trigger{padding:0 10px;gap:6px}}
+
+
+/* Inline validation feedback appears after a field is left or the form is submitted. */
+.field-error{
+  margin:7px 0 0;
+  color:#d93025;
+  font-size:13px;
+  line-height:1.4;
+  letter-spacing:-.12px;
+}
+.field-error[hidden]{display:none}
+.field [aria-invalid="true"],
+.phone-control:has([aria-invalid="true"]),
+.registration-picker-trigger[aria-invalid="true"]{
+  border-color:#d93025;
+}
+.registration-picker-trigger.has-error{border-color:#d93025}
+.consent-error{margin:-10px 0 18px 32px}
+:root[data-theme="dark"] .field-error{color:#ff6961}
