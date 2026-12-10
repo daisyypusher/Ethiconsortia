@@ -379,13 +379,9 @@ def _normalize_school_application_status(status: str | None) -> str | None:
     return normalized
 
 
-@router.get("/schools")
-async def list_school_applications(status: str | None = None, q: str = "", limit: int = 100,
-                                   offset: int = 0, manager=Depends(current_manager)):
-    status = _normalize_school_application_status(status)
-    limit = min(max(limit, 1), 100)
-    offset = max(offset, 0)
-    search = q.strip()
+def _build_school_application_list_query(
+    status: str | None, search: str, limit: int, offset: int
+) -> tuple[str, tuple]:
     filters = []
     params = []
     if status is not None:
@@ -409,10 +405,19 @@ async def list_school_applications(status: str | None = None, q: str = "", limit
         "limit %s offset %s"
     )
     params.extend((limit, offset))
+    return query, tuple(params)
 
+
+@router.get("/schools")
+async def list_school_applications(status: str | None = None, q: str = "", limit: int = 100,
+                                   offset: int = 0, manager=Depends(current_manager)):
+    status = _normalize_school_application_status(status)
+    limit = min(max(limit, 1), 100)
+    offset = max(offset, 0)
+    query, params = _build_school_application_list_query(status, q.strip(), limit, offset)
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=tuple_row) as cur:
-            await cur.execute(query, tuple(params))
+            await cur.execute(query, params)
             rows = await cur.fetchall()
     fields = ("registration_id","school_name","school_type","country","region","city","website",
               "contact_name","contact_role","contact_email","contact_phone","database_type","database_version",
