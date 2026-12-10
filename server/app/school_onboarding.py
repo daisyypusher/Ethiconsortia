@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from psycopg.types.json import Jsonb
 from psycopg.rows import tuple_row
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .db import pool
 from .mailer import send_mail
@@ -91,6 +91,7 @@ def assess_database_request(engine_name: str, hosting: str, api_available: str) 
 class SchoolRegistrationIn(BaseModel):
     school_name: str = Field(min_length=2, max_length=180)
     school_type: str = Field(min_length=2, max_length=60)
+    school_type_other: str = Field(default="", max_length=80)
     country: str = Field(min_length=2, max_length=80)
     region: str = Field(default="", max_length=100)
     city: str = Field(min_length=2, max_length=100)
@@ -134,6 +135,12 @@ class SchoolRegistrationIn(BaseModel):
         if value not in SCHOOL_TYPES:
             raise ValueError("Choose a valid school type.")
         return value
+
+    @model_validator(mode="after")
+    def validate_school_type_other(self):
+        if self.school_type == "Other" and len(self.school_type_other.strip()) < 2:
+            raise ValueError("Enter your institution type.")
+        return self
 
     @field_validator("database_type")
     @classmethod
@@ -203,13 +210,13 @@ async def create_school_registration(body: SchoolRegistrationIn, tasks: Backgrou
             async with conn.cursor(row_factory=tuple_row) as cur:
                 await cur.execute(
                     "insert into school_registration_requests ("
-                    "school_name, school_type, country, region, city, website, "
+                    "school_name, school_type, school_type_other, country, region, city, website, "
                     "contact_name, contact_role, contact_email, contact_phone, "
                     "database_type, database_version, integration_notes"
-                    ") values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                    ") values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
                     "returning registration_id",
                     (
-                        values["school_name"], values["school_type"], values["country"],
+                        values["school_name"], values["school_type"], values["school_type_other"], values["country"],
                         values["region"], values["city"], values["website"],
                         values["contact_name"], values["contact_role"], values["contact_email"],
                         values["contact_phone"], values["database_type"],
