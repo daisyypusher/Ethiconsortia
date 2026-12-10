@@ -15,6 +15,116 @@
   const requestFields = document.getElementById("database-request-fields");
   const customDatabaseField = document.getElementById("custom-database-field");
   const customDatabaseInput = document.getElementById("custom_database_name");
+  const phoneLocalInput = document.getElementById("contact_phone_local");
+  const phoneValueInput = document.getElementById("contact_phone");
+  const phoneCountryTrigger = document.getElementById("phone-country-trigger");
+  const phoneCountryMenu = document.getElementById("phone-country-menu");
+  const phoneCountrySearch = document.getElementById("phone-country-search");
+  const phoneCountryOptions = document.getElementById("phone-country-options");
+  const phoneCountryEmpty = document.getElementById("phone-country-empty");
+  const phoneCountryFlag = document.getElementById("phone-country-flag");
+  const phoneCountryCode = document.getElementById("phone-country-code");
+
+  // Country calling codes are bundled locally; no IP lookup, GPS, or third-party request.
+  const phoneCountries = [
+    ["PH","Philippines","63"],["US","United States","1"],["CA","Canada","1"],["GB","United Kingdom","44"],["AU","Australia","61"],["NZ","New Zealand","64"],
+    ["SG","Singapore","65"],["MY","Malaysia","60"],["ID","Indonesia","62"],["TH","Thailand","66"],["VN","Vietnam","84"],["KH","Cambodia","855"],["LA","Laos","856"],["MM","Myanmar","95"],["BN","Brunei","673"],["TL","Timor-Leste","670"],
+    ["JP","Japan","81"],["KR","South Korea","82"],["CN","China","86"],["HK","Hong Kong","852"],["MO","Macao","853"],["TW","Taiwan","886"],["IN","India","91"],["PK","Pakistan","92"],["BD","Bangladesh","880"],["LK","Sri Lanka","94"],["NP","Nepal","977"],["MV","Maldives","960"],
+    ["AE","United Arab Emirates","971"],["SA","Saudi Arabia","966"],["QA","Qatar","974"],["KW","Kuwait","965"],["BH","Bahrain","973"],["OM","Oman","968"],["IL","Israel","972"],["TR","Türkiye","90"],["JO","Jordan","962"],["LB","Lebanon","961"],["IQ","Iraq","964"],["IR","Iran","98"],
+    ["FR","France","33"],["DE","Germany","49"],["IT","Italy","39"],["ES","Spain","34"],["PT","Portugal","351"],["NL","Netherlands","31"],["BE","Belgium","32"],["CH","Switzerland","41"],["AT","Austria","43"],["IE","Ireland","353"],["SE","Sweden","46"],["NO","Norway","47"],["DK","Denmark","45"],["FI","Finland","358"],["IS","Iceland","354"],["PL","Poland","48"],["CZ","Czechia","420"],["SK","Slovakia","421"],["HU","Hungary","36"],["RO","Romania","40"],["BG","Bulgaria","359"],["GR","Greece","30"],["UA","Ukraine","380"],["RU","Russia","7"],["HR","Croatia","385"],["SI","Slovenia","386"],["RS","Serbia","381"],["BA","Bosnia and Herzegovina","387"],["ME","Montenegro","382"],["AL","Albania","355"],["MK","North Macedonia","389"],["EE","Estonia","372"],["LV","Latvia","371"],["LT","Lithuania","370"],["LU","Luxembourg","352"],["MT","Malta","356"],["CY","Cyprus","357"],
+    ["BR","Brazil","55"],["MX","Mexico","52"],["AR","Argentina","54"],["CL","Chile","56"],["CO","Colombia","57"],["PE","Peru","51"],["VE","Venezuela","58"],["EC","Ecuador","593"],["BO","Bolivia","591"],["UY","Uruguay","598"],["PY","Paraguay","595"],["CR","Costa Rica","506"],["PA","Panama","507"],["GT","Guatemala","502"],["DO","Dominican Republic","1"],["JM","Jamaica","1"],["TT","Trinidad and Tobago","1"],
+    ["ZA","South Africa","27"],["NG","Nigeria","234"],["KE","Kenya","254"],["GH","Ghana","233"],["EG","Egypt","20"],["MA","Morocco","212"],["DZ","Algeria","213"],["TN","Tunisia","216"],["ET","Ethiopia","251"],["TZ","Tanzania","255"],["UG","Uganda","256"],["RW","Rwanda","250"],["SN","Senegal","221"],["CI","Côte d’Ivoire","225"],["CM","Cameroon","237"],["ZM","Zambia","260"],["ZW","Zimbabwe","263"],["BW","Botswana","267"],["NA","Namibia","264"],["MU","Mauritius","230"],["MG","Madagascar","261"],
+    ["AF","Afghanistan","93"],["AM","Armenia","374"],["AZ","Azerbaijan","994"],["GE","Georgia","995"],["KZ","Kazakhstan","7"],["UZ","Uzbekistan","998"],["KG","Kyrgyzstan","996"],["TJ","Tajikistan","992"],["TM","Turkmenistan","993"],["MN","Mongolia","976"],["FJ","Fiji","679"],["PG","Papua New Guinea","675"],["WS","Samoa","685"],["TO","Tonga","676"],["VU","Vanuatu","678"],["SB","Solomon Islands","677"]
+  ];
+  const flagForRegion = (region) => region && /^[A-Z]{2}$/.test(region)
+    ? String.fromCodePoint(...[...region].map((letter) => 127397 + letter.charCodeAt(0)))
+    : "🌐";
+  let selectedPhoneCountry = phoneCountries.find(([region]) => region === "PH");
+
+  function detectPhoneCountry() {
+    try {
+      const locale = new Intl.Locale(navigator.language || "en-PH");
+      const region = (locale.region || (locale.maximize && locale.maximize().region) || "").toUpperCase();
+      return phoneCountries.find(([code]) => code === region) || selectedPhoneCountry;
+    } catch {
+      return selectedPhoneCountry;
+    }
+  }
+
+  function syncPhoneValue() {
+    const digits = phoneLocalInput.value.replace(/\\D/g, "").replace(/^0+/, "");
+    phoneValueInput.value = digits ? "+" + selectedPhoneCountry[2] + digits : "";
+  }
+
+  function renderPhoneCountries(query = "") {
+    const normalized = query.trim().toLocaleLowerCase();
+    phoneCountryOptions.replaceChildren();
+    const matches = phoneCountries.filter(([region, name, dial]) =>
+      !normalized || name.toLocaleLowerCase().includes(normalized) ||
+      region.toLocaleLowerCase().includes(normalized) || ("+" + dial).includes(normalized)
+    );
+    matches.sort((a, b) => a[1].localeCompare(b[1]));
+    matches.forEach(([region, name, dial]) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "phone-country-option";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(region === selectedPhoneCountry[0]));
+      const label = document.createElement("span");
+      label.textContent = flagForRegion(region) + "  " + name;
+      const code = document.createElement("span");
+      code.className = "phone-country-option-code";
+      code.textContent = "+" + dial;
+      option.append(label, code);
+      option.addEventListener("click", () => {
+        selectedPhoneCountry = [region, name, dial];
+        phoneCountryFlag.textContent = flagForRegion(region);
+        phoneCountryCode.textContent = "+" + dial;
+        phoneCountryMenu.hidden = true;
+        phoneCountryTrigger.setAttribute("aria-expanded", "false");
+        phoneCountryTrigger.focus();
+        syncPhoneValue();
+      });
+      phoneCountryOptions.append(option);
+    });
+    phoneCountryEmpty.hidden = matches.length !== 0;
+  }
+
+  function closePhoneCountryMenu() {
+    phoneCountryMenu.hidden = true;
+    phoneCountryTrigger.setAttribute("aria-expanded", "false");
+  }
+
+  if (phoneLocalInput && phoneValueInput && phoneCountryTrigger) {
+    selectedPhoneCountry = detectPhoneCountry();
+    phoneCountryFlag.textContent = flagForRegion(selectedPhoneCountry[0]);
+    phoneCountryCode.textContent = "+" + selectedPhoneCountry[2];
+    renderPhoneCountries();
+    phoneCountryTrigger.addEventListener("click", () => {
+      const opening = phoneCountryMenu.hidden;
+      phoneCountryMenu.hidden = !opening;
+      phoneCountryTrigger.setAttribute("aria-expanded", String(opening));
+      if (opening) {
+        phoneCountrySearch.value = "";
+        renderPhoneCountries();
+        phoneCountrySearch.focus();
+      }
+    });
+    phoneCountrySearch.addEventListener("input", () => renderPhoneCountries(phoneCountrySearch.value));
+    phoneCountrySearch.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closePhoneCountryMenu();
+        phoneCountryTrigger.focus();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!document.getElementById("phone-control").contains(event.target)) closePhoneCountryMenu();
+    });
+    phoneLocalInput.addEventListener("input", syncPhoneValue);
+    phoneLocalInput.addEventListener("change", syncPhoneValue);
+    syncPhoneValue();
+  }
+
 
   // Use the same searchable, grouped picker language as School Integration Setup.
   // Registration remains an intake form: connector-needed engines stay selectable.
