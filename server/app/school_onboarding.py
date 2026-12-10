@@ -2,6 +2,7 @@ import re
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
+from psycopg.types.json import Jsonb
 from psycopg.rows import tuple_row
 from pydantic import BaseModel, Field, field_validator
 
@@ -43,7 +44,45 @@ DATABASE_TYPES = {
     "Redis",
     "ClickHouse",
     "Not sure yet",
+    "Other / not listed",
+    "Oracle Database",
 }
+
+
+DIRECT_DATABASE_ENGINES = {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database"}
+
+
+def assess_database_request(engine_name: str, hosting: str, api_available: str) -> dict:
+    normalized = engine_name.strip().lower()
+    relational = {"sqlite", "ibm db2", "sap hana", "cockroachdb", "tidb", "yugabytedb", "firebird", "informix"}
+    nosql = {"mongodb", "couchdb", "couchbase", "amazon dynamodb", "apache cassandra", "scylladb", "google cloud firestore", "neo4j", "redis", "elasticsearch", "opensearch"}
+    warehouses = {"snowflake", "google bigquery", "amazon redshift", "azure synapse analytics", "databricks", "clickhouse"}
+    if normalized in relational:
+        category, path = "relational_database", "evaluate_read_only_sql_connector"
+    elif normalized in nosql:
+        category, path = "nosql_or_search_database", "evaluate_vendor_api_or_read_only_sdk"
+    elif normalized in warehouses:
+        category, path = "cloud_warehouse", "evaluate_read_only_warehouse_connector"
+    else:
+        category, path = "custom_or_unknown", "technical_discovery_required"
+    flags = ["No direct Ethiconsortia connector is currently available for this engine.",
+             "Any future connector must use least-privilege, read-only access and approved identity fields.",
+             "Network reachability, vendor authentication, and data residency require manual review."]
+    if hosting in {"on_premises", "private_network"}:
+        flags.append("Private or on-premises hosting may require a school-managed secure agent or gateway.")
+    if api_available == "no":
+        flags.append("No API was reported; assess whether a secure read-only driver or managed export is feasible.")
+    elif api_available == "yes":
+        flags.append("A school-reported API is available; its authentication and read scopes must be verified.")
+    return {
+        "assessment_status": "preliminary_complete",
+        "engine_category": category,
+        "direct_connector_available": False,
+        "recommended_path": path,
+        "manual_review_required": True,
+        "summary": f"{engine_name} is not currently supported by a direct Ethiconsortia connector. A technical reviewer must assess a secure integration approach before any connection is authorized.",
+        "security_considerations": flags,
+    }
 
 
 class SchoolRegistrationIn(BaseModel):
@@ -60,13 +99,19 @@ class SchoolRegistrationIn(BaseModel):
     database_type: str = Field(min_length=2, max_length=60)
     database_version: str = Field(default="", max_length=80)
     integration_notes: str = Field(default="", max_length=2000)
+    custom_database_name: str = Field(default="", max_length=120)
+    database_hosting: str = Field(default="unknown", pattern=r"^(unknown|school_managed|cloud_managed|on_premises|private_network)$")
+    database_api_available: str = Field(default="unknown", pattern=r"^(unknown|yes|no)$")
+    database_docs_url: str = Field(default="", max_length=500)
+    database_integration_notes: str = Field(default="", max_length=2000)
     authorized: bool
     company_website: str = Field(default="", max_length=200)
 
     @field_validator(
         "school_name", "school_type", "country", "region", "city", "website",
         "contact_name", "contact_role", "contact_email", "contact_phone",
-        "database_type", "database_version", "integration_notes", mode="before"
+        "database_type", "database_version", "integration_notes", "custom_database_name",
+        "database_hosting", "database_api_available", "database_docs_url", "database_integration_notes", mode="before"
     )
     @classmethod
     def trim_text(cls, value):
@@ -94,6 +139,21 @@ class SchoolRegistrationIn(BaseModel):
             raise ValueError("Choose a valid database type.")
         return value
 
+    @field_validator("database_type")
+    @classmethod
+    def validate_custom_database_name(cls, value, info):
+        return value
+
+    @field_validator("database_docs_url")
+    @classmethod
+    def validate_database_docs_url(cls, value):
+        if value:
+            parsed = urlsplit(value if "://" in value else "https://" + value)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                raise ValueError("Enter a valid database documentation URL.")
+            return parsed.geturl()
+        return value
+
     @field_validator("website")
     @classmethod
     def validate_website(cls, value):
@@ -114,6 +174,8 @@ async def create_school_registration(body: SchoolRegistrationIn):
         raise HTTPException(400, "Confirm that you are authorized to submit this school inquiry.")
 
     values = body.model_dump(exclude={"company_website", "authorized"})
+    if values["database_type"] in {"Other", "Other / not listed"} and not values["custom_database_name"]:
+        raise HTTPException(400, "Enter the name of the database engine you want Ethiconsortia to assess.")
     if values["school_type"] not in SCHOOL_TYPES or values["database_type"] not in DATABASE_TYPES:
         raise HTTPException(400, "Choose a valid school or database type.")
 
@@ -158,8 +220,29 @@ async def create_school_registration(body: SchoolRegistrationIn):
                 )
                 registration_id = (await cur.fetchone())[0]
 
+            database_integration_request = None
+            selected_engine = values["custom_database_name"] if values["database_type"] in {"Other", "Other / not listed"} else values["database_type"]
+            if selected_engine.strip().lower() not in DIRECT_DATABASE_ENGINES and selected_engine != "Not sure yet":
+                assessment = assess_database_request(
+                    selected_engine, values["database_hosting"], values["database_api_available"]
+                )
+                async with conn.cursor(row_factory=tuple_row) as cur:
+                    await cur.execute(
+                        "insert into school_database_integration_requests (registration_id,engine_name,engine_version,"
+                        "hosting_model,api_available,documentation_url,technical_notes,assessment_status,assessment_result,"
+                        "review_status) values (%s,%s,%s,%s,%s,%s,%s,'preliminary_complete',%s,'submitted') returning request_id",
+                        (registration_id, selected_engine, values["database_version"], values["database_hosting"],
+                         values["database_api_available"], values["database_docs_url"],
+                         values["database_integration_notes"], Jsonb(assessment)),
+                    )
+                    request_id = (await cur.fetchone())[0]
+                database_integration_request = {
+                    "request_id": request_id, "status": "submitted", "assessment": assessment
+                }
+
     return {
         "registration_id": registration_id,
+        "database_integration_request": database_integration_request,
         "status": "pending",
         "message": "Your school inquiry has been submitted. Ethiconsortia will contact the person listed.",
     }
