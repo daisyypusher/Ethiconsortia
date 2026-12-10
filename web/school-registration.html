@@ -102,31 +102,7 @@ $("theme").onclick=function(){
   document.documentElement.dataset.theme=next;
   try{localStorage.setItem("theme",next)}catch(e){}
 };
-$("school-form").onsubmit=async function(event){
-  event.preventDefault();
-  var status=$("status"),submit=$("submit");
-  function show(message,error){status.textContent=message;status.dataset.state=error?"error":"success"}
-  var form=$("school-form");
-  if(!form.reportValidity())return;
-  var email=$("contact_email").value.trim();
-  if(!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)){show("Enter a valid contact email.",true);$("contact_email").focus();return}
-  var payload={};
-  new FormData(form).forEach(function(value,key){if(key!=="authorized")payload[key]=String(value).trim()});
-  payload.authorized=$("authorized").checked;
-  if(payload.website&&!/^https?:\\/\\//i.test(payload.website))payload.website="https://"+payload.website;
-  submit.disabled=true;submit.textContent="Submitting…";status.textContent="";status.dataset.state="";
-  try{
-    var response=await fetch("/api/schools/registrations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-    var data={};try{data=await response.json()}catch(ignore){}
-    if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Please review the form and try again.");
-    form.reset();
-    show(data.message||"Your school inquiry has been submitted.",false);
-    submit.textContent="Submitted";
-  }catch(error){
-    show(error.message||"We couldn't submit the form. Please try again.",true);
-    submit.disabled=false;submit.textContent="Submit school registration";
-  }
-};
 </script>
+<script src="school-registration.js" defer></script>
 </body>
 </html>
