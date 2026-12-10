@@ -233,7 +233,7 @@ class DatabaseSetupIn(SetupTokenIn):
     def engine_supported(cls, value):
         value = value.strip().lower()
         if value not in ENGINES:
-            raise ValueError("Choose PostgreSQL, MySQL, Microsoft SQL Server, or Oracle.")
+            raise ValueError("Direct connections currently support PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, and Oracle. Other catalog engines need a connector.")
         return value
 
     @field_validator("host", "database_name", "schema_name", "username", mode="before")
