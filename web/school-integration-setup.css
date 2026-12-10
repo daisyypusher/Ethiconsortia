@@ -39,3 +39,25 @@
   .engine-menu{max-height:min(58dvh,420px)}
   @media(max-width:640px){.engine-menu{max-height:55dvh}}
 }
+
+
+.setup-progress{display:flex;align-items:center;gap:12px;margin:0 0 28px;color:var(--muted);font-size:13px;font-weight:600}
+.setup-progress i{height:1px;flex:1;background:var(--line)}
+.setup-progress span.active{color:var(--blue)}
+#setup-connection-step[hidden],#setup-records-step[hidden]{display:none!important}
+.setup-back{margin:0 0 18px}
+.primary{display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.submit-indicator{width:22px;height:22px;flex:0 0 22px;overflow:visible;opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s}
+.submit-indicator circle{fill:none;stroke:currentColor;stroke-width:2.6}
+.submit-indicator .ring-track{opacity:.28}
+.submit-indicator .ring-progress{stroke-dasharray:88;stroke-dashoffset:88;stroke-linecap:round;transform:rotate(-90deg);transform-origin:12px 12px}
+.submit-indicator .checkmark{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:22;stroke-dashoffset:22}
+.is-loading .submit-indicator,.is-success .submit-indicator{opacity:1;transform:scale(1)}
+.is-loading .ring-progress{animation:ring-fill 1.25s cubic-bezier(.2,.7,.2,1) forwards}
+.is-success .ring-progress{stroke-dashoffset:0;transition:stroke-dashoffset .18s}
+.is-success .checkmark{animation:check-draw .34s .08s ease forwards}
+.is-success .ring-track{opacity:0}
+@keyframes ring-fill{to{stroke-dashoffset:0}}
+@keyframes check-draw{to{stroke-dashoffset:0}}
+@media(max-width:640px){.setup-progress{font-size:12px;gap:8px}}
+@media(prefers-reduced-motion:reduce){.submit-indicator *{animation:none!important;transition:none!important}.is-loading .ring-progress{stroke-dashoffset:0}.is-success .checkmark{stroke-dashoffset:0}}
