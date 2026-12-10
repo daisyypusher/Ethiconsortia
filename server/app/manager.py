@@ -388,12 +388,12 @@ def _build_school_application_list_query(
         filters.append("status = %s")
         params.append(status)
     if search:
-        filters.append("(school_name ilike %s or contact_email ilike %s or city ilike %s)")
+        filters.append("(school_name ilike %s or school_type_other ilike %s or contact_email ilike %s or city ilike %s)")
         pattern = f"%{search}%"
-        params.extend((pattern, pattern, pattern))
+        params.extend((pattern, pattern, pattern, pattern))
 
     query = (
-        "select registration_id, school_name, school_type, country, region, city, website, "
+        "select registration_id, school_name, school_type, school_type_other, country, region, city, website, "
         "contact_name, contact_role, contact_email, contact_phone, database_type, database_version, "
         "integration_notes, status, created_at, updated_at, reviewed_at, decline_reason "
         "from school_registration_requests"
@@ -419,7 +419,7 @@ async def list_school_applications(status: str | None = None, q: str = "", limit
         async with conn.cursor(row_factory=tuple_row) as cur:
             await cur.execute(query, params)
             rows = await cur.fetchall()
-    fields = ("registration_id","school_name","school_type","country","region","city","website",
+    fields = ("registration_id","school_name","school_type","school_type_other","country","region","city","website",
               "contact_name","contact_role","contact_email","contact_phone","database_type","database_version",
               "integration_notes","status","created_at","updated_at","reviewed_at","decline_reason")
     return {"items":[dict(zip(fields, row)) for row in rows]}
@@ -430,7 +430,7 @@ async def school_application(registration_id: int, manager=Depends(current_manag
     async with pool.connection() as conn:
         row = await _one(
             conn,
-            "select registration_id, school_name, school_type, country, region, city, website, "
+            "select registration_id, school_name, school_type, school_type_other, country, region, city, website, "
             "contact_name, contact_role, contact_email, contact_phone, database_type, database_version, "
             "integration_notes, status, created_at, updated_at, reviewed_by, reviewed_at, decline_reason "
             "from school_registration_requests where registration_id=%s",
@@ -438,7 +438,7 @@ async def school_application(registration_id: int, manager=Depends(current_manag
         )
     if not row:
         raise HTTPException(404, "School application not found.")
-    fields = ("registration_id","school_name","school_type","country","region","city","website",
+    fields = ("registration_id","school_name","school_type","school_type_other","country","region","city","website",
               "contact_name","contact_role","contact_email","contact_phone","database_type","database_version",
               "integration_notes","status","created_at","updated_at","reviewed_by","reviewed_at","decline_reason")
     return dict(zip(fields, row))
@@ -907,7 +907,7 @@ async def list_database_integration_requests(
     if q.strip():
         filters.append("(r.school_name ilike %s or d.engine_name ilike %s or r.contact_email ilike %s)")
         pattern = f"%{q.strip()}%"
-        params.extend((pattern, pattern, pattern))
+        params.extend((pattern, pattern, pattern, pattern))
     query = (
         "select d.request_id,d.registration_id,r.school_name,d.engine_name,d.engine_version,"
         "d.assessment_status,d.review_status,d.created_at,r.city,r.country "
@@ -937,7 +937,7 @@ async def database_integration_request(request_id: int, manager=Depends(current_
     async with pool.connection() as conn:
         row = await _one(
             conn,
-            "select d.request_id,d.registration_id,r.school_name,r.school_type,r.country,r.region,r.city,"
+            "select d.request_id,d.registration_id,r.school_name,r.school_type,r.school_type_other,r.country,r.region,r.city,"
             "r.contact_name,r.contact_role,r.contact_email,r.contact_phone,d.engine_name,d.engine_version,"
             "d.hosting_model,d.api_available,d.documentation_url,d.technical_notes,d.assessment_status,"
             "d.assessment_result,d.review_status,d.reviewed_by,d.reviewed_at,d.reviewer_notes,d.created_at "
@@ -948,7 +948,7 @@ async def database_integration_request(request_id: int, manager=Depends(current_
     if not row:
         raise HTTPException(404, "Database integration request not found.")
     fields = (
-        "request_id", "registration_id", "school_name", "school_type", "country", "region", "city",
+        "request_id", "registration_id", "school_name", "school_type", "school_type_other", "country", "region", "city",
         "contact_name", "contact_role", "contact_email", "contact_phone", "engine_name", "engine_version",
         "hosting_model", "api_available", "documentation_url", "technical_notes", "assessment_status",
         "assessment_result", "review_status", "reviewed_by", "reviewed_at", "reviewer_notes", "created_at",
