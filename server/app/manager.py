@@ -365,9 +365,24 @@ async def dashboard(manager=Depends(current_manager)):
         "has_backup": backup is not None}
 
 
+SCHOOL_APPLICATION_STATUSES = {"pending", "reviewing", "approved", "declined"}
+
+
+def _normalize_school_application_status(status: str | None) -> str | None:
+    if status is None:
+        return None
+    normalized = status.strip().lower()
+    if not normalized:
+        return None
+    if normalized not in SCHOOL_APPLICATION_STATUSES:
+        raise HTTPException(400, "Choose a valid school application status.")
+    return normalized
+
+
 @router.get("/schools")
 async def list_school_applications(status: str | None = None, q: str = "", limit: int = 100,
                                    offset: int = 0, manager=Depends(current_manager)):
+    status = _normalize_school_application_status(status)
     limit = min(max(limit, 1), 100)
     offset = max(offset, 0)
     async with pool.connection() as conn:
