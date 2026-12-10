@@ -108,7 +108,7 @@
       if (opening) {
         phoneCountrySearch.value = "";
         renderPhoneCountries();
-        phoneCountrySearch.focus();
+
       }
     });
     phoneCountrySearch.addEventListener("input", () => renderPhoneCountries(phoneCountrySearch.value));
@@ -297,7 +297,7 @@
       if (opening) {
         search.value = "";
         filterOptions();
-        search.focus();
+
       }
     });
 
