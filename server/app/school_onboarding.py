@@ -11,7 +11,39 @@ router = APIRouter(prefix="/api/schools", tags=["school onboarding"])
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SCHOOL_TYPES = {"K-12 school", "College or university", "Vocational or technical school", "Other"}
-DATABASE_TYPES = {"PostgreSQL", "MySQL", "Microsoft SQL Server", "Oracle", "Other", "Not sure yet"}
+DATABASE_TYPES = {
+    "PostgreSQL",
+    "MySQL",
+    "MariaDB",
+    "Microsoft SQL Server",
+    "Oracle Database",
+    "SQLite",
+    "IBM Db2",
+    "SAP HANA",
+    "CockroachDB",
+    "TiDB",
+    "YugabyteDB",
+    "Firebird",
+    "Informix",
+    "MongoDB",
+    "CouchDB",
+    "Couchbase",
+    "Amazon DynamoDB",
+    "Apache Cassandra",
+    "ScyllaDB",
+    "Google Cloud Firestore",
+    "Snowflake",
+    "Google BigQuery",
+    "Amazon Redshift",
+    "Azure Synapse Analytics",
+    "Databricks",
+    "Neo4j",
+    "Elasticsearch",
+    "OpenSearch",
+    "Redis",
+    "ClickHouse",
+    "Not sure yet",
+}
 
 
 class SchoolRegistrationIn(BaseModel):
