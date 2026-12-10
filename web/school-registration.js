@@ -44,7 +44,7 @@
   function detectPhoneCountry() {
     try {
       const locale = new Intl.Locale(navigator.language || "en-PH");
-      const region = (locale.region || (locale.maximize && locale.maximize().region) || "").toUpperCase();
+      const region = (locale.region || "").toUpperCase();
       return phoneCountries.find(([code]) => code === region) || selectedPhoneCountry;
     } catch {
       return selectedPhoneCountry;
@@ -52,7 +52,7 @@
   }
 
   function syncPhoneValue() {
-    const digits = phoneLocalInput.value.replace(/\\D/g, "").replace(/^0+/, "");
+    const digits = phoneLocalInput.value.replace(/\D/g, "").replace(/^0+/, "");
     phoneValueInput.value = digits ? "+" + selectedPhoneCountry[2] + digits : "";
   }
 
@@ -440,7 +440,7 @@
 
     const payload = {};
     new FormData(form).forEach((value, key) => {
-      if (key !== "authorized") payload[key] = String(value).trim();
+      if (key !== "authorized" && key !== "contact_phone_local") payload[key] = String(value).trim();
     });
     payload.authorized = document.getElementById("authorized").checked;
 
