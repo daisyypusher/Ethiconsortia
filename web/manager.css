@@ -9,3 +9,33 @@
 .status-pill.submitted,.status-pill.under_review,.status-pill.needs_information{color:#9a6800}
 .status-pill.approved_for_evaluation,.status-pill.implementation_planned{color:#0066cc}
 .status-pill.implemented{color:#16834a}
+
+/* Manager school-application status picker and collapsible review panel. */
+.application-filter-control{position:relative;width:min(100%,250px);flex:0 0 250px}
+.application-filter-control>label{display:block;margin:0 0 7px;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:0}
+.manager-native-select{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.manager-picker{position:relative;width:100%}
+.manager-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:400 14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;text-align:left;cursor:pointer}
+.manager-picker-trigger:active{transform:scale(.99)}
+.manager-picker-chevron{width:9px;height:9px;flex:0 0 auto;border-right:1.8px solid currentColor;border-bottom:1.8px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .16s ease}
+.manager-picker-trigger[aria-expanded=true] .manager-picker-chevron{transform:rotate(225deg) translate(-2px,-1px)}
+.manager-picker-menu{position:absolute;z-index:30;top:calc(100% + 7px);left:0;right:0;display:flex;flex-direction:column;max-height:min(58vh,360px);overflow:hidden;padding:7px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.manager-picker-menu[hidden],.manager-picker-option[hidden],.manager-picker-empty[hidden]{display:none}
+.manager-picker-search{width:100%;min-height:42px;margin:0 0 7px;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--canvas);color:var(--ink);font-size:14px}
+.manager-picker-options{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.manager-picker-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:9px 10px;border:0;border-radius:9px;background:transparent;color:var(--ink);font-size:14px;text-align:left;cursor:pointer}
+.manager-picker-option[aria-selected=true]{background:var(--canvas)}
+.manager-picker-option:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.manager-picker-option-name{min-width:0}
+.manager-picker-empty{margin:0;padding:16px 8px;color:var(--muted);font-size:13px;text-align:center}
+.application-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.application-list-heading h2{margin:0;font-size:18px}
+.status-pill.all{color:var(--muted)}
+.application-detail-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px}
+.application-detail-heading .eyebrow{margin:0 0 6px}
+.application-detail-heading h2{margin:0}
+.detail-collapse-toggle{display:inline-flex;align-items:center;gap:10px;min-height:36px;padding:7px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--blue);font-size:12px;white-space:nowrap}
+.detail-collapse-chevron{width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(225deg) translate(-1px,-1px);transition:transform .16s ease}
+.detail-collapse-toggle[aria-expanded=false] .detail-collapse-chevron{transform:rotate(45deg) translate(-1px,-1px)}
+#application-detail-content[hidden]{display:none}
+@media(max-width:640px){.application-filter-control{width:100%;flex:1 1 auto}.application-detail-heading{align-items:flex-start;flex-direction:column}.detail-collapse-toggle{align-self:flex-start}.application-list-heading{align-items:flex-start}}
