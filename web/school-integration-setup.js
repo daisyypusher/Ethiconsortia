@@ -2,6 +2,38 @@ const $=id=>document.getElementById(id);
 const token=location.hash.startsWith("#token=")?decodeURIComponent(location.hash.slice(7)):"";
 let tables=[],lastTest=false;
 const ports={postgresql:5432,mysql:3306,sqlserver:1433,oracle:1521};
+
+const engineCatalog=[
+ {group:"Relational SQL",items:[["postgresql","PostgreSQL",true],["mysql","MySQL",true],["mysql","MariaDB",true],["sqlserver","Microsoft SQL Server",true],["oracle","Oracle Database",true],["sqlite","SQLite",false],["ibm_db2","IBM Db2",false],["sap_hana","SAP HANA",false],["cockroachdb","CockroachDB",false],["tidb","TiDB",false],["yugabytedb","YugabyteDB",false],["firebird","Firebird",false],["informix","Informix",false]]},
+ {group:"NoSQL and document",items:[["mongodb","MongoDB",false],["couchdb","CouchDB",false],["couchbase","Couchbase",false],["amazon_dynamodb","Amazon DynamoDB",false],["apache_cassandra","Apache Cassandra",false],["scylladb","ScyllaDB",false],["google_cloud_firestore","Google Cloud Firestore",false]]},
+ {group:"Cloud data warehouses",items:[["snowflake","Snowflake",false],["google_bigquery","Google BigQuery",false],["amazon_redshift","Amazon Redshift",false],["azure_synapse_analytics","Azure Synapse Analytics",false],["databricks","Databricks",false]]},
+ {group:"Other data platforms",items:[["neo4j","Neo4j",false],["elasticsearch","Elasticsearch",false],["opensearch","OpenSearch",false],["redis","Redis",false],["clickhouse","ClickHouse",false]]}
+];
+function setupEnginePicker(){
+ const select=$("engine"),trigger=$("engine-trigger"),menu=$("engine-options"),label=$("engine-label");
+ let active=-1;
+ const close=()=>{menu.hidden=true;trigger.setAttribute("aria-expanded","false");active=-1};
+ const options=()=>[...menu.querySelectorAll(".engine-option:not(:disabled)")];
+ const choose=(value,name)=>{select.value=value;label.textContent=name;select.dispatchEvent(new Event("change",{bubbles:true}));menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===value)));close();trigger.focus()};
+ engineCatalog.forEach(section=>{
+  const heading=document.createElement("div");heading.className="engine-group";heading.textContent=section.group;menu.append(heading);
+  section.items.forEach(([value,name,ready])=>{
+   const row=document.createElement("button");row.type="button";row.className="engine-option";row.dataset.value=value;row.setAttribute("role","option");row.setAttribute("aria-selected","false");row.disabled=!ready;
+   const title=document.createElement("span");title.className="engine-name";title.textContent=name;
+   const pill=document.createElement("span");pill.className="engine-status"+(ready?" ready":"");pill.textContent=ready?"Ready":"Connector needed";
+   row.append(title,pill);row.addEventListener("click",()=>choose(value,name));menu.append(row);
+  });
+ });
+ const selectedName=()=>{const opt=engineCatalog.flatMap(s=>s.items).find(x=>x[0]===select.value);return opt?.[1]||"Choose database engine"};
+ const sync=()=>{label.textContent=selectedName();menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===select.value)))};
+ trigger.addEventListener("click",()=>{const opening=menu.hidden;menu.hidden=!opening;trigger.setAttribute("aria-expanded",String(opening));if(opening){const current=options().findIndex(o=>o.dataset.value===select.value);active=current>=0?current:0;options()[active]?.focus()}});
+ menu.addEventListener("keydown",e=>{const list=options();if(!list.length)return;if(e.key==="Escape"){e.preventDefault();close();trigger.focus()}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();active=(active+(e.key==="ArrowDown"?1:-1)+list.length)%list.length;list[active].focus()}else if(e.key==="Home"||e.key==="End"){e.preventDefault();active=e.key==="Home"?0:list.length-1;list[active].focus()}});
+ menu.addEventListener("focusin",e=>{active=options().indexOf(e.target)});
+ document.addEventListener("pointerdown",e=>{if(!e.target.closest(".engine-field"))close()});
+ document.addEventListener("keydown",e=>{if(e.key==="Tab"&&!menu.hidden&&!e.target.closest(".engine-menu"))close()});
+ select.addEventListener("change",sync);sync();
+}
+
 const api=async(path,body,method="POST")=>{const r=await fetch("/api/school-integrations"+path,{method,headers:{"content-type":"application/json"},body:JSON.stringify({...body,token})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Request failed.");return d};
 const status=(message,bad=false)=>{$("connection-status").textContent=message;$("connection-status").style.color=bad?"#c33":"var(--muted)"};
 const escHtml=value=>String(value??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&#39;"}[c]));
@@ -37,4 +69,5 @@ $("connection-form").onsubmit=async e=>{e.preventDefault();const b=$("connection
 $("test-button").onclick=async()=>{const b=$("test-button");b.disabled=true;status("Connecting securely and inspecting database metadata…");try{const d=await api("/setup/test",{});tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("version").textContent=d.database_version+" · Schema: "+(d.selected_schema||"default");$("table-list").innerHTML=tables.map(t=>'<div class="table-card"><strong>'+escHtml(t.name)+'</strong><small>'+t.columns.map(c=>escHtml(c.name)+" ("+escHtml(c.type)+")").join(" · ")+'</small></div>').join("")||'<p>No tables were found in the selected schema.</p>';makeMapping("students");makeMapping("employees");status("Connection successful. "+tables.length+" tables discovered. "+(d.read_only_verified?"PostgreSQL read-only role verified.":"Confirm this database account has read-only permissions."))}catch(e){lastTest=false;status(e.message,true)}finally{b.disabled=false}};
 $("mapping-form").onsubmit=async e=>{e.preventDefault();if(!lastTest){status("Test the connection first.",true);return}const mapping={};for(const group of ["students","employees"]){mapping[group]={};document.querySelectorAll('[data-group="'+group+'"] select,[data-group="'+group+'"] input').forEach(s=>{if(s.type==="checkbox")mapping[group][s.dataset.key]=s.checked;else if(s.value)mapping[group][s.dataset.key]=s.value})}try{await api("/setup/mapping",{mapping},"PUT");status("Student and employee mappings saved.")}catch(e){status(e.message,true)}};
 $("submit-review").onclick=async()=>{try{const d=await api("/setup/submit",{});status(d.message);$("submit-review").disabled=true}catch(e){status(e.message,true)}};
+setupEnginePicker();
 init();
