@@ -194,3 +194,13 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .registration-picker-trigger.has-error{border-color:#d93025}
 .consent-error{margin:-10px 0 18px 32px}
 :root[data-theme="dark"] .field-error{color:#ff6961}
+
+
+/* The dynamic viewport shrinks when the mobile keyboard is shown. Keep the
+   search field fixed while the options list uses only the remaining space. */
+@supports (height:100dvh){
+  .registration-picker-menu{max-height:min(58dvh,420px)}
+  .phone-country-menu{max-height:min(55dvh,380px)}
+  @media(max-width:640px){.registration-picker-menu{max-height:55dvh}}
+  @media(max-width:480px){.phone-country-menu{max-height:50dvh}}
+}
