@@ -879,3 +879,109 @@ async def leader_recovery_status(manager=Depends(current_manager)):
 @router.get("/health")
 async def manager_health():
     return {"status":"ok"}
+
+class DatabaseIntegrationDecisionIn(BaseModel):
+    status: str = Field(pattern=r"^(under_review|needs_information|approved_for_evaluation|declined|implementation_planned|implemented)$")
+    reviewer_notes: str = Field(default="", max_length=3000)
+
+
+DATABASE_INTEGRATION_REVIEW_STATUSES = {
+    "submitted", "under_review", "needs_information", "approved_for_evaluation",
+    "declined", "implementation_planned", "implemented",
+}
+
+
+@router.get("/database-integration-requests")
+async def list_database_integration_requests(
+    status: str | None = None, q: str = "", limit: int = 100, offset: int = 0,
+    manager=Depends(current_manager),
+):
+    normalized = status.strip().lower() if status else ""
+    if normalized and normalized not in DATABASE_INTEGRATION_REVIEW_STATUSES:
+        raise HTTPException(400, "Choose a valid database integration request status.")
+    filters = []
+    params = []
+    if normalized:
+        filters.append("d.review_status=%s")
+        params.append(normalized)
+    if q.strip():
+        filters.append("(r.school_name ilike %s or d.engine_name ilike %s or r.contact_email ilike %s)")
+        pattern = f"%{q.strip()}%"
+        params.extend((pattern, pattern, pattern))
+    query = (
+        "select d.request_id,d.registration_id,r.school_name,d.engine_name,d.engine_version,"
+        "d.assessment_status,d.review_status,d.created_at,r.city,r.country "
+        "from school_database_integration_requests d "
+        "join school_registration_requests r using(registration_id)"
+    )
+    if filters:
+        query += " where " + " and ".join(filters)
+    query += (
+        " order by case d.review_status when 'submitted' then 0 when 'under_review' then 1 "
+        "when 'needs_information' then 2 else 3 end, d.created_at desc limit %s offset %s"
+    )
+    params.extend((min(max(limit, 1), 100), max(offset, 0)))
+    async with pool.connection() as conn:
+        async with conn.cursor(row_factory=tuple_row) as cur:
+            await cur.execute(query, tuple(params))
+            rows = await cur.fetchall()
+    fields = (
+        "request_id", "registration_id", "school_name", "engine_name", "engine_version",
+        "assessment_status", "review_status", "created_at", "city", "country",
+    )
+    return {"items": [dict(zip(fields, row)) for row in rows]}
+
+
+@router.get("/database-integration-requests/{request_id}")
+async def database_integration_request(request_id: int, manager=Depends(current_manager)):
+    async with pool.connection() as conn:
+        row = await _one(
+            conn,
+            "select d.request_id,d.registration_id,r.school_name,r.school_type,r.country,r.region,r.city,"
+            "r.contact_name,r.contact_role,r.contact_email,r.contact_phone,d.engine_name,d.engine_version,"
+            "d.hosting_model,d.api_available,d.documentation_url,d.technical_notes,d.assessment_status,"
+            "d.assessment_result,d.review_status,d.reviewed_by,d.reviewed_at,d.reviewer_notes,d.created_at "
+            "from school_database_integration_requests d "
+            "join school_registration_requests r using(registration_id) where d.request_id=%s",
+            (request_id,),
+        )
+    if not row:
+        raise HTTPException(404, "Database integration request not found.")
+    fields = (
+        "request_id", "registration_id", "school_name", "school_type", "country", "region", "city",
+        "contact_name", "contact_role", "contact_email", "contact_phone", "engine_name", "engine_version",
+        "hosting_model", "api_available", "documentation_url", "technical_notes", "assessment_status",
+        "assessment_result", "review_status", "reviewed_by", "reviewed_at", "reviewer_notes", "created_at",
+    )
+    return dict(zip(fields, row))
+
+
+@router.patch("/database-integration-requests/{request_id}/decision")
+async def decide_database_integration_request(
+    request_id: int, body: DatabaseIntegrationDecisionIn, manager=Depends(current_manager),
+):
+    notes = body.reviewer_notes.strip()
+    if body.status in {"needs_information", "declined"} and not notes:
+        raise HTTPException(400, "Add a note explaining the information needed or the reason for declining.")
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select review_status,engine_name,registration_id from school_database_integration_requests "
+                "where request_id=%s for update",
+                (request_id,),
+            )
+            if not row:
+                raise HTTPException(404, "Database integration request not found.")
+            await conn.execute(
+                "update school_database_integration_requests set review_status=%s,reviewed_by=%s,"
+                "reviewed_at=now(),reviewer_notes=%s,updated_at=now() where request_id=%s",
+                (body.status, manager["manager_id"], notes, request_id),
+            )
+            await _audit(
+                conn, manager["manager_id"], "school_database_integration_request.reviewed",
+                "school_database_integration_request", request_id,
+                {"registration_id": row[2], "engine_name": row[1],
+                 "previous_status": row[0], "new_status": body.status},
+            )
+    return {"ok": True, "status": body.status}
