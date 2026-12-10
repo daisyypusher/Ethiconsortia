@@ -65,3 +65,9 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 @media(max-width:735px){.topbar{padding:0 18px}.topbar nav{gap:16px}.process{grid-template-columns:1fr;gap:24px;padding:40px 24px}.process>div{display:grid;grid-template-columns:36px 1fr;column-gap:12px}.process span{grid-row:span 2;margin:2px 0 0}.process h2{font-size:17px}.registration{display:block;padding:56px 24px}.form-intro{position:static;margin-bottom:44px}.form-intro h2,.integration-guide h2{font-size:32px}.privacy-note{margin:24px 0}.guide-grid{grid-template-columns:1fr;gap:24px;margin-top:32px}.integration-guide{padding:64px 24px}}
 @media(max-width:480px){.topbar{padding:0 14px;gap:10px}.brand{font-size:13px}.topbar nav{gap:12px;font-size:11px}.theme{width:32px;height:32px}.hero{min-height:390px;padding:64px 20px}.hero h1{font-size:34px}.lead{font-size:18px}.hero-note{font-size:12px}.registration{padding:48px 18px}.form-section{grid-template-columns:1fr;gap:18px;padding-bottom:26px;margin-bottom:26px}.form-section h3,.section-help,.field.full{grid-column:1}.field label{font-size:14px}.submit{width:100%}.integration-guide{padding:56px 20px}footer{padding:18px 20px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.submit{transition:none}}
+
+.database-request-fields{grid-column:1/-1;margin:0;padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--canvas)}
+.database-request-fields[hidden],.database-request-fields .field[hidden]{display:none}
+.database-request-fields h3{margin:0}
+.database-request-fields .section-help{margin:0}
+@media(max-width:480px){.database-request-fields{padding:16px}.database-request-fields .field.full{grid-column:1}}
