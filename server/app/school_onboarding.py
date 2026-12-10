@@ -20,6 +20,7 @@ DATABASE_TYPES = {
     "MariaDB",
     "Microsoft SQL Server",
     "Oracle Database",
+    "Oracle",
     "SQLite",
     "IBM Db2",
     "SAP HANA",
@@ -48,7 +49,6 @@ DATABASE_TYPES = {
     "Not sure yet",
     "Other",
     "Other / not listed",
-    "Oracle Database",
 }
 
 
@@ -147,8 +147,8 @@ class SchoolRegistrationIn(BaseModel):
     def validate_database_docs_url(cls, value):
         if value:
             parsed = urlsplit(value if "://" in value else "https://" + value)
-            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-                raise ValueError("Enter a valid database documentation URL.")
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+                raise ValueError("Enter a valid database documentation URL without embedded credentials.")
             return parsed.geturl()
         return value
 
@@ -172,7 +172,7 @@ async def create_school_registration(body: SchoolRegistrationIn, tasks: Backgrou
         raise HTTPException(400, "Confirm that you are authorized to submit this school inquiry.")
 
     values = body.model_dump(exclude={"company_website", "authorized"})
-    if values["database_type"] in {"Other", "Other / not listed"} and not values["custom_database_name"]:
+    if values["database_type"] in {"Other", "Other / not listed"} and len(values["custom_database_name"]) < 2:
         raise HTTPException(400, "Enter the name of the database engine you want Ethiconsortia to assess.")
     if values["school_type"] not in SCHOOL_TYPES or values["database_type"] not in DATABASE_TYPES:
         raise HTTPException(400, "Choose a valid school or database type.")
