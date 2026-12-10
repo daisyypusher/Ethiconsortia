@@ -39,3 +39,16 @@
 .detail-collapse-toggle[aria-expanded=false] .detail-collapse-chevron{transform:rotate(45deg) translate(-1px,-1px)}
 #application-detail-content[hidden]{display:none}
 @media(max-width:640px){.application-filter-control{width:100%;flex:1 1 auto}.application-detail-heading{align-items:flex-start;flex-direction:column}.detail-collapse-toggle{align-self:flex-start}.application-list-heading{align-items:flex-start}}
+
+
+/* Keep the application status title outside both independent review panels. */
+.application-status-heading{display:flex;align-items:center;gap:14px;margin:34px 0 0}
+.application-status-heading h1{font-size:clamp(32px,4vw,44px);line-height:1.08;letter-spacing:-.045em;margin:0}
+.application-status-heading .status-pill{font-size:13px;padding:6px 12px}
+.applications-split{align-items:start;margin-top:20px}
+.applications-split>.list-panel,.applications-split>.detail-panel{align-self:start;height:fit-content;min-height:0}
+@media(max-width:640px){
+  .application-status-heading{gap:10px;flex-wrap:wrap;margin-top:28px}
+  .application-status-heading h1{font-size:34px}
+  .applications-split{margin-top:16px}
+}
