@@ -437,6 +437,7 @@
     const picker = registrationPickers.get(control);
     if (picker) {
       picker.trigger.setAttribute("aria-invalid", String(Boolean(message)));
+      picker.trigger.setAttribute("aria-describedby", node.id);
       picker.trigger.classList.toggle("has-error", Boolean(message));
     }
     return !message;
