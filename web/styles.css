@@ -178,3 +178,44 @@ input:focus-visible {
   html { scroll-behavior: auto; }
   button, input { transition: none !important; }
 }
+
+
+.theme{display:grid;place-items:center}
+.theme-icon{width:24px;height:24px;overflow:visible}
+.sun-core{fill:currentColor;transform-origin:24px 24px;transition:transform .42s cubic-bezier(.2,.8,.2,1),filter .42s ease}
+.moon-shape{fill:currentColor;opacity:0;transform-origin:24px 24px;transform:rotate(-35deg) scale(.45);transition:opacity .38s ease,transform .62s cubic-bezier(.2,.8,.2,1)}
+.sun-rays{transform-origin:24px 24px}
+.sun-rays .ray{transform-box:fill-box;transform-origin:center;transition:transform .36s ease,opacity .24s ease}
+.theme[data-mode="dark"] .sun-core{opacity:0;transform:scale(.72)}
+.theme[data-mode="dark"] .moon-shape{opacity:1;transform:rotate(0) scale(1)}
+.theme.animate-to-dark .sun-core{animation:sun-shadow .72s ease both}
+.theme.animate-to-dark .ray{animation:ray-retract .42s cubic-bezier(.4,0,.2,1) both}
+.theme.animate-to-dark .ray-1{animation-delay:0ms}.theme.animate-to-dark .ray-2{animation-delay:55ms}
+.theme.animate-to-dark .ray-3{animation-delay:110ms}.theme.animate-to-dark .ray-4{animation-delay:165ms}
+.theme.animate-to-dark .ray-5{animation-delay:220ms}.theme.animate-to-dark .ray-6{animation-delay:275ms}
+.theme.animate-to-dark .ray-7{animation-delay:330ms}.theme.animate-to-dark .ray-8{animation-delay:385ms}
+.theme.animate-to-light .ray{animation:ray-expand .46s cubic-bezier(.2,.8,.2,1) both}
+.theme.animate-to-light .ray-8{animation-delay:55ms}.theme.animate-to-light .ray-7{animation-delay:110ms}
+.theme.animate-to-light .ray-6{animation-delay:165ms}.theme.animate-to-light .ray-5{animation-delay:220ms}
+.theme.animate-to-light .ray-4{animation-delay:275ms}.theme.animate-to-light .ray-3{animation-delay:330ms}
+.theme.animate-to-light .ray-2{animation-delay:385ms}.theme.animate-to-light .ray-1{animation-delay:440ms}
+@keyframes ray-retract{to{opacity:0;transform:scale(.12)}}
+@keyframes ray-expand{from{opacity:0;transform:scale(.12)}to{opacity:1;transform:scale(1)}}
+@keyframes sun-shadow{0%{filter:drop-shadow(0 0 0 transparent);transform:scale(1)}55%{filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35));transform:scale(.92)}100%{filter:none;transform:scale(.72)}}
+@media(prefers-reduced-motion:reduce){.theme-icon *{animation:none!important;transition:none!important}}
+
+
+.submit,.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.submit-indicator{width:22px;height:22px;flex:0 0 22px;overflow:visible;opacity:0;transform:scale(.7);transition:opacity .18s,transform .18s}
+.submit-indicator circle{fill:none;stroke:currentColor;stroke-width:2.6}
+.submit-indicator .ring-track{opacity:.28}
+.submit-indicator .ring-progress{stroke-dasharray:88;stroke-dashoffset:88;stroke-linecap:round;transform:rotate(-90deg);transform-origin:12px 12px}
+.submit-indicator .checkmark{fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:22;stroke-dashoffset:22}
+.is-loading .submit-indicator,.is-success .submit-indicator{opacity:1;transform:scale(1)}
+.is-loading .ring-progress{animation:ring-fill 1.25s cubic-bezier(.2,.7,.2,1) forwards}
+.is-success .ring-progress{stroke-dashoffset:0;transition:stroke-dashoffset .18s}
+.is-success .checkmark{animation:check-draw .34s .08s ease forwards}
+.is-success .ring-track{opacity:0}
+@keyframes ring-fill{to{stroke-dashoffset:0}}
+@keyframes check-draw{to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.submit-indicator *{animation:none!important;transition:none!important}.is-loading .ring-progress{stroke-dashoffset:0}.is-success .checkmark{stroke-dashoffset:0}}
