@@ -42,7 +42,7 @@ function setupEnginePicker(){
  });
  const selectedName=()=>{const opt=engineCatalog.flatMap(s=>s.items).find(x=>x[0]===select.value);return opt?.[1]||"Choose database engine"};
  const sync=()=>{label.textContent=selectedName();menu.querySelectorAll(".engine-option").forEach(o=>o.setAttribute("aria-selected",String(o.dataset.value===select.value)))};
- trigger.addEventListener("click",()=>{const opening=menu.hidden;menu.hidden=!opening;trigger.setAttribute("aria-expanded",String(opening));if(opening){search.value="";filter();search.focus()}});
+ trigger.addEventListener("click",()=>{const opening=menu.hidden;menu.hidden=!opening;trigger.setAttribute("aria-expanded",String(opening));if(opening){search.value="";filter();}});
  search.addEventListener("input",filter);
  search.addEventListener("keydown",e=>{const list=options();if(e.key==="ArrowDown"&&list.length){e.preventDefault();active=0;list[0].focus()}else if(e.key==="Escape"){e.preventDefault();close();trigger.focus()}});
  menu.addEventListener("keydown",e=>{const list=options();if(!list.length)return;if(e.key==="Escape"){e.preventDefault();close();trigger.focus()}else if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();active=(active+(e.key==="ArrowDown"?1:-1)+list.length)%list.length;list[active].focus()}else if(e.key==="Home"||e.key==="End"){e.preventDefault();active=e.key==="Home"?0:list.length-1;list[active].focus()}});
