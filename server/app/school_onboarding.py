@@ -44,6 +44,7 @@ DATABASE_TYPES = {
     "Redis",
     "ClickHouse",
     "Not sure yet",
+    "Other",
     "Other / not listed",
     "Oracle Database",
 }
@@ -137,11 +138,6 @@ class SchoolRegistrationIn(BaseModel):
     def validate_database_type(cls, value):
         if value not in DATABASE_TYPES:
             raise ValueError("Choose a valid database type.")
-        return value
-
-    @field_validator("database_type")
-    @classmethod
-    def validate_custom_database_name(cls, value, info):
         return value
 
     @field_validator("database_docs_url")
