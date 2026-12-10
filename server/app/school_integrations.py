@@ -8,6 +8,7 @@ import ssl
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
+from psycopg.rows import tuple_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import MetaData, Table, create_engine, func, inspect, select, text
@@ -24,6 +25,13 @@ ENGINES = {"postgresql", "mysql", "sqlserver", "oracle"}
 
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+async def _fetch_tuple(conn, query: str, params=()):
+    """Fetch one positional row regardless of the pool's default row factory."""
+    async with conn.cursor(row_factory=tuple_row) as cursor:
+        await cursor.execute(query, params)
+        return await cursor.fetchone()
 
 
 def _fernet() -> Fernet:
@@ -52,14 +60,14 @@ async def _authorized_setup(conn, token: str, lock: bool = False):
     if not token or len(token) < 40 or len(token) > 160:
         raise HTTPException(401, "This school setup link is invalid or expired.")
     suffix = " for update" if lock else ""
-    cursor = await conn.execute(
+    result = await _fetch_tuple(
+        conn,
         "select a.registration_id, r.school_id, r.school_name, r.contact_email, r.status "
         "from school_integration_setup_access a "
         "join school_registration_requests r using(registration_id) "
         "where a.token_hash=%s and a.revoked_at is null and a.expires_at>now()" + suffix,
         (_hash(token),),
     )
-    result = await cursor.fetchone()
     if not result or result[4] != "approved" or result[1] is None:
         raise HTTPException(401, "This school setup link is invalid, expired, or no longer available.")
     await conn.execute(
@@ -276,12 +284,12 @@ class MappingIn(SetupTokenIn):
 async def setup_preview(body: SetupTokenIn):
     async with pool.connection() as conn:
         access = await _authorized_setup(conn, body.token)
-        cursor = await conn.execute(
+        integration = await _fetch_tuple(
+            conn,
             "select database_engine,host,port,database_name,schema_name,status,last_test_status,"
             "last_tested_at,schema_mapping from school_integrations where registration_id=%s",
             (access[0],),
         )
-        integration = await cursor.fetchone()
     return {
         "school_name": access[2], "contact_email": access[3], "application_status": access[4],
         "integration": ({
@@ -324,11 +332,11 @@ async def save_database_setup(body: DatabaseSetupIn):
 async def test_saved_connection(body: SetupTokenIn):
     async with pool.connection() as conn:
         access = await _authorized_setup(conn, body.token)
-        cursor = await conn.execute(
+        integration = await _fetch_tuple(
+            conn,
             "select database_engine,host,port,database_name,schema_name,credentials_ciphertext "
             "from school_integrations where registration_id=%s", (access[0],),
         )
-        integration = await cursor.fetchone()
     if not integration:
         raise HTTPException(409, "Save the database connection details first.")
     try:
@@ -367,11 +375,11 @@ async def save_schema_mapping(body: MappingIn):
     async with pool.connection() as conn:
         async with conn.transaction():
             access = await _authorized_setup(conn, body.token, lock=True)
-            cursor = await conn.execute(
+            integration = await _fetch_tuple(
+                conn,
                 "select status,last_test_status from school_integrations where registration_id=%s for update",
                 (access[0],),
             )
-            integration = await cursor.fetchone()
             if not integration or integration[1] != "success":
                 raise HTTPException(409, "Test the database connection successfully before mapping records.")
             await conn.execute(
@@ -386,11 +394,11 @@ async def submit_integration(body: SetupTokenIn):
     async with pool.connection() as conn:
         async with conn.transaction():
             access = await _authorized_setup(conn, body.token, lock=True)
-            cursor = await conn.execute(
+            integration = await _fetch_tuple(
+                conn,
                 "select last_test_status,read_only_confirmed,schema_mapping from school_integrations "
                 "where registration_id=%s for update", (access[0],),
             )
-            integration = await cursor.fetchone()
             if not integration or integration[0] != "success" or not integration[1] or not integration[2]:
                 raise HTTPException(409, "Complete the connection test and map student and employee records first.")
             await conn.execute(
@@ -411,14 +419,14 @@ def _decrypt_credentials(ciphertext: str) -> tuple[str, str]:
 
 async def load_active_school_integration(school_id: int) -> dict:
     async with pool.connection() as conn:
-        cursor = await conn.execute(
+        row = await _fetch_tuple(
+            conn,
             "select i.database_engine,i.host,i.port,i.database_name,i.schema_name,"
             "i.credentials_ciphertext,i.schema_mapping "
             "from school_integrations i join schools s using(school_id) "
             "where i.school_id=%s and i.status='active' and s.is_active=true limit 1",
             (school_id,),
         )
-        row = await cursor.fetchone()
     if not row or not row[6]:
         raise HTTPException(404, "This school's identity integration is not active.")
     username, password = _decrypt_credentials(row[5])
