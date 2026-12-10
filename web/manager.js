@@ -2,7 +2,8 @@ const $=id=>document.getElementById(id);let me=null,applications=[],selected=nul
 async function api(path,options={}){const r=await fetch("/api/manager"+path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});if(r.status===401){location.replace("/manager-login.html");throw Error("Sign in required.")}const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.detail||"Request failed.");return d}
 function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function statusLabel(v){return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}\nfunction status(v){return '<span class="status-pill '+esc(v)+'">'+esc(statusLabel(v))+'</span>'}
+function statusLabel(v){return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
+function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(statusLabel(v))+'</span>'}
 function closeApplication(message="Select an application to review its details."){
   applicationOpenRequest++;
   selected=null;
@@ -30,6 +31,7 @@ function enhanceApplicationFilter(){
   trigger.setAttribute("aria-haspopup","listbox");
   trigger.setAttribute("aria-expanded","false");
   const value=document.createElement("span");
+  value.className="status-pill all";
   const chevron=document.createElement("span");
   chevron.className="manager-picker-chevron";chevron.setAttribute("aria-hidden","true");
   trigger.append(value,chevron);
@@ -49,12 +51,11 @@ function enhanceApplicationFilter(){
     button.type="button";button.className="manager-picker-option";
     button.setAttribute("role","option");button.dataset.value=option.value;
     button.dataset.search=(option.textContent+" "+(option.value||"all")).toLowerCase();
-    const name=document.createElement("span");name.className="manager-picker-option-name";
-    name.textContent=option.textContent;
+    button.setAttribute("aria-label",option.textContent);
     const pill=document.createElement("span");
     pill.className="status-pill "+(option.value||"all");
-    pill.textContent=option.value?option.textContent:"All";
-    button.append(name,pill);
+    pill.textContent=option.value?statusLabel(option.value):"All";
+    button.append(pill);
     button.addEventListener("click",()=>{
       select.value=option.value;
       select.dispatchEvent(new Event("change",{bubbles:true}));
@@ -65,7 +66,9 @@ function enhanceApplicationFilter(){
   options.append(empty);menu.append(search,options);root.append(trigger,menu);
   function sync(){
     const option=select.selectedOptions[0];
-    value.textContent=option?.textContent||"All statuses";
+    value.className="status-pill "+(select.value||"all");
+    value.textContent=select.value?statusLabel(select.value):"All";
+    trigger.setAttribute("aria-label","Application status: "+(option?.textContent||"All statuses"));
     trigger.classList.toggle("has-value",Boolean(select.value));
     buttons.forEach(button=>button.setAttribute("aria-selected",String(button.dataset.value===select.value)));
     updateApplicationHeading();
