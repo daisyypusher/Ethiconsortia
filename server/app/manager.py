@@ -958,7 +958,8 @@ async def database_integration_request(request_id: int, manager=Depends(current_
 
 @router.patch("/database-integration-requests/{request_id}/decision")
 async def decide_database_integration_request(
-    request_id: int, body: DatabaseIntegrationDecisionIn, manager=Depends(current_manager),
+    request_id: int, body: DatabaseIntegrationDecisionIn, tasks: BackgroundTasks,
+    manager=Depends(current_manager),
 ):
     notes = body.reviewer_notes.strip()
     if body.status in {"needs_information", "declined"} and not notes:
@@ -967,8 +968,9 @@ async def decide_database_integration_request(
         async with conn.transaction():
             row = await _one(
                 conn,
-                "select review_status,engine_name,registration_id from school_database_integration_requests "
-                "where request_id=%s for update",
+                "select d.review_status,d.engine_name,d.registration_id,r.contact_email,r.school_name "
+                "from school_database_integration_requests d join school_registration_requests r using(registration_id) "
+                "where d.request_id=%s for update of d",
                 (request_id,),
             )
             if not row:
@@ -984,4 +986,13 @@ async def decide_database_integration_request(
                 {"registration_id": row[2], "engine_name": row[1],
                  "previous_status": row[0], "new_status": body.status},
             )
+    tasks.add_task(
+        send_mail, row[3], "Update on your Ethiconsortia database integration request",
+        f"<p>Hello,</p><p>There is an update to database integration request #{request_id} "
+        f"for {html.escape(row[4])} ({html.escape(row[1])}).</p>"
+        f"<p>New status: <strong>{html.escape(body.status.replace('_', ' ').title())}</strong></p>"
+        + (f"<p>{html.escape(notes)}</p>" if notes else "")
+        + ("<p>Approval authorizes further technical evaluation only. It does not grant database access "
+           "or activate a connection.</p>" if body.status == "approved_for_evaluation" else ""),
+    )
     return {"ok": True, "status": body.status}
