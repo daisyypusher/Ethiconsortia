@@ -31,3 +31,11 @@
 .engine-section[hidden],.engine-option[hidden],.engine-empty[hidden]{display:none}
 .engine-empty{margin:0;padding:18px 12px;text-align:center;color:var(--muted);font-size:13px}
 .engine-group{padding-top:10px}
+
+
+/* Keep the searchable engine menu within the visible viewport when the
+   mobile keyboard is open; the search field stays fixed above the options. */
+@supports (height:100dvh){
+  .engine-menu{max-height:min(58dvh,420px)}
+  @media(max-width:640px){.engine-menu{max-height:55dvh}}
+}
