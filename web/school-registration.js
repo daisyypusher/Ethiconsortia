@@ -7,6 +7,9 @@
   const status = document.getElementById("status");
   const submit = document.getElementById("submit");
   const emailInput = document.getElementById("contact_email");
+  const schoolTypeInput = document.getElementById("school_type");
+  const schoolTypeOtherField = document.getElementById("institution-type-other");
+  const schoolTypeOtherInput = document.getElementById("school_type_other");
   const websiteInput = document.getElementById("website");
   const databaseInput = document.getElementById("database_type");
   const requestFields = document.getElementById("database-request-fields");
@@ -239,11 +242,24 @@
 
   document.querySelectorAll("#school-form select").forEach(enhanceSelect);
 
+  function updateInstitutionTypeOther() {
+    const isOther = schoolTypeInput.value === "Other";
+    schoolTypeOtherField.hidden = !isOther;
+    schoolTypeOtherInput.required = isOther;
+    if (!isOther) schoolTypeOtherInput.value = "";
+  }
+
+  schoolTypeInput.addEventListener("change", updateInstitutionTypeOther);
+  updateInstitutionTypeOther();
+
   form.addEventListener("reset", () => {
-    requestAnimationFrame(() => registrationPickers.forEach((picker) => {
-      picker.close();
-      picker.sync();
-    }));
+    requestAnimationFrame(() => {
+      registrationPickers.forEach((picker) => {
+        picker.close();
+        picker.sync();
+      });
+      updateInstitutionTypeOther();
+    });
   });
 
   form.addEventListener("invalid", (event) => {
