@@ -18,11 +18,11 @@
       <div class="grid">
         <label class="engine-field">Database engine<select id="engine" class="engine-native" tabindex="-1" aria-hidden="true"><option value="">Choose database engine</option><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">Microsoft SQL Server</option><option value="oracle">Oracle Database</option></select><button class="engine-trigger" id="engine-trigger" type="button" aria-required="true" aria-haspopup="listbox" aria-expanded="false" aria-controls="engine-options"><span id="engine-label">Choose database engine</span><span class="engine-chevron" aria-hidden="true"></span></button><div class="engine-menu" id="engine-options" role="listbox" aria-label="Database engines" hidden></div></label>
         <label>Host<input id="host" autocomplete="off" placeholder="db.school.edu" required maxlength="253"></label>
-        <label>Port<input id="port" type="number" min="1" max="65535" required></label>
-        <label>Database / service name<input id="database" required maxlength="128"></label>
+        <label>Port<input id="port" type="number" min="1" max="65535" placeholder="e.g. 5432" required></label>
+        <label>Database / service name<input id="database" placeholder="e.g. school_records" required maxlength="128"></label>
         <label>Schema (optional)<input id="schema" maxlength="128" placeholder="public, dbo, or leave blank"></label>
-        <label>Read-only username<input id="username" autocomplete="username" required maxlength="128"></label>
-        <label class="wide">Password<input id="password" type="password" autocomplete="new-password" required maxlength="2048"></label>
+        <label>Username<input id="username" autocomplete="username" placeholder="Enter database username" required maxlength="128"></label>
+        <label class="wide">Password<input id="password" type="password" autocomplete="new-password" placeholder="Enter database password" required maxlength="2048"></label>
       </div>
       <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
       <button class="primary" type="submit">Save connection securely</button>
