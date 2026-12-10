@@ -401,6 +401,141 @@
     status.dataset.state = state || "";
   }
 
+  let touchedFields = new WeakSet();
+  const fieldErrorNodes = new WeakMap();
+
+  function fieldControl(field) {
+    return field.querySelector("select, input:not([type='hidden']), textarea");
+  }
+
+  function fieldErrorNode(field, control) {
+    let node = fieldErrorNodes.get(field);
+    if (node) return node;
+
+    node = document.createElement("p");
+    node.className = "field-error";
+    node.id = (control.id || "registration-field") + "-error";
+    node.hidden = true;
+    node.setAttribute("aria-live", "polite");
+
+    const picker = field.querySelector(".registration-picker");
+    const phoneControl = field.querySelector(".phone-control");
+    (picker || phoneControl || control).insertAdjacentElement("afterend", node);
+
+    const describedBy = (control.getAttribute("aria-describedby") || "").trim();
+    control.setAttribute("aria-describedby", [describedBy, node.id].filter(Boolean).join(" "));
+    fieldErrorNodes.set(field, node);
+    return node;
+  }
+
+  function setFieldError(field, control, message) {
+    const node = fieldErrorNode(field, control);
+    node.textContent = message || "";
+    node.hidden = !message;
+    control.setAttribute("aria-invalid", String(Boolean(message)));
+
+    const picker = registrationPickers.get(control);
+    if (picker) {
+      picker.trigger.setAttribute("aria-invalid", String(Boolean(message)));
+      picker.trigger.classList.toggle("has-error", Boolean(message));
+    }
+    return !message;
+  }
+
+  function validateField(field) {
+    const control = fieldControl(field);
+    if (!control || field.closest("[hidden]") || control.disabled) return true;
+
+    const value = String(control.value || "").trim();
+    const label = field.querySelector("label")?.textContent?.replace("Optional", "").trim() || "this field";
+    let message = "";
+
+    if (control.required && control.type === "checkbox" && !control.checked) {
+      message = "Please confirm this authorization before continuing.";
+    } else if (control.required && !value) {
+      message = control.tagName === "SELECT" ? "Please choose an option." : "Please enter " + label.toLocaleLowerCase() + ".";
+    } else if (value && control.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      message = "Enter a valid email address, such as name@school.org.";
+    } else if (value && control.type === "url" && !control.validity.valid) {
+      message = "Enter a valid URL beginning with https://.";
+    } else if (value && control.id === "website") {
+      try {
+        normalizeWebsite(value);
+      } catch {
+        message = "Enter a valid school website URL.";
+      }
+    }
+
+    return setFieldError(field, control, message);
+  }
+
+  function validateAuthorization() {
+    const checkbox = document.getElementById("authorized");
+    const consent = checkbox?.closest(".consent");
+    if (!checkbox || !consent) return true;
+
+    let error = consent.nextElementSibling;
+    if (!error?.classList.contains("consent-error")) {
+      error = document.createElement("p");
+      error.className = "field-error consent-error";
+      error.id = "authorized-error";
+      error.hidden = true;
+      error.setAttribute("aria-live", "polite");
+      consent.insertAdjacentElement("afterend", error);
+      checkbox.setAttribute("aria-describedby", error.id);
+    }
+    const message = checkbox.checked ? "" : "Please confirm that you are authorized to submit this inquiry.";
+    error.textContent = message;
+    error.hidden = !message;
+    checkbox.setAttribute("aria-invalid", String(Boolean(message)));
+    return !message;
+  }
+
+  function validateAllFields() {
+    let valid = true;
+    form.querySelectorAll(".field").forEach((field) => {
+      if (!validateField(field)) valid = false;
+    });
+    if (!validateAuthorization()) valid = false;
+
+    if (!valid) {
+      const firstInvalid = form.querySelector('[aria-invalid="true"]');
+      const picker = firstInvalid && registrationPickers.get(firstInvalid);
+      (picker?.trigger || firstInvalid)?.focus();
+    }
+    return valid;
+  }
+
+  form.addEventListener("focusout", (event) => {
+    const field = event.target.closest?.(".field");
+    if (!field || !form.contains(field)) return;
+    const control = fieldControl(field);
+    if (!control) return;
+    touchedFields.add(field);
+    validateField(field);
+  }, true);
+
+  form.addEventListener("change", (event) => {
+    if (event.target.id === "authorized") {
+      validateAuthorization();
+      return;
+    }
+    const field = event.target.closest?.(".field");
+    if (field && touchedFields.has(field)) validateField(field);
+  });
+
+  form.addEventListener("reset", () => {
+    requestAnimationFrame(() => {
+      form.querySelectorAll(".field-error").forEach((node) => {
+        node.textContent = "";
+        node.hidden = true;
+      });
+      form.querySelectorAll('[aria-invalid="true"]').forEach((node) => node.removeAttribute("aria-invalid"));
+      form.querySelectorAll(".has-error").forEach((node) => node.classList.remove("has-error"));
+      touchedFields = new WeakSet();
+    });
+  });
+
   function normalizeWebsite(value) {
     const candidate = value.trim();
     if (!candidate) return "";
@@ -430,14 +565,9 @@
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
-    if (!form.reportValidity()) return;
+    if (!validateAllFields()) return;
 
     const email = emailInput.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      showStatus("Enter a valid contact email.", "error");
-      emailInput.focus();
-      return;
-    }
 
     const payload = {};
     new FormData(form).forEach((value, key) => {
@@ -445,13 +575,9 @@
     });
     payload.authorized = document.getElementById("authorized").checked;
 
-    try {
-      payload.website = normalizeWebsite(websiteInput.value);
-    } catch (error) {
-      showStatus(error.message, "error");
-      websiteInput.focus();
-      return;
-    }
+    payload.website = websiteInput.value.trim()
+      ? normalizeWebsite(websiteInput.value)
+      : "";
 
     submit.disabled = true;
     submit.setAttribute("aria-busy", "true");
