@@ -52,8 +52,13 @@
   }
 
   function syncPhoneValue() {
-    const digits = phoneLocalInput.value.replace(/\D/g, "").replace(/^0+/, "");
-    phoneValueInput.value = digits ? "+" + selectedPhoneCountry[2] + digits : "";
+    const entered = phoneLocalInput.value.trim();
+    const digits = entered.replace(/\D/g, "");
+    const international = entered.startsWith("+");
+    const nationalDigits = digits.replace(/^0+/, "");
+    phoneValueInput.value = digits
+      ? international ? "+" + digits : "+" + selectedPhoneCountry[2] + nationalDigits
+      : "";
   }
 
   function renderPhoneCountries(query = "") {
