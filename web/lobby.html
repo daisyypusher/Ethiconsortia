@@ -24,7 +24,15 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="rail-foot">
       <button class="rail-btn" id="bell" type="button" aria-label="Flagged messages" title="Flagged messages" hidden>⚠<span class="badge-n" id="bell-n" hidden></span></button>
       <button class="rail-btn" id="inbox" type="button" aria-label="Private messages" title="Private messages" hidden>✉<span class="badge-n" id="inbox-n" hidden></span></button>
-      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode" title="Switch appearance">◐</button>
+      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode" title="Switch appearance">
+          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <g class="theme-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
+              <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>
+              <path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M2.2 12h2.1m15.4 0h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/>
+            </g>
+            <path class="theme-moon" d="M20.1 15.2A8.5 8.5 0 0 1 8.8 3.9 8.7 8.7 0 1 0 20.1 15.2Z" fill="currentColor"/>
+          </svg>
+        </button>
       <button class="rail-btn" id="out" type="button" aria-label="Sign out" title="Sign out">⎋</button>
     </div>
   </nav>
