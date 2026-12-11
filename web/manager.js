@@ -3,7 +3,9 @@ async function api(path,options={}){const r=await fetch("/api/manager"+path,{cre
 function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function statusLabel(v){return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
-function status(v){return '<span class="status-pill '+esc(v)+'">'+esc(statusLabel(v))+'</span>'}
+function statusIcon(v){return ({pending:"◷",reviewing:"◌",approved:"✓",declined:"×",all:"≡"})[v]||"•"}
+function statusPillContent(v,label){return '<span class="status-pill-icon" aria-hidden="true">'+statusIcon(v)+'</span><span>'+esc(label)+'</span>'}
+function status(v){return '<span class="status-pill '+esc(v)+'">'+statusPillContent(v,statusLabel(v))+'</span>'}
 function closeApplication(message="Select an application to review its details."){
   applicationOpenRequest++;
   selected=null;
@@ -47,7 +49,7 @@ function enhanceApplicationFilter(){
     button.setAttribute("aria-label",option.textContent);
     const pill=document.createElement("span");
     pill.className="status-pill "+(option.value||"all");
-    pill.textContent=option.value?statusLabel(option.value):"All";
+    pill.innerHTML=statusPillContent(option.value||"all",option.value?statusLabel(option.value):"All");
     button.append(pill);
     button.addEventListener("click",()=>{
       select.value=option.value;
@@ -60,7 +62,7 @@ function enhanceApplicationFilter(){
   function sync(){
     const option=select.selectedOptions[0];
     value.className="status-pill "+(select.value||"all");
-    value.textContent=select.value?statusLabel(select.value):"All";
+    value.innerHTML=statusPillContent(select.value||"all",select.value?statusLabel(select.value):"All");
     trigger.setAttribute("aria-label","Application status: "+(option?.textContent||"All statuses"));
     trigger.classList.toggle("has-value",Boolean(select.value));
     buttons.forEach(button=>button.setAttribute("aria-selected",String(button.dataset.value===select.value)));
