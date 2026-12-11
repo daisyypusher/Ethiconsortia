@@ -473,10 +473,9 @@
     return setFieldError(field, control, message);
   }
 
-  function validateAuthorization() {
-    const checkbox = document.getElementById("authorized");
-    const consent = checkbox?.closest(".consent");
-    if (!checkbox || !consent) return true;
+  function authorizationErrorNode() {
+    const consent = document.getElementById("authorized")?.closest(".consent");
+    if (!consent) return null;
 
     let error = consent.nextElementSibling;
     if (!error?.classList.contains("consent-error")) {
@@ -486,8 +485,34 @@
       error.hidden = true;
       error.setAttribute("aria-live", "polite");
       consent.insertAdjacentElement("afterend", error);
-      checkbox.setAttribute("aria-describedby", error.id);
     }
+    return error;
+  }
+
+  function clearAuthorizationError() {
+    const checkbox = document.getElementById("authorized");
+    const error = authorizationErrorNode();
+    if (error) {
+      error.textContent = "";
+      error.hidden = true;
+    }
+    if (checkbox) {
+      checkbox.removeAttribute("aria-invalid");
+      const describedBy = (checkbox.getAttribute("aria-describedby") || "")
+        .split(/\\s+/)
+        .filter((id) => id && id !== "authorized-error");
+      if (describedBy.length) checkbox.setAttribute("aria-describedby", describedBy.join(" "));
+      else checkbox.removeAttribute("aria-describedby");
+    }
+  }
+
+  function validateAuthorization() {
+    const checkbox = document.getElementById("authorized");
+    if (!checkbox) return true;
+
+    const error = authorizationErrorNode();
+    if (!error) return true;
+    checkbox.setAttribute("aria-describedby", error.id);
     const message = checkbox.checked ? "" : "Please confirm that you are authorized to submit this inquiry.";
     error.textContent = message;
     error.hidden = !message;
@@ -623,6 +648,7 @@
     activeStep = Math.max(0, Math.min(formSteps.length - 1, index));
     formSteps.forEach((section, i) => { section.hidden = i !== activeStep; });
     if (consent) consent.hidden = activeStep !== formSteps.length - 1;
+    if (activeStep !== formSteps.length - 1) clearAuthorizationError();
     submit.hidden = activeStep !== formSteps.length - 1;
     if (finePrint) finePrint.hidden = activeStep !== formSteps.length - 1;
     updateSubmitAvailability();
