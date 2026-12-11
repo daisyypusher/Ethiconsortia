@@ -34,7 +34,7 @@ h1,h2,h3,p{margin-top:0}
 .quiet-link{font-size:14px}
 .school-form{min-width:0}
 .form-section{padding:0 0 32px;margin:0 0 32px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.form-section h3{grid-column:1/-1;margin:0;font-size:21px;letter-spacing:-.4px}
+.form-section h3{grid-column:1/-1;margin:0;font-size:21px;letter-spacing:-.4px;background:transparent;outline:none;box-shadow:none}
 .section-help{grid-column:1/-1;margin:-10px 0 0;color:var(--muted);font-size:14px}
 .field{min-width:0}
 .field.full{grid-column:1/-1}
@@ -252,7 +252,7 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .step-progress-label{font-weight:600;color:var(--ink);white-space:nowrap}
 .step-progress-track{height:4px;border-radius:99px;background:var(--line);overflow:hidden}
 .step-progress-track span{display:block;height:100%;width:0%;border-radius:inherit;background:var(--blue);transition:width .28s ease}
-.step-progress-name{color:var(--muted);font-weight:600;white-space:nowrap;transition:color .2s ease}
+.step-progress-name{color:var(--muted);font-weight:600;white-space:nowrap;background:transparent;outline:none;box-shadow:none}
 .step-progress-name.is-ready{color:var(--blue)}
 .wizard-actions{display:flex;justify-content:space-between;gap:12px;margin:24px 0 0}
 .wizard-actions button{min-height:44px;padding:10px 20px;border-radius:999px;border:1px solid var(--blue);background:transparent;color:var(--blue);font:inherit}
