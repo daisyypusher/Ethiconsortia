@@ -537,8 +537,14 @@
     return valid;
   }
 
-  form.addEventListener("input", updateSubmitAvailability);
-  form.addEventListener("change", updateSubmitAvailability);
+  form.addEventListener("input", () => {
+    updateSubmitAvailability();
+    updateContinueAvailability();
+  });
+  form.addEventListener("change", () => {
+    updateSubmitAvailability();
+    updateContinueAvailability();
+  });
 
   form.addEventListener("focusout", (event) => {
     const field = event.target.closest?.(".field");
@@ -568,6 +574,7 @@
       form.querySelectorAll(".has-error").forEach((node) => node.classList.remove("has-error"));
       touchedFields = new WeakSet();
       updateSubmitAvailability();
+    updateContinueAvailability();
     });
   });
 
@@ -627,6 +634,29 @@
     const heading = formSteps[activeStep].querySelector("h3");
     if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
   }
+  function currentStepReady(index) {
+    let ready = true;
+    formSteps[index].querySelectorAll(".field").forEach((field) => {
+      if (field.closest("[hidden]")) return;
+      const control = fieldControl(field);
+      if (!control || control.disabled) return;
+      const value = String(control.value || "").trim();
+      if (control.required && control.type === "checkbox" && !control.checked) ready = false;
+      else if (control.required && !value) ready = false;
+      else if (value && control.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) ready = false;
+      else if (value && control.type === "url" && !control.validity.valid) ready = false;
+      else if (value && control.id === "website") {
+        try { normalizeWebsite(value); } catch { ready = false; }
+      }
+    });
+    return ready;
+  }
+
+  function updateContinueAvailability() {
+    const next = wizardActions.querySelector(".wizard-next");
+    if (next) next.disabled = !currentStepReady(activeStep);
+  }
+
   function validateStep(index) {
     let valid = true;
     formSteps[index].querySelectorAll(".field").forEach(field => { if (!validateField(field)) valid = false; });
