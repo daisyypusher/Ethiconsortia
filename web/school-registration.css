@@ -256,6 +256,7 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .wizard-actions{display:flex;justify-content:space-between;gap:12px;margin:24px 0 0}
 .wizard-actions button{min-height:44px;padding:10px 20px;border-radius:999px;border:1px solid var(--blue);background:transparent;color:var(--blue);font:inherit}
 .wizard-actions .wizard-next{margin-left:auto;background:var(--blue);color:#fff}
+.wizard-actions button:disabled{opacity:.45;cursor:not-allowed}
 .wizard-actions button[hidden],#submit[hidden],.consent[hidden],.fine-print[hidden]{display:none!important}
 .submit{width:100%;min-height:48px;margin-top:16px}
 @media(max-width:640px){.registration-stepper{gap:8px;font-size:12px}}
