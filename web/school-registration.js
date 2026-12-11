@@ -683,7 +683,11 @@
       showStep(activeStep + 1);
     }
   });
-  wizardActions.querySelector(".wizard-back").addEventListener("click", () => showStep(activeStep - 1));
+  wizardActions.querySelector(".wizard-back").addEventListener("click", () => {
+    const previousStep = Math.max(0, activeStep - 1);
+    advanceProgress(previousStep);
+    showStep(previousStep);
+  });
   showStep(0);
   updateSubmitAvailability();
 
