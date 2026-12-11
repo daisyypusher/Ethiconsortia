@@ -631,8 +631,6 @@
     stepper.querySelector(".step-progress-label").textContent = "Step " + (activeStep + 1) + " of " + formSteps.length;
     stepper.querySelector(".step-progress-name").textContent = stepNames[activeStep];
     updateContinueAvailability();
-    const heading = formSteps[activeStep].querySelector("h3");
-    if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
   }
   function currentStepReady(index) {
     let ready = true;
@@ -658,13 +656,14 @@
       next.disabled = !ready;
       next.setAttribute("aria-disabled", String(!ready));
     }
+  }
+
+  // Progress records confirmed navigation, not field-by-field completion.
+  function advanceProgress(completedStepCount) {
     const progress = stepper.querySelector(".step-progress-track span");
-    const progressName = stepper.querySelector(".step-progress-name");
     if (progress) {
-      const completedUnits = activeStep + (ready ? 1 : 0);
-      progress.style.width = (completedUnits / formSteps.length * 100) + "%";
+      progress.style.width = (completedStepCount / formSteps.length * 100) + "%";
     }
-    if (progressName) progressName.classList.toggle("is-ready", ready);
   }
 
   function validateStep(index) {
@@ -679,7 +678,10 @@
     return valid;
   }
   wizardActions.querySelector(".wizard-next").addEventListener("click", () => {
-    if (validateStep(activeStep)) showStep(activeStep + 1);
+    if (validateStep(activeStep)) {
+      advanceProgress(activeStep + 1);
+      showStep(activeStep + 1);
+    }
   });
   wizardActions.querySelector(".wizard-back").addEventListener("click", () => showStep(activeStep - 1));
   showStep(0);
