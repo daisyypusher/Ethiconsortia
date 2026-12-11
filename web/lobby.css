@@ -35,6 +35,13 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 17px/1.47 var(-
   border-radius:0 4px 4px 0;background:var(--ink)}
 .add{color:var(--link);font-size:28px;font-weight:400}
 .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+#theme{display:grid;place-items:center}
+.theme-icon{display:block;width:24px;height:24px;overflow:visible}
+.theme-sun,.theme-moon{transform-box:fill-box;transform-origin:center;transition:opacity .42s cubic-bezier(.22,1,.36,1),transform .42s cubic-bezier(.22,1,.36,1)}
+.theme-sun{opacity:1;transform:rotate(0deg) scale(1)}
+.theme-moon{opacity:0;transform:rotate(-35deg) scale(.65)}
+:root[data-theme="dark"] .theme-sun{opacity:0;transform:rotate(45deg) scale(.55)}
+:root[data-theme="dark"] .theme-moon{opacity:1;transform:rotate(0deg) scale(1)}
 
 /* middle column */
 .subs{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--hairline);
