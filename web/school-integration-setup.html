@@ -27,7 +27,7 @@
         <label class="wide">Password<input id="password" type="password" autocomplete="new-password" placeholder="Enter database password" required maxlength="2048"></label>
       </div>
       <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
-      <button class="primary" type="submit"><span class="submit-label">Save connection</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
+      <button class="primary" type="submit" disabled><span class="submit-label">Save connection</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </form>
     </div>
     <div id="setup-records-step" hidden>
@@ -42,7 +42,7 @@
       <form id="mapping-form">
         <h3>Students</h3><div class="grid mapping" data-group="students"></div>
         <h3>Employees</h3><div class="grid mapping" data-group="employees"></div>
-        <button class="primary" type="submit"><span class="submit-label">Save mapping</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
+        <button class="primary" type="submit" disabled><span class="submit-label">Save mapping</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
       </form>
       <button class="primary submit-review" id="submit-review" type="button"><span class="submit-label">Submit for review</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </div>
