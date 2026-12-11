@@ -495,6 +495,33 @@
     return !message;
   }
 
+  function requiredFieldsReady() {
+    let ready = true;
+    form.querySelectorAll(".field").forEach((field) => {
+      const control = fieldControl(field);
+      if (!control || control.disabled) return;
+      const hiddenAncestor = field.closest("[hidden]");
+      if (hiddenAncestor && !hiddenAncestor.classList.contains("form-section")) return;
+      const value = String(control.value || "").trim();
+      if (control.required && control.type === "checkbox" && !control.checked) ready = false;
+      else if (control.required && !value) ready = false;
+      else if (value && control.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) ready = false;
+      else if (value && control.type === "url" && !control.validity.valid) ready = false;
+      else if (value && control.id === "website") {
+        try { normalizeWebsite(value); } catch { ready = false; }
+      }
+    });
+    const authorization = document.getElementById("authorized");
+    if (authorization && !authorization.checked) ready = false;
+    return ready;
+  }
+
+  function updateSubmitAvailability() {
+    if (submit && !submit.classList.contains("is-loading") && !submit.classList.contains("is-success")) {
+      submit.disabled = !requiredFieldsReady();
+    }
+  }
+
   function validateAllFields() {
     let valid = true;
     form.querySelectorAll(".field").forEach((field) => {
@@ -509,6 +536,9 @@
     }
     return valid;
   }
+
+  form.addEventListener("input", updateSubmitAvailability);
+  form.addEventListener("change", updateSubmitAvailability);
 
   form.addEventListener("focusout", (event) => {
     const field = event.target.closest?.(".field");
@@ -537,6 +567,7 @@
       form.querySelectorAll('[aria-invalid="true"]').forEach((node) => node.removeAttribute("aria-invalid"));
       form.querySelectorAll(".has-error").forEach((node) => node.classList.remove("has-error"));
       touchedFields = new WeakSet();
+      updateSubmitAvailability();
     });
   });
 
@@ -587,6 +618,7 @@
     if (consent) consent.hidden = activeStep !== formSteps.length - 1;
     submit.hidden = activeStep !== formSteps.length - 1;
     if (finePrint) finePrint.hidden = activeStep !== formSteps.length - 1;
+    updateSubmitAvailability();
     wizardActions.querySelector(".wizard-back").hidden = activeStep === 0;
     wizardActions.querySelector(".wizard-next").hidden = activeStep === formSteps.length - 1;
     stepper.querySelector(".step-progress-label").textContent = "Step " + (activeStep + 1) + " of " + formSteps.length;
@@ -611,6 +643,7 @@
   });
   wizardActions.querySelector(".wizard-back").addEventListener("click", () => showStep(activeStep - 1));
   showStep(0);
+  updateSubmitAvailability();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
