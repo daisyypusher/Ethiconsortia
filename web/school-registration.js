@@ -616,7 +616,7 @@
   form.insertBefore(stepper, formSteps[0]);
   const wizardActions = document.createElement("div");
   wizardActions.className = "wizard-actions";
-  wizardActions.innerHTML = '<button type="button" class="wizard-back" hidden>Back</button><button type="button" class="wizard-next">Continue</button>';
+  wizardActions.innerHTML = '<button type="button" class="wizard-back" hidden>Back</button><button type="button" class="wizard-next" disabled aria-disabled="true">Continue</button>';
   submit.insertAdjacentElement("beforebegin", wizardActions);
   let activeStep = 0;
   function showStep(index) {
@@ -626,6 +626,7 @@
     submit.hidden = activeStep !== formSteps.length - 1;
     if (finePrint) finePrint.hidden = activeStep !== formSteps.length - 1;
     updateSubmitAvailability();
+    updateContinueAvailability();
     wizardActions.querySelector(".wizard-back").hidden = activeStep === 0;
     wizardActions.querySelector(".wizard-next").hidden = activeStep === formSteps.length - 1;
     stepper.querySelector(".step-progress-label").textContent = "Step " + (activeStep + 1) + " of " + formSteps.length;
@@ -643,8 +644,7 @@
       const value = String(control.value || "").trim();
       if (control.required && control.type === "checkbox" && !control.checked) ready = false;
       else if (control.required && !value) ready = false;
-      else if (value && control.type === "email" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) ready = false;
-      else if (value && control.type === "url" && !control.validity.valid) ready = false;
+      else if (value && (control.type === "email" || control.type === "url") && !control.validity.valid) ready = false;
       else if (value && control.id === "website") {
         try { normalizeWebsite(value); } catch { ready = false; }
       }
@@ -654,7 +654,18 @@
 
   function updateContinueAvailability() {
     const next = wizardActions.querySelector(".wizard-next");
-    if (next) next.disabled = !currentStepReady(activeStep);
+    const ready = currentStepReady(activeStep);
+    if (next) {
+      next.disabled = !ready;
+      next.setAttribute("aria-disabled", String(!ready));
+    }
+    const progress = stepper.querySelector(".step-progress-track span");
+    const progressName = stepper.querySelector(".step-progress-name");
+    if (progress) {
+      const completedUnits = activeStep + (ready ? 1 : 0);
+      progress.style.width = (completedUnits / formSteps.length * 100) + "%";
+    }
+    if (progressName) progressName.classList.toggle("is-ready", ready);
   }
 
   function validateStep(index) {
