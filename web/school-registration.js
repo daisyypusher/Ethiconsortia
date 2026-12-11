@@ -626,12 +626,11 @@
     submit.hidden = activeStep !== formSteps.length - 1;
     if (finePrint) finePrint.hidden = activeStep !== formSteps.length - 1;
     updateSubmitAvailability();
-    updateContinueAvailability();
     wizardActions.querySelector(".wizard-back").hidden = activeStep === 0;
     wizardActions.querySelector(".wizard-next").hidden = activeStep === formSteps.length - 1;
     stepper.querySelector(".step-progress-label").textContent = "Step " + (activeStep + 1) + " of " + formSteps.length;
     stepper.querySelector(".step-progress-name").textContent = stepNames[activeStep];
-    stepper.querySelector(".step-progress-track span").style.width = ((activeStep + 1) / formSteps.length * 100) + "%";
+    updateContinueAvailability();
     const heading = formSteps[activeStep].querySelector("h3");
     if (heading) { heading.setAttribute("tabindex", "-1"); heading.focus({ preventScroll: true }); }
   }
