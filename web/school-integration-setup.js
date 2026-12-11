@@ -54,6 +54,43 @@ function setupEnginePicker(){
 
 const api=async(path,body,method="POST")=>{const r=await fetch("/api/school-integrations"+path,{method,headers:{"content-type":"application/json"},body:JSON.stringify({...body,token})});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Request failed.");return d};
 const status=(message,bad=false)=>{$("connection-status").textContent=message;$("connection-status").style.color=bad?"#c33":"var(--muted)"};
+function connectionReady(){
+ const form=$("connection-form");
+ return Boolean($("engine").value)&&[...form.querySelectorAll("input[required]")].every(input=>input.type==="checkbox"?input.checked:input.checkValidity()&&String(input.value).trim());
+}
+function updateConnectionSubmit(){
+ const button=$("connection-form").querySelector('button[type="submit"]');
+ if(button&&!button.classList.contains("is-loading"))button.disabled=!connectionReady();
+}
+function mappingReady(){
+ if(!lastTest)return false;
+ const requiredByGroup={
+  students:["table","id_column","name_column","status_column","eligible_value"],
+  employees:["table","id_column","name_column","role_column","active_column","active_value"]
+ };
+ for(const [group,keys] of Object.entries(requiredByGroup)){
+  const root=document.querySelector('[data-group="'+group+'"]');
+  if(!root)return false;
+  for(const key of keys){
+   const control=root.querySelector('[data-key="'+key+'"]');
+   if(!control||!String(control.value||"").trim())return false;
+  }
+ }
+ const employeeRoot=document.querySelector('[data-group="employees"]');
+ const accessTable=employeeRoot?.querySelector('[data-key="access_code_table"]')?.value;
+ if(accessTable){
+  for(const key of ["access_code_staff_id_column","access_code_column"]){
+   const control=employeeRoot.querySelector('[data-key="'+key+'"]');
+   if(!control||!String(control.value||"").trim())return false;
+  }
+ }
+ return true;
+}
+function updateMappingSubmit(){
+ const button=$("mapping-form").querySelector('button[type="submit"]');
+ if(button&&!button.classList.contains("is-loading"))button.disabled=!mappingReady();
+}
+
 function showSetupStep(step){
  const connection=step===1;
  $("setup-connection-step").hidden=!connection;
@@ -88,11 +125,17 @@ function makeMapping(group){
    select.onchange=()=>fillColumns(key==="table"?"identity":"codes",select.value);
   }
  });
+  updateMappingSubmit();
 }
-async function init(){if(!token){$("unavailable").hidden=false;$("setup-panel").hidden=true;return}try{const d=await api("/setup/preview",{});$("school-name").textContent=d.school_name;$("setup-panel").hidden=false;if(d.integration){const i=d.integration;$("engine").value=i.database_engine;$("engine").dispatchEvent(new Event("change"));$("port").value=i.port;$("host").value=i.host;$("database").value=i.database_name;$("schema").value=i.schema_name||"";lastTest=i.last_test_status==="success";if(i.schema_mapping)status("A previous mapping is saved. Run the connection test again to refresh available fields.")}}catch(e){$("unavailable").hidden=false;$("error-copy").textContent=e.message;$("school-name").textContent=""}}
-$("engine").onchange=()=>{$("port").value=ports[$("engine").value]};$("engine").onchange();
+async function init(){if(!token){$("unavailable").hidden=false;$("setup-panel").hidden=true;return}try{const d=await api("/setup/preview",{});$("school-name").textContent=d.school_name;$("setup-panel").hidden=false;if(d.integration){const i=d.integration;$("engine").value=i.database_engine;$("engine").dispatchEvent(new Event("change"));$("port").value=i.port;$("host").value=i.host;$("database").value=i.database_name;$("schema").value=i.schema_name||"";lastTest=i.last_test_status==="success";if(i.schema_mapping)status("A previous mapping is saved. Run the connection test again to refresh available fields.");updateConnectionSubmit()}}catch(e){$("unavailable").hidden=false;$("error-copy").textContent=e.message;$("school-name").textContent=""}}
+$("engine").onchange=()=>{$("port").value=ports[$("engine").value];updateConnectionSubmit()};$("engine").onchange();
+$("connection-form").addEventListener("input",updateConnectionSubmit);
+$("connection-form").addEventListener("change",updateConnectionSubmit);
+$("mapping-form").addEventListener("input",updateMappingSubmit);
+$("mapping-form").addEventListener("change",updateMappingSubmit);
+updateConnectionSubmit();
 $("connection-form").onsubmit=async e=>{e.preventDefault();if(!$("engine").value){status("Choose a database engine before saving.",true);$("engine-trigger").focus();return}const b=$("connection-form").querySelector('button[type="submit"]');b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";status("Saving connection securely…");try{await api("/setup/database",{database_engine:$("engine").value,host:$("host").value.trim(),port:Number($("port").value),database_name:$("database").value.trim(),schema_name:$("schema").value.trim(),username:$("username").value.trim(),password:$("password").value,read_only_confirmed:$("readonly").checked},"PUT");$("password").value="";lastTest=false;b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";status("Connection saved. Test it to discover available records.");showSetupStep(2)}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save connection";status(e.message,true)}finally{b.disabled=false}};
-$("test-button").onclick=async()=>{const b=$("test-button");b.disabled=true;status("Connecting securely and inspecting database metadata…");try{const d=await api("/setup/test",{});tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("version").textContent=d.database_version+" · Schema: "+(d.selected_schema||"default");$("table-list").innerHTML=tables.map(t=>'<div class="table-card"><strong>'+escHtml(t.name)+'</strong><small>'+t.columns.map(c=>escHtml(c.name)+" ("+escHtml(c.type)+")").join(" · ")+'</small></div>').join("")||'<p>No tables were found in the selected schema.</p>';makeMapping("students");makeMapping("employees");status("Connection successful. "+tables.length+" tables discovered. "+(d.read_only_verified?"PostgreSQL read-only role verified.":"Confirm this database account has read-only permissions."))}catch(e){lastTest=false;status(e.message,true)}finally{b.disabled=false}};
+$("test-button").onclick=async()=>{const b=$("test-button");b.disabled=true;status("Connecting securely and inspecting database metadata…");try{const d=await api("/setup/test",{});tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("version").textContent=d.database_version+" · Schema: "+(d.selected_schema||"default");$("table-list").innerHTML=tables.map(t=>'<div class="table-card"><strong>'+escHtml(t.name)+'</strong><small>'+t.columns.map(c=>escHtml(c.name)+" ("+escHtml(c.type)+")").join(" · ")+'</small></div>').join("")||'<p>No tables were found in the selected schema.</p>';makeMapping("students");makeMapping("employees");updateMappingSubmit();status("Connection successful. "+tables.length+" tables discovered. "+(d.read_only_verified?"PostgreSQL read-only role verified.":"Confirm this database account has read-only permissions."))}catch(e){lastTest=false;status(e.message,true)}finally{b.disabled=false}};
 $("mapping-form").onsubmit=async e=>{e.preventDefault();if(!lastTest){status("Test the connection first.",true);return}const mapping={};for(const group of ["students","employees"]){mapping[group]={};document.querySelectorAll('[data-group="'+group+'"] select,[data-group="'+group+'"] input').forEach(s=>{if(s.type==="checkbox")mapping[group][s.dataset.key]=s.checked;else if(s.value)mapping[group][s.dataset.key]=s.value})}const b=$("mapping-form").querySelector("button[type=submit]");b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";try{await api("/setup/mapping",{mapping},"PUT");b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";status("Record mapping saved. Ready for platform review.");$("submit-review").hidden=false}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save mapping";status(e.message,true)}finally{b.disabled=false}};
 $("submit-review").onclick=async()=>{const b=$("submit-review");b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Submitting…";try{const d=await api("/setup/submit",{});b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Submitted";status(d.message)}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Submit for review";status(e.message,true);b.disabled=false}};
 setupEnginePicker();
