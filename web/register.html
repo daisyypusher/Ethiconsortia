@@ -15,8 +15,10 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <body>
 <button class="theme" id="theme" type="button" aria-label="Switch to dark mode" data-mode="light"><svg class="theme-icon" viewBox="0 0 48 48" aria-hidden="true"><g class="sun-rays" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path class="ray ray-1" d="M24 3v6"/><path class="ray ray-2" d="M24 39v6"/><path class="ray ray-3" d="m9.15 9.15 4.25 4.25"/><path class="ray ray-4" d="m34.6 34.6 4.25 4.25"/><path class="ray ray-5" d="M3 24h6"/><path class="ray ray-6" d="M39 24h6"/><path class="ray ray-7" d="m9.15 38.85 4.25-4.25"/><path class="ray ray-8" d="m34.6 13.4 4.25-4.25"/></g><circle class="sun-core" cx="24" cy="24" r="9.5"/><path class="moon-shape" d="M31.5 5.8A18.4 18.4 0 1 0 42.2 35 19.4 19.4 0 0 1 31.5 5.8Z"/></svg></button>
 <main class="card registration-card">
-  <div class="registration-progress" aria-label="Registration progress">
-    <span id="progress-1" aria-current="step"></span><span id="progress-2"></span><span id="progress-3"></span><span id="progress-4"></span>
+  <div class="registration-stepper" aria-label="Registration progress" role="status" aria-live="polite">
+    <span class="step-progress-label" id="registration-progress-label">Step 1 of 4</span>
+    <div class="step-progress-track" role="progressbar" aria-label="Registration progress" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"><span id="registration-progress-fill"></span></div>
+    <span class="step-progress-name" id="registration-progress-name">Account type</span>
   </div>
 
   <section class="registration-step" id="step-type">
@@ -137,7 +139,15 @@ function setTheme(next){
 $("theme").dataset.mode=document.documentElement.dataset.theme||"light";
 $("theme").onclick=function(){setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark")};
 function showStep(index){
-  steps.forEach(function(id,i){$(id).hidden=i!==index;$("progress-"+(i+1)).toggleAttribute("aria-current",i===index)});
+  steps.forEach(function(id,i){$(id).hidden=i!==index});
+  var stepNames=["Account type","Email","School verification","Credentials"];
+  var completed=index;
+  var progress=$("registration-progress-fill");
+  var track=progress&&progress.parentElement;
+  $("registration-progress-label").textContent="Step "+(index+1)+" of "+steps.length;
+  $("registration-progress-name").textContent=stepNames[index];
+  if(progress)progress.style.width=(completed/steps.length*100)+"%";
+  if(track)track.setAttribute("aria-valuenow",String(completed));
   if(index===2){loadSchools();updateSchoolState()}
   if(index===3){updatePasswordState();$("username").focus()}
 }
