@@ -131,7 +131,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _request_json(base_url: str, endpoint: str, method: str, request_parameter: str,
-                  identifier: str, credentials: dict):
+                  identifier: str, credentials: dict, allow_not_found: bool = False):
     base_url = validate_api_base_url(base_url)
     endpoint = _validate_endpoint(endpoint)
     url = base_url.rstrip("/") + endpoint
@@ -177,6 +177,8 @@ def _request_json(base_url: str, endpoint: str, method: str, request_parameter: 
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RestApiError("invalid_json_response", "The school API returned invalid JSON.") from exc
     except urllib.error.HTTPError as exc:
+        if exc.code == 404 and allow_not_found:
+            return None
         if exc.code in (401, 403):
             raise RestApiError("authentication_failed", "The school API rejected its configured credentials.") from exc
         if exc.code == 429:
@@ -207,7 +209,7 @@ def lookup_rest_record(integration: dict, record_type: str, identifier: str):
     mapping = integration["mapping"][record_type]
     payload = _request_json(
         integration["host"], api_config["endpoint"], api_config["method"],
-        api_config["request_parameter"], identifier, integration["credentials"],
+        api_config["request_parameter"], identifier, integration["credentials"], allow_not_found=True,
     )
     record = _json_path(payload, mapping.get("record_path", "$"))
     if record is None:
