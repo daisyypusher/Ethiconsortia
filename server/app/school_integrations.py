@@ -524,7 +524,10 @@ async def save_api_setup(body: ApiSetupIn):
     }
     api_config["auth_type"] = body.auth_type
     api_config["api_key_header"] = body.api_key_header
-    encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header)
+    try:
+        encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header)
+    except RestApiError as exc:
+        raise HTTPException(503, str(exc))
     async with pool.connection() as conn:
         async with conn.transaction():
             access = await _authorized_setup(conn, body.token, lock=True)
