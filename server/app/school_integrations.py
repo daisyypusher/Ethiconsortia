@@ -357,7 +357,7 @@ class ApiSetupIn(SetupTokenIn):
     @classmethod
     def validate_request_parameter(cls, value):
         value = value.strip()
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,158}", value):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*", value) or len(value) > 160:
             raise ValueError("Use a simple or dotted JSON property path, such as identifier or query.studentId.")
         return value
 
