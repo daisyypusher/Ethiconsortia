@@ -69,7 +69,9 @@ async def _authorized_setup(conn, token: str, lock: bool = False):
         "select a.registration_id, r.school_id, r.school_name, r.contact_email, r.status "
         "from school_integration_setup_access a "
         "join school_registration_requests r using(registration_id) "
-        "where a.token_hash=%s and a.revoked_at is null and a.expires_at>now()" + suffix,
+        "join schools s on s.school_id=r.school_id "
+        "where a.token_hash=%s and a.revoked_at is null and a.expires_at>now() "
+        "and r.deleted_at is null and s.support_revoked_at is null" + suffix,
         (_hash(token),),
     )
     if not result or result[4] != "approved" or result[1] is None:
@@ -685,24 +687,57 @@ def _connection_failure(exc: Exception) -> tuple[str, str]:
 
 
 async def mark_school_integration_unavailable(school_id: int, error_code: str = "connection_failed") -> None:
-    """Mark an integration unavailable after a live identity lookup cannot reach it."""
+    """Record a transient health failure without revoking verified activation."""
     async with pool.connection() as conn:
         await conn.execute(
-            "update school_integrations set status='failed',last_test_status='failed',"
-            "last_error_code=%s,updated_at=now() where school_id=%s and status='active'",
+            "update school_integrations set health_status='unhealthy',health_checked_at=now(),"
+            "health_error_code=%s where school_id=%s and status='active'",
             (error_code, school_id),
         )
 
 
-async def load_active_school_integration(school_id: int) -> dict:
+def _ping_school_database(integration: dict) -> None:
+    _validate_public_host(integration["host"])
+    sslrootcert_path = (
+        _write_sslrootcert(integration["sslrootcert"])
+        if integration["database_engine"] == "postgresql" and integration.get("sslrootcert") else ""
+    )
+    url, connect_args = _engine_url(
+        integration["database_engine"], integration["host"], int(integration["port"]),
+        integration["database_name"], integration["username"], integration["password"], sslrootcert_path,
+    )
+    engine = create_engine(
+        url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_timeout=8,
+        connect_args=connect_args,
+    )
+    try:
+        with engine.connect() as conn:
+            with conn.begin():
+                if integration["database_engine"] == "postgresql":
+                    conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+                query = "select 1 from dual" if integration["database_engine"] == "oracle" else "select 1"
+                conn.exec_driver_sql(query).scalar_one()
+    finally:
+        engine.dispose()
+        if sslrootcert_path:
+            try:
+                os.unlink(sslrootcert_path)
+            except FileNotFoundError:
+                pass
+
+
+async def load_active_school_integration(school_id: int, include_revoked: bool = False) -> dict:
     async with pool.connection() as conn:
         row = await _fetch_tuple(
             conn,
             "select i.connection_method,i.database_engine,i.host,i.port,i.database_name,i.schema_name,"
             "i.credentials_ciphertext,i.schema_mapping,i.api_config "
             "from school_integrations i join schools s using(school_id) "
-            "where i.school_id=%s and i.status='active' and s.is_active=true limit 1",
-            (school_id,),
+            "join school_registration_requests r using(registration_id) "
+            "where i.school_id=%s and i.status='active' and s.is_active=true "
+            "and r.status='approved' and r.deleted_at is null "
+            "and (s.support_revoked_at is null or %s) limit 1",
+            (school_id, include_revoked),
         )
     if not row or not row[7]:
         raise HTTPException(404, "This school's identity integration is not active.")
@@ -720,6 +755,36 @@ async def load_active_school_integration(school_id: int) -> dict:
         "username": username, "password": password, "sslrootcert": sslrootcert,
         "mapping": row[7],
     }
+
+
+async def check_school_integration_health(school_id: int, include_revoked: bool = False) -> bool:
+    """Run a bounded live check; failures affect signup availability, not activation."""
+    try:
+        integration = await load_active_school_integration(school_id, include_revoked=include_revoked)
+        if integration["connection_method"] == "api":
+            await asyncio.to_thread(
+                test_api_connection, integration["host"], integration["api_config"], integration["credentials"]
+            )
+        else:
+            await asyncio.to_thread(_ping_school_database, integration)
+    except Exception as exc:
+        error_code = getattr(exc, "code", None)
+        if not error_code:
+            error_code, _ = _connection_failure(exc)
+        async with pool.connection() as conn:
+            await conn.execute(
+                "update school_integrations set health_status='unhealthy',health_checked_at=now(),"
+                "health_error_code=%s where school_id=%s and status='active'",
+                (error_code, school_id),
+            )
+        return False
+    async with pool.connection() as conn:
+        await conn.execute(
+            "update school_integrations set health_status='healthy',health_checked_at=now(),"
+            "health_error_code=null where school_id=%s and status='active'",
+            (school_id,),
+        )
+    return True
 
 
 def lookup_external_record(integration: dict, record_type: str, lookup_value: str):
