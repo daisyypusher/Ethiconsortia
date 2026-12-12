@@ -21,6 +21,7 @@ from .codes import hash_code
 from .config import settings
 from .db import pool
 from .school_api import RestApiError, decrypt_api_credentials, encrypt_api_credentials, test_api_connection, validate_api_base_url
+from urllib.parse import urlsplit
 
 router = APIRouter(prefix="/api/school-integrations", tags=["school integrations"])
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,62}$")
@@ -298,6 +299,7 @@ class ApiSetupIn(SetupTokenIn):
     api_base_url: str = Field(min_length=9, max_length=500)
     auth_type: str
     credential: str = Field(min_length=1, max_length=4096)
+    project_api_key: str = Field(default="", max_length=4096)
     api_key_header: str = Field(default="X-API-Key", min_length=1, max_length=80)
     read_only_confirmed: bool
     students_endpoint: str = Field(min_length=2, max_length=512)
@@ -328,6 +330,14 @@ class ApiSetupIn(SetupTokenIn):
             raise ValueError("Use a printable ASCII Bearer token or API key without whitespace or control characters.")
         return value
 
+    @field_validator("project_api_key")
+    @classmethod
+    def validate_project_api_key(cls, value):
+        if value and (value != value.strip()
+                or any(char.isspace() or ord(char) < 32 or ord(char) > 126 for char in value)):
+            raise ValueError("Use a printable ASCII Supabase project API key without whitespace or control characters.")
+        return value
+
     @field_validator("api_key_header")
     @classmethod
     def validate_api_key_header(cls, value):
@@ -335,7 +345,7 @@ class ApiSetupIn(SetupTokenIn):
         if (not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,78}", value)
                 or value.lower() in {"host", "content-length", "transfer-encoding", "connection",
                                       "cookie", "set-cookie", "proxy-authorization", "proxy-connection",
-                                      "authorization", "content-type", "accept", "user-agent"}):
+                                      "authorization", "apikey", "content-type", "accept", "user-agent"}):
             raise ValueError("Enter a valid custom HTTP header name for the API key.")
         return value
 
@@ -523,6 +533,9 @@ async def test_saved_connection(body: SetupTokenIn):
 async def save_api_setup(body: ApiSetupIn):
     if not body.read_only_confirmed:
         raise HTTPException(400, "Both school API endpoints must be read-only identity lookups.")
+    api_host = (urlsplit(body.api_base_url).hostname or "").lower()
+    if api_host.endswith(".supabase.co") and not body.project_api_key:
+        raise HTTPException(400, "Enter the Supabase project API key. It is sent separately in the apikey header.")
     api_config = {
         "students": {
             "endpoint": body.students_endpoint, "method": body.students_method,
@@ -536,7 +549,7 @@ async def save_api_setup(body: ApiSetupIn):
     api_config["auth_type"] = body.auth_type
     api_config["api_key_header"] = body.api_key_header
     try:
-        encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header)
+        encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header, body.project_api_key)
     except RestApiError as exc:
         raise HTTPException(503, str(exc))
     async with pool.connection() as conn:
