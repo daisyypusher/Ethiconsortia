@@ -277,12 +277,15 @@ async def available_schools():
                 "i.schema_mapping,i.api_config,i.health_status,"
                 "coalesce(i.health_checked_at > now()-interval '60 seconds',false) "
                 "from schools s "
-                "join school_registration_requests r on r.school_id=s.school_id "
+                "join lateral ("
+                "select r.registration_id from school_registration_requests r "
+                "join school_integrations si on si.registration_id=r.registration_id and si.school_id=s.school_id "
+                "where r.school_id=s.school_id and r.status='approved' and r.deleted_at is null "
+                "and si.status='active' and si.last_test_status='success' and si.schema_mapping is not null "
+                "order by r.updated_at desc limit 1"
+                ") r on true "
                 "join school_integrations i on i.registration_id=r.registration_id "
-                "where r.status='approved' and r.deleted_at is null "
-                "and s.is_active=true and s.support_revoked_at is null "
-                "and i.status='active' and i.last_test_status='success' "
-                "and i.schema_mapping is not null "
+                "where s.is_active=true and s.support_revoked_at is null "
                 "order by lower(s.name)")
             rows = await cur.fetchall()
 
