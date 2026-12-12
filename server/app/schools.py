@@ -274,7 +274,9 @@ class RestApiSchoolVerifier:
 async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
     async with pool.connection() as conn:
         cur = await conn.execute(
-            "select adapter,is_active,support_revoked_at from schools where school_id=%s", (school_id,))
+            "select s.adapter,s.is_active,s.support_revoked_at from schools s "
+            "join school_registration_requests r on r.school_id=s.school_id "
+            "where s.school_id=%s and r.status='approved' and r.deleted_at is null limit 1", (school_id,))
         row = await cur.fetchone()
     if not row or not row[1] or row[2] is not None:
         raise SchoolVerificationUnavailable()
