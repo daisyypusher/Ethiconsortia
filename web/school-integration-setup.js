@@ -261,9 +261,9 @@ $("test-button").onclick=async()=>{
   if(apiMode){
    const d=await api("/setup/api/test",{});
    tables=[];lastTest=true;$("schema-result").hidden=false;$("table-list").hidden=true;
-   $("version").textContent=d.api_version+" · Student and employee endpoints returned JSON";
+   $("version").textContent=d.api_version+" · Student and employee endpoints responded";
    makeMapping("students");makeMapping("employees");updateMappingSubmit();
-   status("REST API connection successful. Both endpoints are reachable and returned JSON.");
+   status("REST API connection successful. Both endpoints are reachable; JSON 404 no-match responses are accepted.");
   }else{
    const d=await api("/setup/test",{});
    tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("table-list").hidden=false;
