@@ -179,7 +179,18 @@ def _request_json(base_url: str, endpoint: str, method: str, request_parameter: 
                 raise RestApiError("invalid_json_response", "The school API returned invalid JSON.") from exc
     except urllib.error.HTTPError as exc:
         if exc.code == 404 and allow_not_found:
-            return None
+            payload = exc.read(1024 * 1024 + 1)
+            if len(payload) > 1024 * 1024:
+                raise RestApiError("response_too_large", "The school API response exceeded the 1 MB limit.")
+            if not payload:
+                return None
+            content_type = exc.headers.get("Content-Type", "").lower()
+            if "json" not in content_type:
+                raise RestApiError("invalid_json_response", "The school API did not return a JSON response.")
+            try:
+                return json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as parse_exc:
+                raise RestApiError("invalid_json_response", "The school API returned invalid JSON.") from parse_exc
         if exc.code in (401, 403):
             raise RestApiError("authentication_failed", "The school API rejected its configured credentials.") from exc
         if exc.code == 429:
@@ -198,8 +209,9 @@ def test_api_connection(base_url: str, api_config: dict, credentials: dict) -> d
         payload = _request_json(
             base_url, config["endpoint"], config["method"],
             config["request_parameter"], "__ethiconsortia_connection_test__", credentials,
+            allow_not_found=True,
         )
-        if not isinstance(payload, (dict, list)):
+        if payload is not None and not isinstance(payload, (dict, list)):
             raise RestApiError("invalid_json_response", "The school API must return a JSON object or array.")
         results[record_type] = "connected"
     return {"api_version": "REST/JSON", "checks": results}
