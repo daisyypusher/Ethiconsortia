@@ -237,14 +237,16 @@ class RestApiSchoolVerifier:
     async def verify_student(self, student_id: str) -> StudentRecord:
         row, integration = await self._lookup("students", student_id)
         mapping = integration["mapping"]["students"]
-        if not row or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold():
+        if (not row or row.get("ref") is None or not str(row.get("full_name") or "").strip()
+                or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold()):
             raise CodeRejected()
         return StudentRecord(str(row["ref"]), str(row["full_name"]), self.school_id)
 
     async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord:
         row, integration = await self._lookup("employees", code)
         mapping = integration["mapping"]["employees"]
-        if not row or str(row.get("active")).casefold() != str(mapping["active_value"]).casefold():
+        if (not row or row.get("ref") is None or not str(row.get("full_name") or "").strip()
+                or str(row.get("active")).casefold() != str(mapping["active_value"]).casefold()):
             raise CodeRejected()
         school_role = str(row.get("role") or "").strip()
         role_values = mapping.get("role_values") or {
