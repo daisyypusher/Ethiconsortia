@@ -56,3 +56,12 @@
 @media(min-width:1069px){
   .application-status-heading h1{font-size:64px;line-height:1.04;letter-spacing:-.05em}
 }
+
+.manager-confirm-dialog{width:min(460px,calc(100vw - 32px));max-width:none;border:1px solid var(--line);border-radius:18px;padding:26px;background:var(--surface);color:var(--ink);font:inherit}
+.manager-confirm-dialog::backdrop{background:rgba(0,0,0,.42)}
+.manager-confirm-dialog h2{margin:6px 0 12px;letter-spacing:-.03em}
+.manager-confirm-dialog p{line-height:1.5}
+.manager-confirm-dialog .actions{justify-content:flex-end;margin-top:22px}
+.manager-confirm-dialog .status:empty{display:none}
+.manager-confirm-dialog button:disabled{opacity:.55;cursor:wait}
+@media(max-width:640px){.manager-confirm-dialog{padding:22px;border-radius:16px}.manager-confirm-dialog .actions{flex-direction:column-reverse}.manager-confirm-dialog .actions button{width:100%}}
