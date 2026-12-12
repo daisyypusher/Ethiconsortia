@@ -550,7 +550,7 @@ async def activate_school_integration(registration_id: int, manager=Depends(curr
         async with conn.transaction():
             row = await _one(
                 conn,
-                "select i.school_id,i.status,i.last_test_status,i.read_only_confirmed,i.schema_mapping "
+                "select i.school_id,i.status,i.last_test_status,i.read_only_confirmed,i.schema_mapping,i.connection_method "
                 "from school_integrations i where i.registration_id=%s for update",
                 (registration_id,),
             )
@@ -563,9 +563,10 @@ async def activate_school_integration(registration_id: int, manager=Depends(curr
                 "where registration_id=%s",
                 (manager["manager_id"], registration_id),
             )
+            adapter = "rest_api" if row[5] == "api" else "external_db"
             await conn.execute(
-                "update schools set adapter='external_db',is_active=true where school_id=%s",
-                (row[0],),
+                "update schools set adapter=%s,is_active=true where school_id=%s",
+                (adapter, row[0]),
             )
             await _audit(conn, manager["manager_id"], "school_integration.activated",
                          "school_registration", registration_id,
