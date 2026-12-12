@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from app.manager import (
     _build_school_application_list_query,
+    _leader,
     _normalize_school_application_status,
 )
 
@@ -25,15 +26,24 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
             _normalize_school_application_status("archived")
         self.assertEqual(raised.exception.status_code, 400)
 
+    def test_only_leader_manager_can_soft_delete(self):
+        leader = {"manager_role": "leader"}
+        backup = {"manager_role": "backup"}
+        self.assertIs(_leader(leader), leader)
+        with self.assertRaises(HTTPException) as raised:
+            _leader(backup)
+        self.assertEqual(raised.exception.status_code, 403)
+
+
     def test_all_statuses_and_empty_search_omit_optional_filters(self):
         query, params = _build_school_application_list_query(None, "", 100, 0)
-        self.assertNotIn(" where ", query.lower())
-        self.assertNotIn("is null", query.lower())
+        self.assertIn("where deleted_at is null", query.lower())
+        self.assertNotIn("status = %s", query.lower())
         self.assertEqual(params, (100, 0))
 
     def test_status_filter_adds_only_status_predicate(self):
         query, params = _build_school_application_list_query("pending", "", 50, 10)
-        self.assertIn("where status = %s", query.lower())
+        self.assertIn("where deleted_at is null and status = %s", query.lower())
         self.assertEqual(params, ("pending", 50, 10))
 
     def test_search_filter_adds_four_bound_patterns_including_custom_school_type(self):
@@ -46,7 +56,7 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
 
     def test_status_and_search_filters_compose(self):
         query, params = _build_school_application_list_query("pending", "Biringan", 25, 5)
-        self.assertIn("where status = %s and (school_name ilike %s", query.lower())
+        self.assertIn("where deleted_at is null and status = %s and (school_name ilike %s", query.lower())
         self.assertEqual(
             params,
             ("pending", "%Biringan%", "%Biringan%", "%Biringan%", "%Biringan%", 25, 5),
