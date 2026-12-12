@@ -15,7 +15,7 @@ from .auth import EMAIL_RE, _consume_login_attempt, _login_bucket
 from .config import settings
 from .db import pool
 from .mailer import send_mail
-from .school_integrations import issue_setup_access
+from .school_integrations import check_school_integration_health, issue_setup_access
 
 router = APIRouter(prefix="/api/manager", tags=["platform management"])
 ph = PasswordHasher()
@@ -631,16 +631,96 @@ async def school_integration_status(registration_id: int, manager=Depends(curren
             conn,
             "select i.status,i.connection_method,i.database_engine,i.host,i.port,i.database_name,"
             "i.schema_name,i.last_test_status,i.last_tested_at,i.last_error_code,"
-            "case when i.schema_mapping is null then false else true end "
-            "from school_integrations i join school_registration_requests r using(registration_id) "
-            "where i.registration_id=%s and r.deleted_at is null", (registration_id,),
+            "case when i.schema_mapping is null then false else true end,"
+            "case when s.support_revoked_at is null then false else true end,"
+            "i.health_status,i.health_checked_at "
+            "from school_registration_requests r "
+            "left join schools s on s.school_id=r.school_id "
+            "left join school_integrations i on i.registration_id=r.registration_id "
+            "where r.registration_id=%s and r.deleted_at is null", (registration_id,),
         )
     if not row:
-        return {"configured": False}
-    return {"configured": True, "status": row[0], "connection_method": row[1],
+        raise HTTPException(404, "School application not found.")
+    return {"configured": row[0] is not None, "status": row[0], "connection_method": row[1],
             "database_engine": row[2], "host": row[3], "port": row[4], "database_name": row[5],
             "schema_name": row[6], "last_test_status": row[7], "last_tested_at": row[8],
-            "last_error_code": row[9], "mapping_complete": row[10]}
+            "last_error_code": row[9], "mapping_complete": bool(row[10]),
+            "support_revoked": bool(row[11]), "health_status": row[12],
+            "health_checked_at": row[13]}
+
+
+@router.post("/schools/{registration_id}/revoke")
+async def revoke_school_support(registration_id: int, manager=Depends(current_manager)):
+    _leader(manager)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select r.school_name,r.status,r.school_id,s.support_revoked_at "
+                "from school_registration_requests r join schools s on s.school_id=r.school_id "
+                "where r.registration_id=%s and r.deleted_at is null for update of r,s",
+                (registration_id,),
+            )
+            if not row:
+                raise HTTPException(404, "School application not found.")
+            if row[1] != "approved" or row[2] is None:
+                raise HTTPException(409, "Only an approved school can be revoked.")
+            if row[3] is not None:
+                raise HTTPException(409, "This school is already revoked.")
+            await conn.execute(
+                "update schools set support_revoked_at=now(),support_revoked_by=%s where school_id=%s",
+                (manager["manager_id"], row[2]),
+            )
+            await conn.execute(
+                "update school_integration_setup_access set revoked_at=now() "
+                "where registration_id=%s and revoked_at is null",
+                (registration_id,),
+            )
+            await _audit(conn, manager["manager_id"], "school.support_revoked",
+                         "school_registration", registration_id, {"school_name": row[0]})
+    return {"ok": True, "revoked": True}
+
+
+@router.post("/schools/{registration_id}/reinstate")
+async def reinstate_school_support(registration_id: int, manager=Depends(current_manager)):
+    _leader(manager)
+    async with pool.connection() as conn:
+        row = await _one(
+            conn,
+            "select r.status,r.school_id,r.deleted_at,s.support_revoked_at "
+            "from school_registration_requests r left join schools s on s.school_id=r.school_id "
+            "where r.registration_id=%s",
+            (registration_id,),
+        )
+    if not row or row[2] is not None:
+        raise HTTPException(404, "School application not found.")
+    if row[0] != "approved" or row[1] is None or row[3] is None:
+        raise HTTPException(409, "This approved school is not currently revoked.")
+    if not await check_school_integration_health(row[1], include_revoked=True):
+        raise HTTPException(409, "The school cannot be reinstated until its verified integration passes a live connection-health check.")
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            current = await _one(
+                conn,
+                "select s.support_revoked_at,i.status,i.last_test_status,i.schema_mapping,"
+                "i.health_status,i.health_checked_at "
+                "from schools s join school_registration_requests r on r.school_id=s.school_id "
+                "join school_integrations i on i.registration_id=r.registration_id "
+                "where r.registration_id=%s for update of s,i",
+                (registration_id,),
+            )
+            if not current or current[0] is None:
+                raise HTTPException(409, "This school is no longer revoked.")
+            if (current[1] != "active" or current[2] != "success" or not current[3]
+                    or current[4] != "healthy" or current[5] is None):
+                raise HTTPException(409, "The school integration is not ready to be reinstated.")
+            await conn.execute(
+                "update schools set support_revoked_at=null,support_revoked_by=null where school_id=%s",
+                (row[1],),
+            )
+            await _audit(conn, manager["manager_id"], "school.support_reinstated",
+                         "school_registration", registration_id, {"school_id": row[1]})
+    return {"ok": True, "reinstated": True}
 
 
 @router.post("/schools/{registration_id}/integration-access/resend")
