@@ -736,7 +736,7 @@ async def load_active_school_integration(school_id: int, include_revoked: bool =
             "join school_registration_requests r using(registration_id) "
             "where i.school_id=%s and i.status='active' and s.is_active=true "
             "and r.status='approved' and r.deleted_at is null "
-            "and (s.support_revoked_at is null or %s) limit 1",
+            "and (s.support_revoked_at is null or %s) order by i.updated_at desc limit 1",
             (school_id, include_revoked),
         )
     if not row or not row[7]:
