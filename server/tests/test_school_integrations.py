@@ -67,10 +67,22 @@ class SchoolIntegrationValidationTests(unittest.TestCase):
         self.assertFalse(IDENTIFIER_RE.fullmatch("student_records; DROP TABLE users"))
         self.assertFalse(IDENTIFIER_RE.fullmatch("public.users where 1=1"))
 
-    def test_postgres_connection_url_requires_verified_tls(self):
+    def test_postgres_connection_requires_encrypted_tls_without_ca(self):
         url, args = _engine_url("postgresql", "db.example.edu", 5432, "school", "readonly", "secret")
-        self.assertEqual(url.query["sslmode"], "verify-full")
+        self.assertEqual(url.query["sslmode"], "require")
         self.assertEqual(args["connect_timeout"], 8)
+
+    def test_postgres_connection_verifies_tls_when_ca_is_provided(self):
+        ca = "-----BEGIN CERTIFICATE-----\\nexample\\n-----END CERTIFICATE-----"
+        url, _ = _engine_url("postgresql", "pooler.example.edu", 5432, "postgres", "reader.project", "secret", ca)
+        self.assertEqual(url.query["sslmode"], "verify-full")
+        self.assertEqual(url.query["sslrootcert"], ca)
+
+    def test_supabase_authentication_error_is_actionable(self):
+        from app.school_integrations import _connection_failure
+        code, message = _connection_failure(Exception("password authentication failed"))
+        self.assertEqual(code, "authentication_failed")
+        self.assertIn("role-name.project-ref", message)
 
 
 
