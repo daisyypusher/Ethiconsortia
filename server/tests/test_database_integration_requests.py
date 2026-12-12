@@ -10,6 +10,9 @@ class DatabaseIntegrationAssessmentTests(unittest.TestCase):
             {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database"},
         )
 
+    def test_rest_json_api_is_supported_without_database_request_assessment(self):
+        self.assertIsNone(assess_database_request("REST / JSON API", "unknown", "unknown"))
+
     def test_relational_engine_gets_read_only_connector_assessment(self):
         result = assess_database_request("IBM Db2", "cloud_managed", "yes")
         self.assertEqual(result["assessment_status"], "preliminary_complete")
