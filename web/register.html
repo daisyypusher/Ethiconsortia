@@ -14,164 +14,280 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 </head>
 <body>
 <button class="theme" id="theme" type="button" aria-label="Switch to dark mode" data-mode="light"><svg class="theme-icon" viewBox="0 0 48 48" aria-hidden="true"><g class="sun-rays" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path class="ray ray-1" d="M24 3v6"/><path class="ray ray-2" d="M24 39v6"/><path class="ray ray-3" d="m9.15 9.15 4.25 4.25"/><path class="ray ray-4" d="m34.6 34.6 4.25 4.25"/><path class="ray ray-5" d="M3 24h6"/><path class="ray ray-6" d="M39 24h6"/><path class="ray ray-7" d="m9.15 38.85 4.25-4.25"/><path class="ray ray-8" d="m34.6 13.4 4.25-4.25"/></g><circle class="sun-core" cx="24" cy="24" r="9.5"/><path class="moon-shape" d="M31.5 5.8A18.4 18.4 0 1 0 42.2 35 19.4 19.4 0 0 1 31.5 5.8Z"/></svg></button>
-<main class="card">
+<main class="card registration-card">
+  <div class="registration-progress" aria-label="Registration progress">
+    <span id="progress-1" aria-current="step"></span><span id="progress-2"></span><span id="progress-3"></span><span id="progress-4"></span>
+  </div>
 
-  <section id="s1">
+  <section class="registration-step" id="step-type">
     <h1>Create account</h1>
-    <p class="sub">Who are you?</p>
+    <p class="sub">First, choose your account type.</p>
     <div class="cards">
       <button class="type" type="button" data-role="student">Student<small>Connect with your school community</small></button>
-      <button class="type" type="button" data-role="staff">Professor, Supervisor, or Administrator<small>Verify with your school-issued code.</small></button>
+      <button class="type" type="button" data-role="staff">Employee<small>For professors, supervisors, and administrators</small></button>
     </div>
     <p class="foot">Have an account? <a href="index.html">Sign in</a></p>
     <p class="foot">Representing a school? <a href="school-registration.html">Register your institution</a></p>
   </section>
 
-  <section id="s2" hidden>
-    <button class="back" id="back" type="button">← Back</button>
-    <h1 id="title">Student</h1>
-    <form id="f" novalidate>
-      <div id="schoolbox">
-        <label for="school-search">School</label>
-        <input id="school-search" type="search" placeholder="Search your school" autocomplete="off" aria-controls="school">
-        <select id="school" required aria-label="Choose your school"><option value="">Loading schools…</option></select>
-        <p class="helper" id="school-status" role="status" aria-live="polite">Choose a school to see verification availability.</p>
+  <section class="registration-step" id="step-email" hidden>
+    <button class="back" id="back-type" type="button">← Account type</button>
+    <h1>Email address</h1>
+    <p class="sub">Verify the email address you will use for your account.</p>
+    <label for="email">Email</label>
+    <div class="registration-field-action">
+      <input id="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" placeholder="you@example.com">
+      <button class="registration-verify" id="send-email-code" type="button" disabled>Verify</button>
+    </div>
+    <div id="email-code-box" hidden>
+      <label for="email-code">Six-digit verification code</label>
+      <div class="registration-field-action">
+        <input id="email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000">
+        <button class="registration-verify" id="confirm-email-code" type="button">Confirm</button>
       </div>
-      <div id="studentbox">
-        <label id="student-id-label" for="student-id">Student ID</label><input id="student-id" maxlength="128" autocomplete="off" placeholder="Enter your student ID" disabled>
-        <button class="show" id="lookup-student" type="button" disabled>Verify identity</button>
-        <p class="helper" id="student-preview">Verify your current enrollment.</p>
-      </div>
-      <div id="codebox" hidden>
-        <label id="staff-id-label" for="c">School staff identifier</label><input id="c" maxlength="100" autocomplete="off" autocapitalize="characters" placeholder="Enter your school identifier" disabled>
-        <button class="show" id="lookup-staff" type="button" disabled>Verify identity</button>
-        <p class="helper" id="staff-preview">Your code confirms your staff role.</p>
-      </div>
-      <label for="e">Email</label>
-      <div class="field"><input id="e" type="email" maxlength="254" autocomplete="email" autocapitalize="none">
-        <button class="show" id="send-email-code" type="button" disabled>Verify</button></div>
-      <div id="email-code-box" hidden>
-        <label for="email-code">Six-digit email code</label>
-        <div class="field"><input id="email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
-          <button class="show" id="confirm-email-code" type="button">Confirm</button></div>
-      </div>
-      <p class="helper" id="email-status" role="status" aria-live="polite">Verify your email before creating an account.</p>
-      <label for="u">Username</label>
-      <input id="u" maxlength="50" autocomplete="username" autocapitalize="none">
-      <p class="helper">Usernames and passwords are case-sensitive.</p>
-      <label for="p">Password</label>
-      <div class="field">
-        <input id="p" class="pw" type="password" maxlength="128" autocomplete="new-password">
-        <button class="show" id="show" type="button" aria-label="Show password">Show</button>
-      </div>
-      <label for="p2">Confirm password</label>
-      <input id="p2" type="password" maxlength="128" autocomplete="new-password">
-      <button class="btn" id="go" type="submit" disabled><span class="submit-label">Create account</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
-      <div class="status" id="st" role="status" aria-live="polite"></div>
-    </form>
+    </div>
+    <p class="helper" id="email-status" role="status" aria-live="polite">A verification code will be sent to this address.</p>
+    <div class="registration-actions">
+      <button class="back" id="back-email" type="button">Back</button>
+      <button class="btn" id="to-school" type="button" disabled>Continue</button>
+    </div>
   </section>
 
-</main>
-<script>
-var $=function(i){return document.getElementById(i)};
-var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,verifiedStaffCode=null,verifiedStudentId=null,verifiedSchoolId=null,resendTimer=null,schoolItems=[];
-var NAMES={student:"Student",staff:"School staff"};
+  <section class="registration-step" id="step-school" hidden>
+    <button class="back" id="back-school" type="button">← Email</button>
+    <h1>Verify your school identity</h1>
+    <p class="sub" id="identity-intro">Choose your school and verify your student identity.</p>
+    <label for="school-search">School</label>
+    <input id="school-search" type="search" placeholder="Search your school" autocomplete="off" aria-controls="school">
+    <select id="school" required aria-label="Choose your school"><option value="">Loading schools…</option></select>
+    <p class="helper" id="school-status" role="status" aria-live="polite">Choose a school to see verification availability.</p>
+    <label id="identity-label" for="identity">Student ID</label>
+    <div class="registration-field-action">
+      <input id="identity" maxlength="128" autocomplete="off" placeholder="Enter your student ID" disabled>
+      <button class="registration-verify" id="verify-identity" type="button" disabled>Verify</button>
+    </div>
+    <p class="helper" id="identity-status" role="status" aria-live="polite">Your school confirms your identity before account creation.</p>
 
+    <div class="registration-details" id="verified-details" hidden>
+      <h2>Verified school record</h2>
+      <p class="helper">These details come from your school's connected records.</p>
+      <div class="registration-name-grid">
+        <div><label for="first-name">First name</label><input id="first-name" readonly></div>
+        <div><label for="last-name">Last name</label><input id="last-name" readonly></div>
+        <div><label for="middle-initial">Middle initial</label><input id="middle-initial" readonly></div>
+        <div><label for="suffix">Suffix</label><input id="suffix" readonly></div>
+      </div>
+      <div class="registration-employee-meta" id="employee-details" hidden>
+        <div class="registration-meta-item"><small>Employee role</small><strong id="employee-role"></strong></div>
+        <div class="registration-meta-item" id="department-item"><small>Department</small><strong id="employee-department"></strong></div>
+      </div>
+    </div>
+    <div class="registration-actions">
+      <button class="back" id="back-credentials" type="button">Back</button>
+      <button class="btn" id="to-credentials" type="button" disabled>Continue</button>
+    </div>
+  </section>
+
+  <section class="registration-step" id="step-credentials" hidden>
+    <button class="back" id="back-credentials-step" type="button">← School verification</button>
+    <h1>Secure your account</h1>
+    <p class="sub">Choose a unique username and a strong password.</p>
+    <form id="registration-form" novalidate>
+      <label for="username">Username</label>
+      <input id="username" maxlength="50" autocomplete="username" autocapitalize="none" placeholder="Choose a username">
+      <p class="helper">Usernames and passwords are case-sensitive. Your username must be at least 3 characters.</p>
+      <label for="password">Password</label>
+      <div class="registration-field-action">
+        <input id="password" type="password" maxlength="128" autocomplete="new-password" placeholder="Create a password">
+        <button class="registration-verify" id="toggle-password" type="button">Show</button>
+      </div>
+      <ul class="password-rules" aria-label="Password requirements">
+        <li id="rule-length">At least 8 characters</li>
+        <li id="rule-uppercase">One uppercase letter</li>
+        <li id="rule-lowercase">One lowercase letter</li>
+        <li id="rule-number">One number</li>
+        <li id="rule-symbol">One symbol</li>
+      </ul>
+      <label for="confirm-password">Confirm password</label>
+      <input id="confirm-password" type="password" maxlength="128" autocomplete="new-password" placeholder="Enter your password again">
+      <p class="helper" id="confirm-status" role="status" aria-live="polite"></p>
+      <button class="btn" id="create-account" type="submit" disabled>
+        <span class="submit-label">Create account</span>
+        <svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg>
+      </button>
+      <div class="status" id="form-status" role="status" aria-live="polite"></div>
+    </form>
+  </section>
+</main>
+
+<script>
+var $=function(id){return document.getElementById(id)};
+var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,resendTimer=null,schoolItems=[];
+var verifiedIdentity=null,verifiedSchoolId=null,submitting=false;
+var steps=["step-type","step-email","step-school","step-credentials"];
 function setTheme(next){
   var button=$("theme"),dark=next==="dark";
-  button.classList.remove("animate-to-dark","animate-to-light");
-  void button.offsetWidth;
+  button.classList.remove("animate-to-dark","animate-to-light");void button.offsetWidth;
   button.classList.add(dark?"animate-to-dark":"animate-to-light");
-  button.dataset.mode=next;
-  button.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
+  button.dataset.mode=next;button.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
   document.documentElement.dataset.theme=next;
   try{localStorage.setItem("theme",next)}catch(e){}
   setTimeout(function(){button.classList.remove("animate-to-dark","animate-to-light")},950);
 }
 $("theme").dataset.mode=document.documentElement.dataset.theme||"light";
 $("theme").onclick=function(){setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark")};
-$("show").onclick=function(){
-  var p=$("p"),h=p.type==="password";
-  p.type=h?"text":"password";$("p2").type=p.type;
-  this.textContent=h?"Hide":"Show";
-  this.setAttribute("aria-label",h?"Hide password":"Show password");
-};
-
-function clearRoleFields(){["c","student-id"].forEach(function(i){$(i).value=""});verificationToken=null;verifiedEmail=null;challengeId=null;verifiedStaffCode=null;verifiedStudentId=null;verifiedSchoolId=null;$("email-code-box").hidden=true;$("email-status").textContent="Verify your email before creating an account.";$("go").disabled=true;$("staff-preview").textContent="Your school record determines your staff role.";$("student-preview").textContent="Your school verifies your current enrollment and supplies your registered name.";$("lookup-student").disabled=true;$("lookup-staff").disabled=true}
-function emailValid(){var em=$("e").value.trim();var at=em.indexOf("@");return at>0&&em.lastIndexOf(".")>at+1&&em.indexOf(" ")===-1}
-function selectedSchool(){return schoolItems.find(function(item){return String(item.school_id)===$("school").value})||null}
-function updateIdentityButtons(){var school=selectedSchool(),available=Boolean(school&&school.available);$("student-id").disabled=!available;$("c").disabled=!available;$("lookup-student").disabled=!(available&&role==="student"&&verificationToken);$("lookup-staff").disabled=!(available&&role==="staff"&&verificationToken)}
-function applySchoolConfig(){var school=selectedSchool();$("student-id-label").textContent=school&&school.student_identifier_label||"Student ID";$("student-id").placeholder=school&&school.student_identifier_placeholder||"Enter your student ID";$("staff-id-label").textContent=school&&school.employee_identifier_label||"School staff identifier";$("c").placeholder=school&&school.employee_identifier_placeholder||"Enter your school identifier";$("school-status").dataset.state=school?(school.available?"success":"error"):"";$("school-status").textContent=!school?"Choose a school to see verification availability.":school.available?"School verification is available.":"School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later."}
-function updateSchoolState(){applySchoolConfig();updateIdentityButtons();updateCreateButton()}
-function markSchoolUnavailable(){var school=selectedSchool();if(school){school.available=false;school.status_label="Temporarily unavailable";renderSchoolOptions();updateSchoolState()}}
-function renderSchoolOptions(){var select=$("school"),query=$("school-search").value.trim().toLocaleLowerCase(),current=select.value;select.innerHTML="";var first=document.createElement("option");first.value="";first.textContent="Choose your school";select.append(first);var matches=schoolItems.filter(function(item){return !query||item.name.toLocaleLowerCase().includes(query)});matches.forEach(function(item){var option=document.createElement("option");option.value=String(item.school_id);option.textContent=item.name+(item.available?"":" — Temporarily unavailable");select.append(option)});if(!matches.length){var empty=document.createElement("option");empty.value="";empty.textContent="No schools match your search";select.append(empty)}select.value=matches.some(function(item){return String(item.school_id)===current})?current:""}
-function handleSchoolChange(){verifiedStaffCode=null;verifiedStudentId=null;verifiedSchoolId=null;$("staff-preview").textContent="Verify your school identifier to continue.";$("student-preview").textContent="Verify your school identifier to continue.";updateSchoolState()}
-function updateCreateButton(){var staff=role==="staff",schoolId=$("school").value,school=selectedSchool(),username=$("u").value.trim(),password=$("p").value,confirmPassword=$("p2").value;var identityOk=staff?(Boolean($("c").value.trim())&&verifiedStaffCode===$("c").value.trim()&&verifiedSchoolId===schoolId):(Boolean($("student-id").value.trim())&&verifiedStudentId===$("student-id").value.trim()&&verifiedSchoolId===schoolId);var accountFieldsOk=username.length>=3&&emailValid()&&password.length>=8&&password===confirmPassword;$("go").disabled=!(role&&school&&school.available&&accountFieldsOk&&verificationToken&&verifiedEmail===$("e").value.trim().toLowerCase()&&schoolId&&identityOk)}
-$("e").addEventListener("input",function(){if(verifiedEmail!==$("e").value.trim().toLowerCase()){verificationToken=null;verifiedEmail=null;$("email-status").textContent="Verify your email before creating an account.";$("email-code-box").hidden=true;$("send-email-code").textContent="Verify";$("lookup-staff").disabled=true;$("lookup-student").disabled=true;verifiedStaffCode=null;updateCreateButton()}$("send-email-code").disabled=!emailValid()});
-$("c").addEventListener("input",function(){verifiedStaffCode=null;verifiedSchoolId=null;$("staff-preview").textContent="Verify your school-issued code to continue.";updateCreateButton()});
-$("student-id").addEventListener("input",function(){verifiedStudentId=null;verifiedSchoolId=null;$("student-preview").textContent="Verify your student ID to continue.";updateCreateButton()});
-$("school").addEventListener("change",handleSchoolChange);
-$("school-search").addEventListener("input",function(){var current=$("school").value;renderSchoolOptions();if(current!==$("school").value)handleSchoolChange()});
-["u","p","p2"].forEach(function(id){$(id).addEventListener("input",updateCreateButton)});
-fetch("/api/schools/available").then(function(r){if(!r.ok)throw Error("Schools are temporarily unavailable.");return r.json()}).then(function(d){schoolItems=d.items||[];renderSchoolOptions();$("school").disabled=!schoolItems.length;if(!schoolItems.length){$("school-status").textContent="No schools are registered yet."}updateSchoolState()}).catch(function(){$("school").innerHTML='<option value="">Schools are temporarily unavailable</option>';$("school").disabled=true;$("school-status").textContent="School verification is temporarily unavailable.";$("school-status").dataset.state="error";updateCreateButton()});
-$("send-email-code").onclick=async function(){if(!emailValid())return;$("send-email-code").disabled=true;$("email-status").textContent="Sending verification code…";try{var r=await fetch("/api/auth/email/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("e").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Could not send code.");challengeId=d.challenge_id;$("email-code-box").hidden=false;$("email-status").textContent="Code sent. It expires in five minutes.";$("email-code").focus();var left=30;$("send-email-code").textContent="Resend in "+left+"s";resendTimer=setInterval(function(){left--;if(left<=0){clearInterval(resendTimer);$("send-email-code").textContent="Resend";$("send-email-code").disabled=!emailValid()}else $("send-email-code").textContent="Resend in "+left+"s"},1000)}catch(e){$("email-status").textContent=e.message;$("send-email-code").disabled=!emailValid()}};
-$("confirm-email-code").onclick=async function(){if(!challengeId)return;$("email-status").textContent="Verifying code…";try{var r=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Verification failed.");verificationToken=d.verification_token;verifiedEmail=$("e").value.trim().toLowerCase();updateIdentityButtons();$("email-status").textContent="Email verified.";$("email-status").dataset.state="success";$("send-email-code").textContent="Verified";$("send-email-code").disabled=true;updateCreateButton()}catch(e){$("email-status").textContent=e.message}};
-$("lookup-staff").onclick=async function(){var code=$("c").value.trim(),schoolId=$("school").value;if(!code||!schoolId)return;$("staff-preview").textContent="Checking school record…";try{var r=await fetch("/api/auth/staff/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({school_id:Number(schoolId),code:code,email:verifiedEmail,verification_token:verificationToken})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Code not found.");verifiedStaffCode=code;verifiedSchoolId=schoolId;$("staff-preview").textContent=d.full_name+" · "+d.role.charAt(0).toUpperCase()+d.role.slice(1)+(d.department?" · "+d.department:"");updateCreateButton()}catch(e){if(String(e.message).toLowerCase().includes("temporarily unavailable"))markSchoolUnavailable();verifiedStaffCode=null;$("staff-preview").textContent=e.message;updateCreateButton()}};
-$("lookup-student").onclick=async function(){var studentId=$("student-id").value.trim(),schoolId=$("school").value;if(!studentId||!schoolId)return;$("student-preview").textContent="Checking enrollment…";try{var r=await fetch("/api/auth/student/preview",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({school_id:Number(schoolId),student_id:studentId,email:verifiedEmail,verification_token:verificationToken})});var d=await r.json();if(!r.ok)throw Error(d.detail||"Student ID not found.");verifiedStudentId=studentId;verifiedSchoolId=schoolId;$("student-preview").textContent=d.full_name+" · Enrollment verified";updateCreateButton()}catch(e){if(String(e.message).toLowerCase().includes("temporarily unavailable"))markSchoolUnavailable();verifiedStudentId=null;$("student-preview").textContent=e.message;updateCreateButton()}};
-function resetFormState(){
-  $("p").type="password";$("p2").type="password";
-  $("show").textContent="Show";
-  $("st").dataset.state="";$("st").textContent="";$("go").disabled=true;
-  if(resendTimer){clearInterval(resendTimer);resendTimer=null}
-  $("send-email-code").textContent="Verify";
+function showStep(index){
+  steps.forEach(function(id,i){$(id).hidden=i!==index;$("progress-"+(i+1)).toggleAttribute("aria-current",i===index)});
+  if(index===2){loadSchools();updateSchoolState()}
+  if(index===3){updatePasswordState();$("username").focus()}
 }
-document.querySelectorAll(".type").forEach(function(b){
-  b.onclick=function(){
-    role=b.dataset.role;clearRoleFields();resetFormState();
-    var staff=role!=="student";
-    $("title").textContent=NAMES[role];
-    $("codebox").hidden=!staff;
-    $("studentbox").hidden=staff;
-    $("s1").hidden=true;$("s2").hidden=false;
-    applySchoolConfig();updateIdentityButtons();
-    (staff?$("c"):$("student-id")).focus();
-  };
+function emailValid(){return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test($("email").value.trim())}
+function selectedSchool(){return schoolItems.find(function(item){return String(item.school_id)===$("school").value})||null}
+function clearIdentity(){
+  verifiedIdentity=null;verifiedSchoolId=null;$("identity").value="";$("identity-status").textContent="Your school confirms your identity before account creation.";$("identity-status").dataset.state="";
+  $("verified-details").hidden=true;$("to-credentials").disabled=true;
+  ["first-name","last-name","middle-initial","suffix","employee-role","employee-department"].forEach(function(id){$(id).value="";$(id).textContent=""});
+  $("employee-details").hidden=true;
+}
+function clearEmailVerification(){
+  verificationToken=null;verifiedEmail=null;challengeId=null;
+  if(resendTimer){clearInterval(resendTimer);resendTimer=null}
+  $("email-code-box").hidden=true;$("email-code").value="";
+  $("email-status").textContent="A verification code will be sent to this address.";$("email-status").dataset.state="";
+  $("send-email-code").textContent="Verify";$("send-email-code").disabled=!emailValid();
+  $("to-school").disabled=true;
+}
+function splitSchoolName(fullName){
+  var parts=String(fullName||"").trim().split(/\s+/).filter(Boolean),suffix="";
+  if(parts.length&&/^(jr\.?|sr\.?|ii|iii|iv|v)$/i.test(parts[parts.length-1]))suffix=parts.pop().replace(/\.$/,"");
+  var first=parts.length?parts.shift():"",last=parts.length?parts.pop():"";
+  var middle=parts.map(function(part){return part.charAt(0).toUpperCase()+"."}).join(" ");
+  return {first:first,last:last,middle:middle,suffix:suffix};
+}
+function showVerifiedDetails(data){
+  var name=splitSchoolName(data.full_name);
+  $("first-name").value=name.first;$("last-name").value=name.last;
+  $("middle-initial").value=name.middle;$("suffix").value=name.suffix;
+  var isEmployee=role==="staff";
+  $("employee-details").hidden=!isEmployee;
+  $("employee-role").textContent=isEmployee?String(data.role||"Employee").replace(/^\w/,function(c){return c.toUpperCase()}):"";
+  $("employee-department").textContent=data.department||"Not provided";
+  $("department-item").hidden=!data.department;
+  $("verified-details").hidden=false;
+  $("identity-status").textContent="Identity verified successfully.";
+  $("identity-status").dataset.state="success";
+  $("to-credentials").disabled=false;
+}
+function updateSchoolState(){
+  var school=selectedSchool(),available=Boolean(school&&school.available);
+  $("identity").disabled=!available;
+  $("verify-identity").disabled=!(available&&$("identity").value.trim());
+  $("identity-label").textContent=school?(role==="student"?(school.student_identifier_label||"Student ID"):(school.employee_identifier_label||"Employee number")):(role==="student"?"Student ID":"Employee number");
+  $("identity").placeholder=school?(role==="student"?(school.student_identifier_placeholder||"Enter your student ID"):(school.employee_identifier_placeholder||"Enter your employee number")):(role==="student"?"Enter your student ID":"Enter your employee number");
+  $("school-status").dataset.state=school?(available?"success":"error"):"";
+  $("school-status").textContent=!school?"Choose a school to see verification availability.":available?"School verification is available.":"School verification is temporarily unavailable. You cannot create an account using this school right now.";
+}
+function renderSchoolOptions(){
+  var select=$("school"),query=$("school-search").value.trim().toLocaleLowerCase(),current=select.value;
+  select.innerHTML="";var first=document.createElement("option");first.value="";first.textContent="Choose your school";select.append(first);
+  var matches=schoolItems.filter(function(item){return !query||item.name.toLocaleLowerCase().includes(query)});
+  matches.forEach(function(item){var option=document.createElement("option");option.value=String(item.school_id);option.textContent=item.name+(item.available?"":" — Temporarily unavailable");select.append(option)});
+  if(!matches.length){var empty=document.createElement("option");empty.value="";empty.textContent="No schools match your search";select.append(empty)}
+  select.value=matches.some(function(item){return String(item.school_id)===current})?current:"";
+}
+var schoolsLoaded=false,schoolsLoading=false;
+function loadSchools(){
+  if(schoolsLoaded||schoolsLoading)return;schoolsLoading=true;
+  fetch("/api/schools/available").then(function(r){if(!r.ok)throw Error("Schools are temporarily unavailable.");return r.json()})
+    .then(function(d){schoolItems=d.items||[];schoolsLoaded=true;renderSchoolOptions();$("school").disabled=!schoolItems.length;if(!schoolItems.length)$("school-status").textContent="No schools are registered yet.";updateSchoolState()})
+    .catch(function(){$("school").innerHTML='<option value="">Schools are temporarily unavailable</option>';$("school").disabled=true;$("school-status").textContent="School verification is temporarily unavailable.";$("school-status").dataset.state="error"})
+    .finally(function(){schoolsLoading=false});
+}
+function chooseRole(nextRole){
+  if(role!==nextRole){clearIdentity();$("school").value="";$("school-search").value="";$("identity-intro").textContent=nextRole==="student"?"Choose your school and verify your student identity.":"Choose your school and verify your employee identity."}
+  role=nextRole;showStep(1);
+}
+document.querySelectorAll(".type").forEach(function(button){button.onclick=function(){chooseRole(button.dataset.role)}});
+$("back-type").onclick=function(){showStep(0)};
+$("back-email").onclick=function(){showStep(0)};
+$("back-school").onclick=function(){showStep(1)};
+$("back-credentials").onclick=function(){showStep(2)};
+$("back-credentials-step").onclick=function(){showStep(2)};
+$("email").addEventListener("input",function(){
+  var email=$("email").value.trim().toLowerCase();
+  if(verifiedEmail!==email){clearEmailVerification();clearIdentity()}
+  $("send-email-code").disabled=!emailValid();
 });
-$("back").onclick=function(){
-  clearRoleFields();resetFormState();role=null;$("s2").hidden=true;$("s1").hidden=false;
-};
-
-$("f").onsubmit=async function(e){
-  e.preventDefault();
-  var st=$("st"),go=$("go"),staff=role!=="student";
-  function bad(m){st.dataset.state="error";st.textContent=m}
-  var u=$("u").value.trim(),p=$("p").value,em=$("e").value.trim();
-  if(!selectedSchool()||!selectedSchool().available)return bad("School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.");
-  if(staff&&!$("c").value.trim())return bad("Enter your school identifier.");
-  if(!verificationToken||verifiedEmail!==em.toLowerCase())return bad("Verify your email first.");
-  if(staff&&verifiedStaffCode!==$("c").value.trim())return bad("Verify your school-issued code first.");
-  if(!staff&&verifiedStudentId!==$("student-id").value.trim())return bad("Verify your student ID first.");
-  if(u.length<3)return bad("Username needs at least 3 characters.");
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return bad("Enter a valid email.");
-  if(p.length<8)return bad("Password needs at least 8 characters.");
-  if(p!==$("p2").value)return bad("Passwords don't match.");
-  go.disabled=true;go.classList.remove("is-success");go.classList.add("is-loading");go.querySelector(".submit-label").textContent="Creating account…";st.dataset.state="";st.textContent="";
+$("send-email-code").onclick=async function(){
+  if(!emailValid())return;
+  $("send-email-code").disabled=true;$("email-status").textContent="Sending verification code…";
   try{
-    var r=await fetch("/api/auth/register",{method:"POST",
-      headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({role:role,username:u,email:em,password:p,
-        full_name:"",
-        school_id:Number($("school").value),student_id:staff?null:$("student-id").value.trim(),
-        code:staff?$("c").value.trim():null,verification_token:verificationToken})});
-    if(!r.ok){
-      var d={};try{d=await r.json()}catch(x){}
-      throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");
-    }
-    go.classList.remove("is-loading");go.classList.add("is-success");go.querySelector(".submit-label").textContent="Created";setTimeout(function(){location.href="lobby.html"},700);      // register already started the session
-  }catch(err){go.classList.remove("is-loading","is-success");go.querySelector(".submit-label").textContent="Create account";bad(err.message||"Can't reach the server.");go.disabled=false}
+    var response=await fetch("/api/auth/email/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value.trim()})});
+    var data=await response.json();if(!response.ok)throw Error(data.detail||"Could not send code.");
+    challengeId=data.challenge_id;$("email-code-box").hidden=false;$("email-status").textContent="Code sent. It expires in five minutes.";$("email-code").focus();
+    var left=30;$("send-email-code").textContent="Resend in "+left+"s";
+    resendTimer=setInterval(function(){left--;if(left<=0){clearInterval(resendTimer);resendTimer=null;$("send-email-code").textContent="Resend";$("send-email-code").disabled=!emailValid()}else $("send-email-code").textContent="Resend in "+left+"s"},1000);
+  }catch(error){$("email-status").textContent=error.message;$("email-status").dataset.state="error";$("send-email-code").disabled=!emailValid()}
 };
-
-fetch("/api/auth/me").then(function(r){if(r.ok)location.replace("lobby.html")}).catch(function(){});
+$("confirm-email-code").onclick=async function(){
+  if(!challengeId)return;$("email-status").textContent="Verifying code…";
+  try{
+    var response=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});
+    var data=await response.json();if(!response.ok)throw Error(data.detail||"Verification failed.");
+    verificationToken=data.verification_token;verifiedEmail=$("email").value.trim().toLowerCase();
+    $("email-status").textContent="Email verified."; $("email-status").dataset.state="success";
+    $("send-email-code").textContent="Verified";$("send-email-code").disabled=true;$("to-school").disabled=false;
+  }catch(error){$("email-status").textContent=error.message;$("email-status").dataset.state="error"}
+};
+$("to-school").onclick=function(){if(verificationToken&&verifiedEmail===$("email").value.trim().toLowerCase())showStep(2)};
+$("school-search").addEventListener("input",function(){var current=$("school").value;renderSchoolOptions();if(current!==$("school").value){clearIdentity();updateSchoolState()}});
+$("school").addEventListener("change",function(){clearIdentity();updateSchoolState()});
+$("identity").addEventListener("input",function(){clearIdentity();$("verify-identity").disabled=!($("identity").value.trim()&&selectedSchool()&&selectedSchool().available);updateSchoolState()});
+$("verify-identity").onclick=async function(){
+  var identifier=$("identity").value.trim(),school=selectedSchool();if(!identifier||!school||!verificationToken)return;
+  $("verify-identity").disabled=true;$("identity-status").textContent=role==="student"?"Checking enrollment…":"Checking employee record…";$("identity-status").dataset.state="";
+  try{
+    var endpoint=role==="student"?"/api/auth/student/preview":"/api/auth/staff/preview";
+    var payload={school_id:Number(school.school_id),email:verifiedEmail,verification_token:verificationToken};
+    if(role==="student")payload.student_id=identifier;else payload.code=identifier;
+    var response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    var data=await response.json();if(!response.ok)throw Error(data.detail||"Identity could not be verified.");
+    verifiedIdentity={identifier:identifier,data:data};verifiedSchoolId=String(school.school_id);showVerifiedDetails(data);
+  }catch(error){verifiedIdentity=null;$("identity-status").textContent=error.message;$("identity-status").dataset.state="error";$("to-credentials").disabled=true}
+  finally{$("verify-identity").disabled=!($("identity").value.trim()&&selectedSchool()&&selectedSchool().available)}
+};
+$("to-credentials").onclick=function(){if(verifiedIdentity&&verifiedSchoolId===$("school").value)showStep(3)};
+function passwordChecks(value){
+  return {length:value.length>=8,uppercase:/[A-Z]/.test(value),lowercase:/[a-z]/.test(value),number:/\d/.test(value),symbol:/[^A-Za-z0-9]/.test(value)};
+}
+function updatePasswordState(){
+  var checks=passwordChecks($("password").value),keys={length:"rule-length",uppercase:"rule-uppercase",lowercase:"rule-lowercase",number:"rule-number",symbol:"rule-symbol"};
+  Object.keys(keys).forEach(function(key){$(keys[key]).classList.toggle("is-valid",checks[key])});
+  var confirm=$("confirm-password").value,match=Boolean(confirm)&&confirm===$("password").value;
+  $("confirm-status").textContent=!confirm?"":match?"Passwords match.":"Passwords do not match.";
+  $("confirm-status").dataset.state=confirm?(match?"success":"error"):"";
+  var valid=Object.keys(checks).every(function(key){return checks[key]});
+  $("create-account").disabled=!(valid&&match&&$("username").value.trim().length>=3&&verifiedIdentity&&verifiedSchoolId===$("school").value&&!submitting);
+}
+["password","confirm-password","username"].forEach(function(id){$(id).addEventListener("input",updatePasswordState)});
+$("toggle-password").onclick=function(){
+  var show=$("password").type==="password";$("password").type=show?"text":"password";$("confirm-password").type=show?"text":"password";
+  this.textContent=show?"Hide":"Show";
+};
+$("registration-form").onsubmit=async function(event){
+  event.preventDefault();updatePasswordState();if($("create-account").disabled||!verifiedIdentity)return;
+  submitting=true;var button=$("create-account"),status=$("form-status");button.disabled=true;button.classList.add("is-loading");button.querySelector(".submit-label").textContent="Creating account…";status.textContent="";status.dataset.state="";
+  var payload={role:role,username:$("username").value.trim(),email:verifiedEmail,password:$("password").value,full_name:verifiedIdentity.data.full_name||"",school_id:Number($("school").value),student_id:role==="student"?verifiedIdentity.identifier:null,code:role==="staff"?verifiedIdentity.identifier:null,verification_token:verificationToken};
+  try{
+    var response=await fetch("/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    if(!response.ok){var data={};try{data=await response.json()}catch(ignore){}throw Error(typeof data.detail==="string"?data.detail:"Check what you typed.");}
+    button.classList.remove("is-loading");button.classList.add("is-success");button.querySelector(".submit-label").textContent="Created";
+    setTimeout(function(){location.href="lobby.html"},700);
+  }catch(error){
+    button.classList.remove("is-loading","is-success");button.querySelector(".submit-label").textContent="Create account";status.textContent=error.message||"Can't reach the server.";status.dataset.state="error";submitting=false;updatePasswordState();
+  }
+};
+fetch("/api/auth/me").then(function(response){if(response.ok)location.replace("lobby.html")}).catch(function(){});
 </script>
 </body>
 </html>

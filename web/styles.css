@@ -223,3 +223,51 @@ input:focus-visible {
 @keyframes ring-fill{to{stroke-dashoffset:0}}
 @keyframes check-draw{to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){.submit-indicator *{animation:none!important;transition:none!important}.is-loading .ring-progress{stroke-dashoffset:0}.is-success .checkmark{stroke-dashoffset:0}}
+
+
+/* ---------- Four-step registration ---------- */
+.registration-card{width:min(100%,520px)}
+.registration-step{animation:registration-enter .24s ease both}
+.registration-step h1{margin-bottom:8px}
+.registration-step .sub{margin-bottom:20px}
+.registration-progress{display:flex;gap:6px;margin:0 0 28px}
+.registration-progress span{height:4px;flex:1;border-radius:999px;background:var(--hairline)}
+.registration-progress span[aria-current="step"]{background:var(--primary)}
+.registration-actions{display:flex;align-items:center;gap:12px;margin-top:24px}
+.registration-actions .btn{margin-top:0;flex:1}
+.registration-actions .back{min-height:44px;margin:0;padding:0 12px}
+.registration-field-action{display:flex;align-items:center;gap:8px}
+.registration-field-action input{flex:1;min-width:0}
+.registration-verify{flex:0 0 auto;min-height:44px;padding:0 18px;border:0;border-radius:9999px;background:var(--primary);color:#fff;font:400 14px var(--text);cursor:pointer;transition:transform .15s,opacity .15s}
+.registration-verify:active:not(:disabled){transform:scale(.95)}
+.registration-verify:disabled{opacity:.5;cursor:not-allowed}
+.registration-details{margin-top:22px;padding-top:18px;border-top:1px solid var(--hairline);animation:registration-enter .28s ease both}
+.registration-details h2{margin:0 0 4px;font:600 21px/1.2 var(--display);letter-spacing:-.3px}
+.registration-details .helper{margin-bottom:14px}
+.registration-name-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.registration-name-grid .optional-field{max-width:none}
+.registration-details input[readonly]{opacity:.9}
+.registration-employee-meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.registration-meta-item{min-width:0;padding:12px 14px;border-radius:11px;background:var(--canvas)}
+.registration-meta-item small{display:block;color:var(--muted);font-size:12px;margin-bottom:3px}
+.registration-meta-item strong{display:block;overflow-wrap:anywhere;font-size:14px}
+.password-rules{display:grid;gap:7px;margin:12px 2px 0;padding:0;list-style:none}
+.password-rules li{font-size:13px;line-height:1.35;color:var(--alert);text-shadow:0 0 8px rgba(227,0,0,.2);transition:color .15s,text-shadow .15s}
+.password-rules li::before{content:"○";display:inline-block;width:20px;font-weight:600}
+.password-rules li.is-valid{color:#16834a;text-shadow:0 0 8px rgba(22,131,74,.28)}
+.password-rules li.is-valid::before{content:"✓"}
+#identity-status[data-state="error"],#email-status[data-state="error"]{color:var(--alert)}
+#identity-status[data-state="success"],#email-status[data-state="success"]{color:#16834a}
+@keyframes registration-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){
+  .registration-card{width:min(100%,480px)}
+  .registration-step .sub{margin-bottom:16px}
+  .registration-name-grid{grid-template-columns:1fr 1fr;gap:0 10px}
+  .registration-field-action{gap:6px}
+  .registration-verify{padding-inline:14px}
+}
+@media(max-width:360px){
+  .registration-name-grid,.registration-employee-meta{grid-template-columns:1fr}
+  .registration-actions{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){.registration-step,.registration-details{animation:none}}

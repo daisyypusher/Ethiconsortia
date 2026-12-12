@@ -27,6 +27,23 @@ SCHOOL_ADAPTER = "demo_db"
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
+
+def password_policy_errors(password: str) -> list[str]:
+    """Return the registration password requirements that are not satisfied."""
+    errors = []
+    if len(password) < 8:
+        errors.append("at least 8 characters")
+    if not re.search(r"[A-Z]", password):
+        errors.append("one uppercase letter")
+    if not re.search(r"[a-z]", password):
+        errors.append("one lowercase letter")
+    if not re.search(r"\d", password):
+        errors.append("one number")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        errors.append("one symbol")
+    return errors
+
+
 class RegisterIn(BaseModel):
     full_name: str = Field(default="", max_length=100)
     username: str = Field(min_length=3, max_length=50)
@@ -318,6 +335,9 @@ async def register(body: RegisterIn, response: Response):
         raise HTTPException(400, "Enter a valid email.")
     if requested_role not in {"student", "staff"}:
         raise HTTPException(400, "Choose Student or Staff.")
+    password_errors = password_policy_errors(body.password)
+    if password_errors:
+        raise HTTPException(400, "Password must include " + ", ".join(password_errors) + ".")
     if not school_id:
         raise HTTPException(400, "Choose your school.")
     try:
