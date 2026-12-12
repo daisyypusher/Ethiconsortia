@@ -502,7 +502,7 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
     schema = table_parts[0] if len(table_parts) == 2 else (integration.get("schema_name") or None)
     url, connect_args = _engine_url(
         integration["database_engine"], integration["host"], int(integration["port"]),
-        integration["database_name"], integration["username"], integration["password"],
+        integration["database_name"], integration["username"], integration["password"], integration.get("sslrootcert", ""),
     )
     engine = create_engine(
         url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_timeout=8,
