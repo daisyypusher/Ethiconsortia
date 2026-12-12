@@ -132,6 +132,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _request_json(base_url: str, endpoint: str, method: str, request_parameter: str,
                   identifier: str, credentials: dict):
+    base_url = validate_api_base_url(base_url)
     endpoint = _validate_endpoint(endpoint)
     url = base_url.rstrip("/") + endpoint
     method = method.upper()
