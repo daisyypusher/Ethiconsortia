@@ -275,3 +275,10 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 @keyframes moon-to-sun{from{opacity:1;transform:rotate(0) scale(1)}to{opacity:0;transform:rotate(35deg) scale(.45)}}
 @keyframes sun-to-core{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){.theme.animate-to-dark .sun-core,.theme.animate-to-dark .moon-shape,.theme.animate-to-light .sun-core,.theme.animate-to-light .moon-shape{animation:none!important}}
+
+@media(prefers-reduced-motion:reduce){
+  .theme.animate-to-dark .sun-core{opacity:0;transform:scale(.72)}
+  .theme.animate-to-dark .moon-shape{opacity:1;transform:rotate(0) scale(1)}
+  .theme.animate-to-light .sun-core{opacity:1;transform:scale(1)}
+  .theme.animate-to-light .moon-shape{opacity:0;transform:rotate(-35deg) scale(.45)}
+}
