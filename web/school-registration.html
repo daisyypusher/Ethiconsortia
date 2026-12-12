@@ -38,7 +38,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <a href="index.html" class="quiet-link">Already have an account? Sign in</a>
     </div>
 
-    <form id="school-form" class="school-form" novalidate>
+    <form id="school-form" class="school-form" method="post" action="/api/schools/registrations" onsubmit="return false" novalidate>
       <div class="form-section">
         <h3>Institution details</h3>
         <div class="field full"><label for="school_name">Official school name</label><input id="school_name" name="school_name" maxlength="180" autocomplete="organization" required placeholder="e.g. Example University"></div>
