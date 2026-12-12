@@ -40,14 +40,45 @@ class SchoolVerifier(Protocol):
 _FIND_CODE = """
 select c.code_id, s.employee_no, s.full_name, s.role,
        s.department_id, s.department_name
-from staff_codes c
-join staff s on s.staff_id = c.staff_id
+from public.ethiconsortia_demo_staff_codes c
+join public.ethiconsortia_demo_staff s on s.staff_id = c.staff_id
 where c.code_hash = %s
   and c.used_at is null
   and c.expires_at > now()
   and s.is_active
-for update of c
 """
+
+_FIND_STUDENT = """
+select student_no, full_name, enrollment_status
+from public.ethiconsortia_demo_students
+where student_no = %s
+limit 2
+"""
+
+
+def _normalize_demo_staff_role(value: str) -> str:
+    role = str(value or "").strip().casefold()
+    return {"administrator": "admin", "admin": "admin",
+            "professor": "professor", "supervisor": "supervisor"}.get(role, role)
+
+
+async def _consume_staff_code(app_conn, school_id: int, code: str) -> None:
+    """Consume a school code in the app DB while keeping school records read-only."""
+    query = (
+        "insert into school_staff_code_redemptions(school_id,code_hash) "
+        "values (%s,%s) on conflict do nothing returning school_id"
+    )
+    params = (school_id, hash_code(code))
+    if app_conn is not None:
+        cur = await app_conn.execute(query, params)
+        if not await cur.fetchone():
+            raise CodeRejected()
+        return
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            cur = await conn.execute(query, params)
+            if not await cur.fetchone():
+                raise CodeRejected()
 
 
 class DbSchoolVerifier:
@@ -68,13 +99,16 @@ class DbSchoolVerifier:
                 row = await cur.fetchone()
                 if not row or (role is not None and row["role"] != role):
                     raise CodeRejected()
+                actual_role = _normalize_demo_staff_role(row["role"])
+                if role is not None and actual_role != str(role).strip().casefold():
+                    raise CodeRejected()
+                if actual_role not in {"professor", "admin", "supervisor"}:
+                    raise CodeRejected()
                 if consume:
-                    await conn.execute(
-                        "update staff_codes set used_at = now() where code_id = %s",
-                        (row["code_id"],))
+                    await _consume_staff_code(app_conn, self.school_id, code)
         finally:
             await conn.close()
-        return StaffRecord(str(row["employee_no"]), row["full_name"], row["role"],
+        return StaffRecord(str(row["employee_no"]), row["full_name"], actual_role,
                            row["department_id"], row["department_name"], self.school_id)
 
     async def verify_student(self, student_id: str) -> StudentRecord:
@@ -85,8 +119,7 @@ class DbSchoolVerifier:
         try:
             try:
                 cur = await conn.execute(
-                    "select student_no,full_name,enrollment_status from students "
-                    "where student_no=%s limit 2", (student_id,))
+                    _FIND_STUDENT, (student_id,))
                 rows = await cur.fetchall()
             except psycopg.errors.UndefinedTable:
                 raise CodeRejected()
@@ -133,24 +166,7 @@ class ExternalDbSchoolVerifier:
         if role is not None and actual_role != role:
             raise CodeRejected()
         if consume:
-            if app_conn is not None:
-                cur = await app_conn.execute(
-                    "insert into school_staff_code_redemptions(school_id,code_hash) "
-                    "values (%s,%s) on conflict do nothing returning school_id",
-                    (self.school_id, hash_code(code)),
-                )
-                if not await cur.fetchone():
-                    raise CodeRejected()
-            else:
-                async with pool.connection() as conn:
-                    async with conn.transaction():
-                        cur = await conn.execute(
-                            "insert into school_staff_code_redemptions(school_id,code_hash) "
-                            "values (%s,%s) on conflict do nothing returning school_id",
-                            (self.school_id, hash_code(code)),
-                        )
-                        if not await cur.fetchone():
-                            raise CodeRejected()
+            await _consume_staff_code(app_conn, self.school_id, code)
         return StaffRecord(
             str(row["ref"]), str(row["full_name"]), actual_role,
             str(row["department_id"]) if row.get("department_id") is not None else None,
