@@ -83,7 +83,7 @@ async def current_manager(request: Request):
 
 def _leader(manager):
     if manager["manager_role"] != "leader":
-        raise HTTPException(403, "Only the Leader can manage Manager accounts.")
+        raise HTTPException(403, "Only the Leader Manager can perform this action.")
     return manager
 
 
@@ -355,7 +355,7 @@ async def dashboard(manager=Depends(current_manager)):
             "select count(*) filter(where status='pending'), "
             "count(*) filter(where status='reviewing'), "
             "count(*) filter(where status='approved'), "
-            "count(*) filter(where status='declined') from school_registration_requests",
+            "count(*) filter(where status='declined') from school_registration_requests where deleted_at is null",
         )
         active = await _one(conn, "select count(*) from platform_managers where status='active'")
         leader, backup = await _settings(conn)
@@ -382,7 +382,7 @@ def _normalize_school_application_status(status: str | None) -> str | None:
 def _build_school_application_list_query(
     status: str | None, search: str, limit: int, offset: int
 ) -> tuple[str, tuple]:
-    filters = []
+    filters = ["deleted_at is null"]
     params = []
     if status is not None:
         filters.append("status = %s")
@@ -425,6 +425,32 @@ async def list_school_applications(status: str | None = None, q: str = "", limit
     return {"items":[dict(zip(fields, row)) for row in rows]}
 
 
+@router.delete("/schools/{registration_id}")
+async def delete_school_application(registration_id: int, manager=Depends(current_manager)):
+    _leader(manager)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select school_name,status from school_registration_requests "
+                "where registration_id=%s and deleted_at is null for update",
+                (registration_id,),
+            )
+            if not row:
+                raise HTTPException(404, "School application not found.")
+            await conn.execute(
+                "update school_registration_requests set deleted_at=now(),deleted_by=%s,updated_at=now() "
+                "where registration_id=%s and deleted_at is null",
+                (manager["manager_id"], registration_id),
+            )
+            await _audit(
+                conn, manager["manager_id"], "school_application.deleted",
+                "school_registration", registration_id,
+                {"school_name": row[0], "status": row[1], "deletion_type": "soft"},
+            )
+    return {"ok": True, "deleted": True}
+
+
 @router.get("/schools/{registration_id}")
 async def school_application(registration_id: int, manager=Depends(current_manager)):
     async with pool.connection() as conn:
@@ -433,7 +459,7 @@ async def school_application(registration_id: int, manager=Depends(current_manag
             "select registration_id, school_name, school_type, school_type_other, country, region, city, website, "
             "contact_name, contact_role, contact_email, contact_phone, database_type, database_version, "
             "integration_notes, status, created_at, updated_at, reviewed_by, reviewed_at, decline_reason "
-            "from school_registration_requests where registration_id=%s",
+            "from school_registration_requests where registration_id=%s and deleted_at is null",
             (registration_id,),
         )
     if not row:
@@ -457,7 +483,7 @@ async def decide_school_application(registration_id: int, body: SchoolDecisionIn
         async with conn.transaction():
             row = await _one(conn,
                 "select status,school_id,school_name,contact_email from school_registration_requests "
-                "where registration_id=%s for update", (registration_id,))
+                "where registration_id=%s and deleted_at is null for update", (registration_id,))
             if not row:
                 raise HTTPException(404, "School application not found.")
             school_id = row[1]
@@ -509,7 +535,7 @@ async def school_integration_status(registration_id: int, manager=Depends(curren
             "i.schema_name,i.last_test_status,i.last_tested_at,i.last_error_code,"
             "case when i.schema_mapping is null then false else true end "
             "from school_integrations i join school_registration_requests r using(registration_id) "
-            "where i.registration_id=%s", (registration_id,),
+            "where i.registration_id=%s and r.deleted_at is null", (registration_id,),
         )
     if not row:
         return {"configured": False}
@@ -525,9 +551,9 @@ async def resend_school_integration_access(registration_id: int, tasks: Backgrou
     async with pool.connection() as conn:
         async with conn.transaction():
             row = await _one(conn,
-                "select school_name,contact_email,status,school_id from school_registration_requests "
+                "select school_name,contact_email,status,school_id,deleted_at from school_registration_requests "
                 "where registration_id=%s for update", (registration_id,))
-            if not row:
+            if not row or row[4] is not None:
                 raise HTTPException(404, "School application not found.")
             if row[2] != "approved" or row[3] is None:
                 raise HTTPException(409, "Approve the school application before sending its setup link.")
@@ -551,7 +577,8 @@ async def activate_school_integration(registration_id: int, manager=Depends(curr
             row = await _one(
                 conn,
                 "select i.school_id,i.status,i.last_test_status,i.read_only_confirmed,i.schema_mapping,i.connection_method "
-                "from school_integrations i where i.registration_id=%s for update",
+                "from school_integrations i join school_registration_requests r using(registration_id) "
+                "where i.registration_id=%s and r.deleted_at is null for update of i",
                 (registration_id,),
             )
             if not row:
@@ -900,7 +927,7 @@ async def list_database_integration_requests(
     normalized = status.strip().lower() if status else ""
     if normalized and normalized not in DATABASE_INTEGRATION_REVIEW_STATUSES:
         raise HTTPException(400, "Choose a valid database integration request status.")
-    filters = []
+    filters = ["r.deleted_at is null"]
     params = []
     if normalized:
         filters.append("d.review_status=%s")
@@ -943,7 +970,8 @@ async def database_integration_request(request_id: int, manager=Depends(current_
             "d.hosting_model,d.api_available,d.documentation_url,d.technical_notes,d.assessment_status,"
             "d.assessment_result,d.review_status,d.reviewed_by,d.reviewed_at,d.reviewer_notes,d.created_at "
             "from school_database_integration_requests d "
-            "join school_registration_requests r using(registration_id) where d.request_id=%s",
+            "join school_registration_requests r using(registration_id) "
+            "where d.request_id=%s and r.deleted_at is null",
             (request_id,),
         )
     if not row:
@@ -971,7 +999,7 @@ async def decide_database_integration_request(
                 conn,
                 "select d.review_status,d.engine_name,d.registration_id,r.contact_email,r.school_name "
                 "from school_database_integration_requests d join school_registration_requests r using(registration_id) "
-                "where d.request_id=%s for update of d",
+                "where d.request_id=%s and r.deleted_at is null for update of d",
                 (request_id,),
             )
             if not row:
