@@ -1,6 +1,6 @@
 import unittest
 
-from app.school_onboarding import assess_database_request, DIRECT_DATABASE_ENGINES
+from app.school_onboarding import assess_database_request, DIRECT_DATABASE_ENGINES, SUPPORTED_DIRECT_INTEGRATIONS
 
 
 class DatabaseIntegrationAssessmentTests(unittest.TestCase):
@@ -10,8 +10,9 @@ class DatabaseIntegrationAssessmentTests(unittest.TestCase):
             {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database"},
         )
 
-    def test_rest_json_api_is_supported_without_database_request_assessment(self):
-        self.assertIsNone(assess_database_request("REST / JSON API", "unknown", "unknown"))
+    def test_rest_json_api_is_supported_without_being_a_database_engine(self):
+        self.assertIn("rest / json api", SUPPORTED_DIRECT_INTEGRATIONS)
+        self.assertNotIn("rest / json api", DIRECT_DATABASE_ENGINES)
 
     def test_relational_engine_gets_read_only_connector_assessment(self):
         result = assess_database_request("IBM Db2", "cloud_managed", "yes")
