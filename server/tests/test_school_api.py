@@ -4,6 +4,9 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 
 from app.config import settings
+from app.school_integrations import MappingIn
+from pydantic import ValidationError
+
 from app.school_api import (
     _json_path,
     decrypt_api_credentials,
@@ -49,6 +52,57 @@ class SchoolRestApiTests(unittest.TestCase):
         self.assertEqual(_json_path(value, "data.items[0].identity.id"), "S-100")
         self.assertEqual(_json_path(value, "$.data.items[0].identity.id"), "S-100")
         self.assertEqual(_json_path(value, "data.missing"), None)
+
+    def test_school_json_response_mapping_accepts_nested_paths(self):
+        mapping = {
+            "adapter": "rest_json",
+            "students": {
+                "identifier_label": "Student number",
+                "identifier_placeholder": "Enter your student number",
+                "record_path": "$.data.students[0]",
+                "id_path": "identity.studentNo",
+                "full_name_path": "profile.fullName",
+                "status_path": "enrollment.status",
+                "eligible_value": "enrolled",
+            },
+            "employees": {
+                "identifier_label": "Employee number",
+                "identifier_placeholder": "Enter your employee number",
+                "record_path": "data.employee",
+                "id_path": "employeeNo",
+                "full_name_path": "fullName",
+                "role_path": "job.role",
+                "active_path": "active",
+                "active_value": "true",
+            },
+        }
+        validated = MappingIn.model_validate({"token": "t" * 48, "mapping": mapping})
+        self.assertEqual(validated.mapping["students"]["record_path"], "$.data.students[0]")
+
+    def test_school_json_response_mapping_rejects_invalid_paths(self):
+        mapping = {
+            "adapter": "rest_json",
+            "students": {
+                "identifier_label": "Student number",
+                "identifier_placeholder": "Enter your student number",
+                "record_path": "data..students",
+                "id_path": "id",
+                "full_name_path": "name",
+                "status_path": "status",
+                "eligible_value": "enrolled",
+            },
+            "employees": {
+                "identifier_label": "Employee number",
+                "identifier_placeholder": "Enter your employee number",
+                "id_path": "id",
+                "full_name_path": "name",
+                "role_path": "role",
+                "active_path": "active",
+                "active_value": "true",
+            },
+        }
+        with self.assertRaises(ValidationError):
+            MappingIn.model_validate({"token": "t" * 48, "mapping": mapping})
 
     def test_api_credentials_are_encrypted_and_round_trip(self):
         encrypted = encrypt_api_credentials("api_key", "secret-key-value", "X-School-Key")
