@@ -146,7 +146,16 @@ def _request_json(base_url: str, endpoint: str, method: str, request_parameter: 
         url += ("&" if "?" in url else "?") + query
     else:
         headers["Content-Type"] = "application/json"
-        data = json.dumps({request_parameter: identifier}).encode("utf-8")
+        parts = request_parameter.split(".")
+        if not parts or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,78}", part) for part in parts):
+            raise RestApiError("invalid_request_mapping", "The configured API identifier request path is invalid.")
+        body = {}
+        current = body
+        for part in parts[:-1]:
+            current[part] = {}
+            current = current[part]
+        current[parts[-1]] = identifier
+        data = json.dumps(body).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=ssl.create_default_context()),
