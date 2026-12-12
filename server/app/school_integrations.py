@@ -318,13 +318,21 @@ class ApiSetupIn(SetupTokenIn):
             raise ValueError("Choose Bearer token or API key authentication.")
         return value
 
+    @field_validator("credential")
+    @classmethod
+    def validate_credential(cls, value):
+        if not value or any(ord(char) < 32 or ord(char) > 126 for char in value):
+            raise ValueError("Use a printable ASCII Bearer token or API key without control characters.")
+        return value
+
     @field_validator("api_key_header")
     @classmethod
     def validate_api_key_header(cls, value):
         value = value.strip()
         if (not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,78}", value)
                 or value.lower() in {"host", "content-length", "transfer-encoding", "connection",
-                                      "cookie", "set-cookie", "proxy-authorization", "proxy-connection"}):
+                                      "cookie", "set-cookie", "proxy-authorization", "proxy-connection",
+                                      "authorization", "content-type", "accept", "user-agent"}):
             raise ValueError("Enter a valid custom HTTP header name for the API key.")
         return value
 
