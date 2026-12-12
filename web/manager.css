@@ -73,3 +73,6 @@
 .deleted-application-record>.actions button{min-height:38px;padding:8px 14px}
 .manager-confirm-dialog input{width:100%;min-height:46px;margin-top:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
 @media(max-width:640px){.deleted-application-record>.actions{width:100%;margin-top:8px}.deleted-application-record>.actions button{flex:1}}
+
+/* Allow long school integration endpoints to wrap inside the review panel. */
+.integration-connection-target{overflow-wrap:anywhere;word-break:break-word}
