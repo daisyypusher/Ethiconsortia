@@ -141,7 +141,20 @@ async function openApplication(id){
       integrationMarkup=i.configured
         ?'<h3>Identity integration</h3><p>'+esc(i.status)+' · '+esc(integrationType)+' · '+esc(connectionTarget)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
         :'<h3>Identity integration</h3><p class="muted">Waiting for the school to configure its connection.</p>';
+      if(me?.manager_role==="leader" && a.status==="approved"){
+        integrationMarkup+=(i.support_revoked
+          ?'<button class="primary" id="reinstate-school">Reinstate school</button>'
+          :'<button class="quiet danger" id="revoke-school">Revoke school</button>');
+      }
     }catch(e){integrationMarkup='<p class="muted">Integration status is temporarily unavailable.</p>'}
+    if(me?.manager_role==="leader" && a.status==="approved" && !integrationMarkup.includes('id="revoke-school"') && !integrationMarkup.includes('id="reinstate-school"')){
+      try{
+        const state=await api("/schools/"+id+"/integration");
+        integrationMarkup+=(state.support_revoked
+          ?'<button class="primary" id="reinstate-school">Reinstate school</button>'
+          :'<button class="quiet danger" id="revoke-school">Revoke school</button>');
+      }catch(e){}
+    }
     integrationMarkup+='<button class="quiet" id="resend-integration-link">Resend school setup link</button>';
   }
   if(request!==applicationOpenRequest)return;
@@ -166,6 +179,20 @@ async function openApplication(id){
   d.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>decide(id,b.dataset.status));
   const activate=$("activate-integration");
   if(activate)activate.onclick=async()=>{if(!confirm("Activate identity verification for this school? Only the mapped student and employee fields will be queried."))return;activate.disabled=true;try{await api("/schools/"+id+"/integration/activate",{method:"POST"});await openApplication(id)}catch(e){$("decision-status").textContent=e.message;activate.disabled=false}};
+  const revoke=$("revoke-school");
+  if(revoke)revoke.onclick=async()=>{
+    if(!confirm("Revoke support for "+a.school_name+"? New signups will no longer be able to select it. Existing users must change institution before using the app; their authored content and history will be preserved."))return;
+    revoke.disabled=true;
+    try{await api("/schools/"+id+"/revoke",{method:"POST"});await openApplication(id)}
+    catch(e){$("decision-status").textContent=e.message;revoke.disabled=false}
+  };
+  const reinstate=$("reinstate-school");
+  if(reinstate)reinstate.onclick=async()=>{
+    if(!confirm("Reinstate "+a.school_name+"? Its approved application and integration must pass a live connection-health check."))return;
+    reinstate.disabled=true;
+    try{await api("/schools/"+id+"/reinstate",{method:"POST"});await openApplication(id)}
+    catch(e){$("decision-status").textContent=e.message;reinstate.disabled=false}
+  };
   const resend=$("resend-integration-link");
   if(resend)resend.onclick=async()=>{resend.disabled=true;try{await api("/schools/"+id+"/integration-access/resend",{method:"POST"});$("decision-status").textContent="A new setup link was emailed. The previous link is no longer valid."}catch(e){$("decision-status").textContent=e.message;resend.disabled=false}};
   d.querySelectorAll("button").forEach(b=>b.blur());
