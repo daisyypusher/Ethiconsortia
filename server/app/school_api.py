@@ -29,11 +29,14 @@ def _fernet():
         raise RestApiError("secure_storage_unavailable", "School API credential storage is unavailable.") from exc
 
 
-def encrypt_api_credentials(auth_type: str, credential: str, api_key_header: str) -> str:
+def encrypt_api_credentials(
+    auth_type: str, credential: str, api_key_header: str, project_api_key: str = ""
+) -> str:
     payload = json.dumps({
         "auth_type": auth_type,
         "credential": credential,
         "api_key_header": api_key_header,
+        "project_api_key": project_api_key,
     }, separators=(",", ":"))
     return _fernet().encrypt(("rest-json-v1:" + payload).encode("utf-8")).decode("ascii")
 
@@ -46,6 +49,10 @@ def decrypt_api_credentials(ciphertext: str) -> dict:
         value = json.loads(clear[len("rest-json-v1:"):])
         if value.get("auth_type") not in {"bearer", "api_key"} or not value.get("credential"):
             raise ValueError("Incomplete API credentials")
+        # Older saved integrations predate the separate Supabase project API key.
+        value.setdefault("project_api_key", "")
+        if not isinstance(value["project_api_key"], str):
+            raise ValueError("Invalid project API key")
         return value
     except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError, ValueError, TypeError) as exc:
         raise RestApiError("credential_decryption_failed", "The school's API credentials could not be opened.") from exc
@@ -137,6 +144,10 @@ def _request_json(base_url: str, endpoint: str, method: str, request_parameter: 
     url = base_url.rstrip("/") + endpoint
     method = method.upper()
     headers = {"Accept": "application/json", "User-Agent": "Ethiconsortia-School-Verification/1.0"}
+    # Supabase Edge Functions require the project API key independently of
+    # the function's custom bearer token.
+    if credentials.get("project_api_key"):
+        headers["apikey"] = credentials["project_api_key"]
     if credentials["auth_type"] == "bearer":
         headers["Authorization"] = "Bearer " + credentials["credential"]
     else:
