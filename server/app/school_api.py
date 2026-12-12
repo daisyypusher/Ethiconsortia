@@ -195,10 +195,12 @@ def test_api_connection(base_url: str, api_config: dict, credentials: dict) -> d
     results = {}
     for record_type in ("students", "employees"):
         config = api_config[record_type]
-        _request_json(
+        payload = _request_json(
             base_url, config["endpoint"], config["method"],
             config["request_parameter"], "__ethiconsortia_connection_test__", credentials,
         )
+        if not isinstance(payload, (dict, list)):
+            raise RestApiError("invalid_json_response", "The school API must return a JSON object or array.")
         results[record_type] = "connected"
     return {"api_version": "REST/JSON", "checks": results}
 
