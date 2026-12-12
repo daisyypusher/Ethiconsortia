@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);let me=null,applications=[],selected=null,accounts=[],applicationOpenRequest=0,selectedApplicationExpanded=true;
 async function api(path,options={}){const r=await fetch("/api/manager"+path,{credentials:"same-origin",headers:{"content-type":"application/json",...(options.headers||{})},...options});if(r.status===401){location.replace("/manager-login.html");throw Error("Sign in required.")}const d=r.status===204?null:await r.json().catch(()=>({}));if(!r.ok)throw Error(d?.detail||"Request failed.");return d}
-function view(name){document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
+function view(name){if(name==="deleted-applications"&&me?.manager_role!=="leader")return;document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!==name+"-view");document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));if(name==="applications")loadApplications();if(name==="deleted-applications"&&me.manager_role==="leader")loadDeletedApplications();if(name==="database-requests")loadDatabaseRequests();if(name==="audit")loadAudit();if(name==="accounts"&&me.manager_role==="leader")loadAccounts()}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function statusLabel(v){return String(v??"").replaceAll("_"," ").replace(/\b\w/g,c=>c.toUpperCase())}
 function statusIcon(v){return ({pending:"◷",reviewing:"◌",approved:"✓",declined:"×",all:"≡"})[v]||"•"}
@@ -89,7 +89,7 @@ function enhanceApplicationFilter(){
 async function init(){try{
 me=await api("/auth/me");
 $("identity").textContent=me.full_name+" · "+(me.manager_role==="leader"?"Leader":"Manager");
-if(me.manager_role==="leader")$("accounts-nav").hidden=false;
+if(me.manager_role==="leader"){$("accounts-nav").hidden=false;$("deleted-applications-nav").hidden=false;}
 const d=await api("/dashboard");
 $("stats").innerHTML=[["Pending",d.school_applications.pending],["Reviewing",d.school_applications.reviewing],["Approved",d.school_applications.approved],["Active Managers",d.active_managers]].map(x=>'<div class="stat"><strong>'+x[1]+'</strong><span>'+x[0]+'</span></div>').join("");
 $("leadership-copy").textContent=me.manager_role==="leader"?"You are the platform Leader. You can invite Managers, appoint a backup Leader, and transfer leadership.":"You have standard Manager access. You can review school applications and view platform audit history.";
@@ -190,6 +190,55 @@ $("delete-application-confirm").onclick=async()=>{
   }
 };
 $("application-filter").onchange=()=>{closeApplication("Choose a school from the updated status results.");loadApplications()};$("application-search").oninput=()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadApplications,250)};
+
+async function loadDeletedApplications(){
+  if(me?.manager_role!=="leader")return;
+  const q=$("deleted-application-search").value.trim();
+  const params=new URLSearchParams();if(q)params.set("q",q);
+  const query=params.toString();
+  const data=await api("/schools/deleted"+(query?"?"+query:""));
+  const list=$("deleted-application-list");
+  list.innerHTML=data.items.map(a=>'<article class="record deleted-application-record"><span><strong>'+esc(a.school_name)+'</strong><small>'+esc(statusLabel(a.status))+' · Deleted '+new Date(a.deleted_at).toLocaleString()+' · By '+esc(a.deleted_by_name||"Former Manager")+(a.school_id!==null?" · School identity retained":" · Not approved")+'</small></span><span class="actions"><button type="button" class="quiet" data-restore="'+a.registration_id+'">Restore</button><button type="button" class="quiet danger" data-permanent="'+a.registration_id+'" data-name="'+esc(a.school_name)+'">Delete permanently</button></span></article>').join("")||'<p class="muted">No deleted applications found.</p>';
+  list.querySelectorAll("[data-restore]").forEach(b=>b.onclick=()=>restoreDeletedApplication(Number(b.dataset.restore)));
+  list.querySelectorAll("[data-permanent]").forEach(b=>b.onclick=()=>openPermanentDeleteDialog(Number(b.dataset.permanent),b.dataset.name));
+}
+async function restoreDeletedApplication(id){
+  if(!confirm("Restore this school application? Its previous setup link remains revoked; the Leader can issue a new link if needed."))return;
+  try{
+    await api("/schools/"+id+"/restore",{method:"POST"});
+    await loadDeletedApplications();
+    await loadApplications();
+  }catch(e){alert(e.message)}
+}
+function openPermanentDeleteDialog(id,name){
+  const dialog=$("permanent-delete-application-dialog");
+  $("permanent-delete-application-name").textContent=name;
+  $("permanent-delete-application-error").textContent="";
+  $("permanent-delete-confirmation").value="";
+  $("permanent-delete-application-confirm").disabled=true;
+  dialog.dataset.registrationId=String(id);
+  dialog.showModal();
+}
+$("deleted-application-search").oninput=()=>{clearTimeout(window._deletedSearchTimer);window._deletedSearchTimer=setTimeout(loadDeletedApplications,250)};
+$("permanent-delete-confirmation").oninput=()=>{$("permanent-delete-application-confirm").disabled=$("permanent-delete-confirmation").value!=="DELETE"};
+$("permanent-delete-application-cancel").onclick=()=> $("permanent-delete-application-dialog").close();
+$("permanent-delete-application-confirm").onclick=async()=>{
+  const dialog=$("permanent-delete-application-dialog");
+  const id=Number(dialog.dataset.registrationId);
+  const button=$("permanent-delete-application-confirm");
+  if($("permanent-delete-confirmation").value!=="DELETE")return;
+  button.disabled=true;
+  $("permanent-delete-application-error").textContent="";
+  try{
+    await api("/schools/"+id+"/permanent",{method:"DELETE"});
+    dialog.close();
+    await loadDeletedApplications();
+    await loadApplications();
+  }catch(e){
+    $("permanent-delete-application-error").textContent=e.message;
+    button.disabled=false;
+  }
+};
 
 async function loadDatabaseRequests(){
   const q=$("database-request-search").value.trim();
