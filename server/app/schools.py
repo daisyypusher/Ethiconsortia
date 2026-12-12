@@ -14,6 +14,7 @@ from .school_integrations import (
     lookup_external_record,
     mark_school_integration_unavailable,
 )
+from .school_api import RestApiError, lookup_rest_record
 
 
 class CodeRejected(Exception):
@@ -203,6 +204,69 @@ class ExternalDbSchoolVerifier:
         )
 
 
+class RestApiSchoolVerifier:
+    """Configurable REST/JSON school identity verifier."""
+
+    def __init__(self, school_id: int):
+        self.school_id = school_id
+
+    async def _lookup(self, record_type: str, identifier: str):
+        try:
+            integration = await load_active_school_integration(self.school_id)
+            if integration.get("connection_method") != "api":
+                raise SchoolVerificationUnavailable()
+            row = await asyncio.to_thread(lookup_rest_record, integration, record_type, identifier)
+            return row, integration
+        except SchoolVerificationUnavailable:
+            raise
+        except RestApiError as exc:
+            try:
+                await mark_school_integration_unavailable(self.school_id, exc.code)
+            except Exception:
+                pass
+            raise SchoolVerificationUnavailable() from exc
+        except Exception as exc:
+            try:
+                await mark_school_integration_unavailable(self.school_id, "api_unavailable")
+            except Exception:
+                pass
+            raise SchoolVerificationUnavailable() from exc
+
+    async def verify_student(self, student_id: str) -> StudentRecord:
+        row, integration = await self._lookup("students", student_id)
+        mapping = integration["mapping"]["students"]
+        if not row or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold():
+            raise CodeRejected()
+        return StudentRecord(str(row["ref"]), str(row["full_name"]), self.school_id)
+
+    async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord:
+        row, integration = await self._lookup("employees", code)
+        mapping = integration["mapping"]["employees"]
+        if not row or str(row.get("active")).casefold() != str(mapping["active_value"]).casefold():
+            raise CodeRejected()
+        school_role = str(row.get("role") or "").strip()
+        role_values = mapping.get("role_values") or {
+            key: mapping.get(key + "_role_value")
+            for key in ("professor", "admin", "supervisor")
+            if mapping.get(key + "_role_value")
+        }
+        actual_role = next(
+            (app_role for app_role, school_value in role_values.items()
+             if str(school_value).casefold() == school_role.casefold()),
+            school_role.casefold(),
+        )
+        if actual_role not in {"professor", "admin", "supervisor"}:
+            raise CodeRejected()
+        if role is not None and actual_role != str(role).strip().casefold():
+            raise CodeRejected()
+        return StaffRecord(
+            str(row["ref"]), str(row["full_name"]), actual_role,
+            str(row["department_id"]) if row.get("department_id") is not None else None,
+            str(row["department_name"]) if row.get("department_name") is not None else None,
+            self.school_id,
+        )
+
+
 async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
     async with pool.connection() as conn:
         cur = await conn.execute(
@@ -216,6 +280,8 @@ async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
         return DbSchoolVerifier(settings.demo_school_database_url, school_id)
     if row[0] == "external_db":
         return ExternalDbSchoolVerifier(school_id)
+    if row[0] == "rest_api":
+        return RestApiSchoolVerifier(school_id)
     raise SchoolVerificationUnavailable()
 
 
