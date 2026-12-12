@@ -159,6 +159,7 @@ def _request_json(base_url: str, endpoint: str, method: str, request_parameter: 
         data = json.dumps(body).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
         urllib.request.HTTPSHandler(context=ssl.create_default_context()),
         _NoRedirect(),
     )
