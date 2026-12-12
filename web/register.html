@@ -235,6 +235,7 @@ $("confirm-email-code").onclick=async function(){
     var response=await fetch("/api/auth/email/confirm",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({challenge_id:challengeId,code:$("email-code").value.trim()})});
     var data=await response.json();if(!response.ok)throw Error(data.detail||"Verification failed.");
     verificationToken=data.verification_token;verifiedEmail=$("email").value.trim().toLowerCase();
+    if(resendTimer){clearInterval(resendTimer);resendTimer=null}
     $("email-status").textContent="Email verified."; $("email-status").dataset.state="success";
     $("send-email-code").textContent="Verified";$("send-email-code").disabled=true;$("to-school").disabled=false;
   }catch(error){$("email-status").textContent=error.message;$("email-status").dataset.state="error"}
