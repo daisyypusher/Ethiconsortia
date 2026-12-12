@@ -46,9 +46,10 @@
         <label>Student request method<select id="api-students-method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
         <label>Employee verification endpoint<input id="api-employees-endpoint" placeholder="/employees/verify" required maxlength="512"></label>
         <label>Employee request method<select id="api-employees-method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
-        <label class="wide">Identifier parameter name<input id="api-request-parameter" value="identifier" placeholder="identifier" required maxlength="80"></label>
+        <label>Student identifier request path<input id="api-students-request-parameter" value="identifier" placeholder="identifier or query.studentId" required maxlength="160"></label>
+        <label>Employee identifier request path<input id="api-employees-request-parameter" value="identifier" placeholder="identifier or query.employeeNo" required maxlength="160"></label>
       </div>
-      <p class="field-help">The identifier is sent as JSON for POST requests or as a query parameter for GET requests. Both endpoints must return JSON. Credentials are encrypted and are never shown again after saving.</p>
+      <p class="field-help">The identifier is sent as JSON for POST requests or as a query parameter for GET requests. Use dotted paths for nested POST properties. Both endpoints must return JSON. Credentials are encrypted and are never shown again after saving.</p>
       <button class="primary" type="submit" disabled><span class="submit-label">Save REST API settings</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </form>
     </div>
