@@ -36,12 +36,12 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 17px/1.47 var(-
 .add{color:var(--link);font-size:28px;font-weight:400}
 .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
 #theme{display:grid;place-items:center;padding:0;line-height:0}
-#theme .theme-icon{display:block;width:22px;height:22px;overflow:visible;flex:none}
-#theme .theme-sun,#theme .theme-moon{transform-box:fill-box;transform-origin:center;transition:opacity .36s cubic-bezier(.22,1,.36,1),transform .36s cubic-bezier(.22,1,.36,1),visibility 0s linear .36s}
-#theme .theme-sun{opacity:1;visibility:visible;transform:rotate(0deg) scale(1)}
-#theme .theme-moon{opacity:0;visibility:hidden;transform:rotate(-35deg) scale(.72)}
-#theme[data-mode="dark"] .theme-sun{opacity:0;visibility:hidden;transform:rotate(45deg) scale(.55)}
-#theme[data-mode="dark"] .theme-moon{opacity:1;visibility:visible;transform:rotate(0deg) scale(1);transition-delay:0s}
+#theme .theme-icon{display:block;width:24px;height:24px;margin:auto;overflow:visible;flex:none;transform:translate(.15px,.15px)}
+#theme .theme-sun,#theme .theme-moon{transform-box:fill-box;transform-origin:center;transition:opacity .28s cubic-bezier(.22,1,.36,1),transform .28s cubic-bezier(.22,1,.36,1)}
+#theme .theme-sun{display:block;opacity:1;transform:rotate(0deg) scale(1)}
+#theme .theme-moon{display:none;opacity:0;transform:rotate(-25deg) scale(.82)}
+:root[data-theme="dark"] #theme .theme-sun{display:none;opacity:0;transform:rotate(35deg) scale(.7)}
+:root[data-theme="dark"] #theme .theme-moon{display:block;opacity:1;transform:rotate(0deg) scale(1)}
 
 /* middle column */
 .subs{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--hairline);
