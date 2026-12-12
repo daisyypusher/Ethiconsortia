@@ -69,3 +69,5 @@
 #database-heading[hidden],#database-note[hidden],#api-connection-form[hidden],#connection-form[hidden],#api-key-header-field[hidden]{display:none!important}
 #api-connection-form .step-head{margin-top:0}
 #api-connection-form .field-help{margin:2px 0 20px}
+
+#table-list[hidden]{display:none!important}
