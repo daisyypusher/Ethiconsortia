@@ -63,9 +63,14 @@ function updateConnectionSubmit(){
  if(button&&!button.classList.contains("is-loading"))button.disabled=!connectionReady();
 }
 
+function needsSupabaseProjectApiKey(){
+ try{return new URL($("api-base-url").value.trim()).hostname.toLowerCase().endsWith(".supabase.co")}
+ catch{return false}
+}
 function apiConnectionReady(){
  const form=$("api-connection-form");
  return [...form.querySelectorAll("input[required]")].every(input=>input.checkValidity()&&String(input.value).trim())
+  && (!needsSupabaseProjectApiKey()||Boolean($("api-project-api-key").value.trim()))
   && Boolean($("api-students-endpoint").value.trim())
   && Boolean($("api-employees-endpoint").value.trim())
   && Boolean($("api-students-request-parameter").value.trim())
@@ -197,6 +202,7 @@ async function init(){
     $("api-key-header").value=i.api_config?.api_key_header||"X-API-Key";
     $("api-auth-type").dispatchEvent(new Event("change"));
     $("api-credential").placeholder="Re-enter the API credential to replace the saved one";
+    $("api-project-api-key").placeholder="Re-enter the Supabase project API key to replace the saved one";
    }else{
     $("engine").value=i.database_engine||"";
     $("engine").dispatchEvent(new Event("change"));
@@ -235,6 +241,7 @@ $("api-connection-form").onsubmit=async e=>{
    api_base_url:$("api-base-url").value.trim(),
    auth_type:$("api-auth-type").value,
    credential:$("api-credential").value,
+   project_api_key:$("api-project-api-key").value,
    api_key_header:$("api-key-header").value.trim()||"X-API-Key",
    students_endpoint:$("api-students-endpoint").value.trim(),
    employees_endpoint:$("api-employees-endpoint").value.trim(),
@@ -245,6 +252,7 @@ $("api-connection-form").onsubmit=async e=>{
    read_only_confirmed:$("api-readonly").checked
   },"PUT");
   $("api-credential").value="";
+  $("api-project-api-key").value="";
   lastTest=false;
   b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";
   status("REST API settings saved. Test both endpoints next.");
