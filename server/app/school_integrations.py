@@ -292,12 +292,93 @@ class DatabaseSetupIn(SetupTokenIn):
         return value
 
 
+class ApiSetupIn(SetupTokenIn):
+    api_base_url: str = Field(min_length=9, max_length=500)
+    auth_type: str
+    credential: str = Field(min_length=1, max_length=4096)
+    api_key_header: str = Field(default="X-API-Key", min_length=1, max_length=80)
+    students_endpoint: str = Field(min_length=2, max_length=512)
+    employees_endpoint: str = Field(min_length=2, max_length=512)
+    students_method: str = "POST"
+    employees_method: str = "POST"
+    request_parameter: str = Field(default="identifier", min_length=1, max_length=80)
+
+    @field_validator("api_base_url")
+    @classmethod
+    def validate_base_url(cls, value):
+        return validate_api_base_url(value)
+
+    @field_validator("auth_type")
+    @classmethod
+    def validate_auth_type(cls, value):
+        value = value.strip().lower()
+        if value not in {"bearer", "api_key"}:
+            raise ValueError("Choose Bearer token or API key authentication.")
+        return value
+
+    @field_validator("api_key_header")
+    @classmethod
+    def validate_api_key_header(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,78}", value):
+            raise ValueError("Enter a valid HTTP header name for the API key.")
+        return value
+
+    @field_validator("students_endpoint", "employees_endpoint")
+    @classmethod
+    def validate_endpoint_path(cls, value):
+        if (not value.startswith("/") or value.startswith("//") or "://" in value
+                or "?" in value or "#" in value or ".." in value.split("/") or len(value) > 512):
+            raise ValueError("Endpoints must be relative HTTPS paths beginning with /.")
+        return value
+
+    @field_validator("students_method", "employees_method")
+    @classmethod
+    def validate_method(cls, value):
+        value = value.strip().upper()
+        if value not in {"GET", "POST"}:
+            raise ValueError("Use GET or POST for school identity verification.")
+        return value
+
+    @field_validator("request_parameter")
+    @classmethod
+    def validate_request_parameter(cls, value):
+        value = value.strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,78}", value):
+            raise ValueError("Use a simple JSON property or query parameter name.")
+        return value
+
+
 class MappingIn(SetupTokenIn):
     mapping: dict
 
     @field_validator("mapping")
     @classmethod
     def validate_mapping(cls, value):
+        if value.get("adapter") == "rest_json":
+            required_paths = {
+                "students": ("id_path", "full_name_path", "status_path", "eligible_value"),
+                "employees": ("id_path", "full_name_path", "role_path", "active_path", "active_value"),
+            }
+            for group, required in required_paths.items():
+                item = value.get(group)
+                if not isinstance(item, dict):
+                    raise ValueError("Map both student and employee JSON responses.")
+                for key in ("identifier_label", "identifier_placeholder"):
+                    display_value = item.get(key)
+                    if not isinstance(display_value, str) or not display_value.strip() or len(display_value.strip()) > 80:
+                        raise ValueError("Set a non-empty school-specific identifier label and placeholder (80 characters maximum).")
+                for key in required:
+                    field_value = item.get(key)
+                    if not isinstance(field_value, str) or not field_value.strip():
+                        raise ValueError("Complete every required JSON response path and eligibility value.")
+                for key in ("record_path", "id_path", "full_name_path", "status_path", "role_path",
+                            "active_path", "department_id_path", "department_name_path"):
+                    path = item.get(key)
+                    if path and (not isinstance(path, str) or len(path) > 160
+                                 or not re.fullmatch(r"\$?(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\])(?:\.(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]))*", path)):
+                        raise ValueError("Use simple JSON paths such as data.student.id or data.items[0].id.")
+            return value
         for group in ("students", "employees"):
             item = value.get(group)
             if not isinstance(item, dict):
