@@ -146,7 +146,7 @@ async function openApplication(id){
   }
   if(request!==applicationOpenRequest)return;
   const institutionType=a.school_type_other?a.school_type+" — "+a.school_type_other:a.school_type;
-  const detailMarkup='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",institutionType],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
+  const detailMarkup='<p class="eyebrow">APPLICATION #'+a.registration_id+'</p><h2>'+esc(a.school_name)+'</h2>'+status(a.status)+'<div class="detail-grid">'+[["School type",institutionType],["Location",[a.city,a.region,a.country].filter(Boolean).join(", ")],["Website",a.website],["Contact",a.contact_name+" · "+a.contact_role],["Email",a.contact_email],["Phone",a.contact_phone],["Database",a.database_type+" "+a.database_version],["Submitted",new Date(a.created_at).toLocaleString()]].map(x=>'<div><small>'+esc(x[0])+'</small><strong>'+esc(x[1]||"—")+'</strong></div>').join("")+'</div><h3>Integration notes</h3><p>'+esc(a.integration_notes||"No notes provided.")+'</p>'+(a.decline_reason?'<h3>Decline reason</h3><p>'+esc(a.decline_reason)+'</p>':'')+integrationMarkup+(me?.manager_role==="leader"?'<div class="actions"><button type="button" class="quiet danger" id="delete-application">Delete application</button></div>':'')+(a.status!=="approved"?'<div class="actions"><button class="quiet" data-status="reviewing">Mark reviewing</button><button class="primary" data-status="approved">Approve</button><button class="quiet danger" data-status="declined">Decline</button></div>':'')+'<p class="status" id="decision-status"></p>';
   d.innerHTML='<div class="application-detail-heading"><div><p class="eyebrow">SELECTED APPLICATION</p><h2>'+esc(a.school_name)+'</h2></div><button type="button" class="detail-collapse-toggle" id="application-collapse-toggle" aria-expanded="true"><span>Collapse details</span><span class="detail-collapse-chevron" aria-hidden="true"></span></button></div><div id="application-detail-content">'+detailMarkup+'</div>';
   const collapseButton=$("application-collapse-toggle");
   collapseButton.onclick=()=>{
@@ -154,6 +154,14 @@ async function openApplication(id){
     $("application-detail-content").hidden=!selectedApplicationExpanded;
     collapseButton.setAttribute("aria-expanded",String(selectedApplicationExpanded));
     collapseButton.querySelector("span").textContent=selectedApplicationExpanded?"Collapse details":"Expand details";
+  };
+  const deleteButton=$("delete-application");
+  if(deleteButton)deleteButton.onclick=()=>{
+    const dialog=$("delete-application-dialog");
+    $("delete-application-name").textContent=a.school_name;
+    $("delete-application-error").textContent="";
+    dialog.dataset.registrationId=String(id);
+    dialog.showModal();
   };
   d.querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>decide(id,b.dataset.status));
   const activate=$("activate-integration");
@@ -163,6 +171,24 @@ async function openApplication(id){
   d.querySelectorAll("button").forEach(b=>b.blur());
 }
 async function decide(id,status){let reason="";if(status==="declined"){reason=prompt("Enter the reason for declining this school application:")||"";if(!reason.trim())return}try{await api("/schools/"+id+"/decision",{method:"PATCH",body:JSON.stringify({status,decline_reason:reason})});await loadApplications();await openApplication(id)}catch(e){$("decision-status").textContent=e.message}}
+$("delete-application-cancel").onclick=()=> $("delete-application-dialog").close();
+$("delete-application-confirm").onclick=async()=>{
+  const dialog=$("delete-application-dialog");
+  const id=Number(dialog.dataset.registrationId);
+  const button=$("delete-application-confirm");
+  button.disabled=true;
+  $("delete-application-error").textContent="";
+  try{
+    await api("/schools/"+id,{method:"DELETE"});
+    dialog.close();
+    if(selected===id)closeApplication("This application was moved to deleted records. Its history and linked school setup remain retained.");
+    await loadApplications();
+  }catch(e){
+    $("delete-application-error").textContent=e.message;
+  }finally{
+    button.disabled=false;
+  }
+};
 $("application-filter").onchange=()=>{closeApplication("Choose a school from the updated status results.");loadApplications()};$("application-search").oninput=()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(loadApplications,250)};
 
 async function loadDatabaseRequests(){
