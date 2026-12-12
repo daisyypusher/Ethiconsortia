@@ -286,6 +286,7 @@ async def available_schools():
                 ") r on true "
                 "join school_integrations i on i.registration_id=r.registration_id "
                 "where s.is_active=true and s.support_revoked_at is null "
+                "and s.adapter in ('external_db','rest_api') "
                 "order by lower(s.name)")
             rows = await cur.fetchall()
 
