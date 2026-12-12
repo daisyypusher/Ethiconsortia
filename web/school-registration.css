@@ -263,3 +263,15 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 .submit{width:100%;min-height:48px;margin-top:16px}
 @media(max-width:640px){.registration-stepper{gap:8px;font-size:12px}}
 @media(prefers-reduced-motion:reduce){.step-progress-track span{transition:none}}
+
+
+/* Sequence the sun and crescent so the sun is gone before the moon appears. */
+.theme.animate-to-dark .sun-core{opacity:1;animation:sun-to-moon .56s ease both;transition:none}
+.theme.animate-to-dark .moon-shape{opacity:0;animation:moon-to-crescent .32s .56s cubic-bezier(.2,.8,.2,1) both;transition:none}
+.theme.animate-to-light .moon-shape{opacity:1;animation:moon-to-sun .32s ease both;transition:none}
+.theme.animate-to-light .sun-core{opacity:0;animation:sun-to-core .32s .32s cubic-bezier(.2,.8,.2,1) both;transition:none}
+@keyframes sun-to-moon{0%{opacity:1;transform:scale(1)}72%{opacity:1;transform:scale(.86)}100%{opacity:0;transform:scale(.62)}}
+@keyframes moon-to-crescent{from{opacity:0;transform:rotate(-35deg) scale(.45)}to{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes moon-to-sun{from{opacity:1;transform:rotate(0) scale(1)}to{opacity:0;transform:rotate(35deg) scale(.45)}}
+@keyframes sun-to-core{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.theme.animate-to-dark .sun-core,.theme.animate-to-dark .moon-shape,.theme.animate-to-light .sun-core,.theme.animate-to-light .moon-shape{animation:none!important}}
