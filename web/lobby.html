@@ -30,7 +30,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
               <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>
               <path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M2.2 12h2.1m15.4 0h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/>
             </g>
-            <path class="theme-moon" d="M20.1 15.2A8.5 8.5 0 0 1 8.8 3.9 8.7 8.7 0 1 0 20.1 15.2Z" fill="currentColor"/>
+            <path class="theme-moon" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.463.402.807a6.5 6.5 0 0 0 8.268 8.268c.344-.215.829-.003.803.397Z" fill="currentColor"/>
           </svg>
         </button>
       <button class="rail-btn" id="out" type="button" aria-label="Sign out" title="Sign out">⎋</button>
@@ -487,8 +487,11 @@ var JH={"Content-Type":"application/json"};
 var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
   emergency:"Emergency",other:"Other"};
 
-$("theme").onclick=function(){
-  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
+var themeButton=$("theme");
+themeButton.dataset.mode=document.documentElement.dataset.theme==="dark"?"dark":"light";
+themeButton.onclick=function(){
+  var n=themeButton.dataset.mode==="dark"?"light":"dark";
+  themeButton.dataset.mode=n;
   document.documentElement.dataset.theme=n;
   try{localStorage.setItem("theme",n)}catch(e){}
 };
