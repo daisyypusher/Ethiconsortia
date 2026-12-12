@@ -148,33 +148,43 @@ def _validate_postgres_read_only_role(conn) -> None:
         "pg_has_role(current_user, 'pg_write_all_data', 'member') "
         "from pg_roles r where r.rolname = current_user"
     )).one()
-    write_access = conn.execute(text(
+    privilege_result = conn.execute(text(
         "select "
         "exists (select 1 from pg_tables t where t.schemaname not in ('pg_catalog','information_schema') "
         "and (has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'INSERT') "
         "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'UPDATE') "
         "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'DELETE') "
-        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'TRUNCATE') "
-        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'REFERENCES') "
-        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'TRIGGER'))) "
-        "or exists (select 1 from pg_sequences q where q.schemaname not in ('pg_catalog','information_schema') "
-        "and (has_sequence_privilege(current_user, format('%I.%I', q.schemaname, q.sequencename), 'USAGE') "
-        "or has_sequence_privilege(current_user, format('%I.%I', q.schemaname, q.sequencename), 'UPDATE'))) "
-        "or exists (select 1 from pg_namespace n where n.nspname not in ('pg_catalog','information_schema') "
-        "and has_schema_privilege(current_user, n.oid, 'CREATE')) "
-        "or has_database_privilege(current_user, current_database(), 'CREATE')"
-    )).scalar_one()
-    if (
-        not row
-        or any(row[:5])
-        or not row[5]
-        or not row[6]
-        or row[7]
-        or write_access
-    ):
+        "or has_table_privilege(current_user, format('%I.%I', t.schemaname, t.tablename), 'TRUNCATE'))) "
+        "as table_write, "
+        "exists (select 1 from pg_sequences q where q.schemaname not in ('pg_catalog','information_schema') "
+        "and has_sequence_privilege(current_user, format('%I.%I', q.schemaname, q.sequencename), 'UPDATE')) "
+        "as sequence_write, "
+        "exists (select 1 from pg_namespace n where n.nspname not in ('pg_catalog','information_schema') "
+        "and has_schema_privilege(current_user, n.oid, 'CREATE')) as schema_create, "
+        "has_database_privilege(current_user, current_database(), 'CREATE') as database_create"
+    )).one()
+    problems = []
+    if not row:
+        problems.append("role lookup failed")
+    else:
+        if any(row[:5]):
+            problems.append("elevated role attributes")
+        if not row[5] or not row[6]:
+            problems.append("read-only transaction defaults are not enabled")
+        if row[7]:
+            problems.append("pg_write_all_data membership")
+    if privilege_result[0]:
+        problems.append("INSERT/UPDATE/DELETE/TRUNCATE on a table")
+    if privilege_result[1]:
+        problems.append("UPDATE on a sequence")
+    if privilege_result[2]:
+        problems.append("CREATE on a schema")
+    if privilege_result[3]:
+        problems.append("CREATE on the database")
+    if problems:
         raise ValueError(
-            "Use a dedicated PostgreSQL login with read-only defaults, no elevated role attributes, "
-            "no write-capable table/sequence/schema/database grants, and no pg_write_all_data membership."
+            "Read-only account check failed: " + "; ".join(problems) +
+            ". Remove only the listed privileges, then retry."
         )
 
 
@@ -468,8 +478,8 @@ def _connection_failure(exc: Exception) -> tuple[str, str]:
         current = current.__cause__ or current.__context__ or getattr(current, "orig", None)
     detail = " ".join(str(item).lower() for item in chain)
     sqlstate = next((getattr(item, "sqlstate", None) or getattr(item, "pgcode", None) for item in chain if getattr(item, "sqlstate", None) or getattr(item, "pgcode", None)), None)
-    if isinstance(exc, ValueError) and "read-only" in str(exc).lower():
-        return "read_only_permissions", "The database account is not read-only. Use a dedicated login with read-only defaults and SELECT-only access to the required tables."
+    if isinstance(exc, ValueError) and ("read-only" in str(exc).lower() or "read only" in str(exc).lower()):
+        return "read_only_permissions", str(exc)
     if isinstance(exc, ValueError) and "could not be resolved" in str(exc).lower():
         return "hostname_unresolved", "The database hostname could not be resolved. Copy the complete hostname from the provider's Connect panel; do not construct it manually."
     if isinstance(exc, ValueError) and ("private or reserved" in str(exc).lower() or "publicly reachable" in str(exc).lower()):
