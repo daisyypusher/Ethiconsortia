@@ -443,6 +443,11 @@ async def delete_school_application(registration_id: int, manager=Depends(curren
                 "where registration_id=%s and deleted_at is null",
                 (manager["manager_id"], registration_id),
             )
+            await conn.execute(
+                "update school_integration_setup_access set revoked_at=now() "
+                "where registration_id=%s and revoked_at is null",
+                (registration_id,),
+            )
             await _audit(
                 conn, manager["manager_id"], "school_application.deleted",
                 "school_registration", registration_id,
