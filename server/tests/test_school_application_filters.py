@@ -4,6 +4,7 @@ from fastapi import HTTPException
 
 from app.manager import (
     _build_school_application_list_query,
+    _build_deleted_school_application_list_query,
     _leader,
     _normalize_school_application_status,
 )
@@ -26,7 +27,7 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
             _normalize_school_application_status("archived")
         self.assertEqual(raised.exception.status_code, 400)
 
-    def test_only_leader_manager_can_soft_delete(self):
+    def test_only_leader_manager_can_soft_delete_restore_and_permanently_delete(self):
         leader = {"manager_role": "leader"}
         backup = {"manager_role": "backup"}
         self.assertIs(_leader(leader), leader)
@@ -34,6 +35,14 @@ class SchoolApplicationStatusFilterTests(unittest.TestCase):
             _leader(backup)
         self.assertEqual(raised.exception.status_code, 403)
 
+
+    def test_deleted_application_query_only_returns_deleted_records_and_includes_deleter(self):
+        query, params = _build_deleted_school_application_list_query("Biringan", 25, 5)
+        self.assertIn("r.deleted_at is not null", query.lower())
+        self.assertIn("left join platform_managers", query.lower())
+        self.assertIn("m.full_name", query.lower())
+        self.assertIn("r.school_name ilike %s", query.lower())
+        self.assertEqual(params, ("%Biringan%", "%Biringan%", "%Biringan%", "%Biringan%", 25, 5))
 
     def test_all_statuses_and_empty_search_omit_optional_filters(self):
         query, params = _build_school_application_list_query(None, "", 100, 0)
