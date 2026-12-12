@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Institution Settings · Ethiconsortia</title>
+<style>
+:root{font-family:"SF Pro Text",system-ui,-apple-system,BlinkMacSystemFont,sans-serif;color:#1d1d1f;background:#f5f5f7;font-size:17px;line-height:1.47}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:32px 20px}
+main{width:min(100%,560px);background:#fff;border:1px solid #e0e0e0;border-radius:18px;padding:36px}
+h1{font-family:"SF Pro Display",system-ui,sans-serif;font-size:34px;line-height:1.1;letter-spacing:-.374px;margin:0 0 12px;font-weight:600}
+p{margin:0 0 24px;color:#555}label{display:block;font-size:14px;font-weight:600;margin:18px 0 8px}
+select,input{width:100%;min-height:48px;border:1px solid #d2d2d7;border-radius:11px;padding:11px 14px;font:inherit;background:#fff;color:#1d1d1f}
+button{width:100%;min-height:48px;margin-top:24px;border:0;border-radius:9999px;background:#0066cc;color:#fff;font:inherit;cursor:pointer;padding:11px 22px}
+button:disabled{opacity:.55;cursor:not-allowed}
+.status{min-height:24px;margin-top:16px;font-size:14px;color:#555}.status.error{color:#b42318}
+.actions{display:flex;justify-content:space-between;align-items:center;margin-top:18px;font-size:14px}
+a{color:#0066cc;text-decoration:none}.required{font-size:13px;color:#777;margin-top:14px}
+@media(max-width:600px){body{padding:0;display:block;background:#fff}main{width:100%;min-height:100vh;border:0;border-radius:0;padding:36px 22px}h1{font-size:28px}}
+@media(min-width:601px) and (max-width:833px){main{padding:32px}}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Institution settings</h1>
+  <p id="description">Choose a supported institution and verify your school identity to continue.</p>
+  <form id="form">
+    <label for="school">Institution</label>
+    <select id="school" required disabled><option value="">Loading supported institutions…</option></select>
+    <label id="identity-label" for="identity">School identity</label>
+    <input id="identity" required autocomplete="off" spellcheck="false">
+    <button id="submit" type="submit" disabled>Change institution</button>
+  </form>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <div class="actions"><a href="/lobby.html" id="back" hidden>Back to Ethiconsortia</a><a href="/" id="signout">Sign out</a></div>
+  <p class="required">Your old room memberships and department-admin assignments will be removed. Your account, messages, files, and conversation history will be kept.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let me=null,schools=[];
+async function api(path,options={}){
+  const response=await fetch("/api/auth/"+path,{credentials:"same-origin",...options,
+    headers:{"Content-Type":"application/json",...(options.headers||{})}});
+  const data=response.status===204?null:await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:data.detail?.message||"The request could not be completed.");
+  return data;
+}
+function status(message,error=false){$("status").textContent=message;$("status").classList.toggle("error",error)}
+function updateSchool(){
+  const school=schools.find(item=>String(item.school_id)===$("school").value);
+  if(!school)return;
+  $("identity-label").textContent=me.role==="student"?school.student_identifier_label:school.employee_identifier_label;
+  $("identity").placeholder=me.role==="student"?school.student_identifier_placeholder:school.employee_identifier_placeholder;
+}
+async function init(){
+  try{
+    me=await api("me");
+    if(me.needs_institution_change){
+      $("title").textContent="Your institution is no longer supported";
+      $("description").textContent="Change to an approved institution with a verified, healthy connection to continue using Ethiconsortia.";
+    }else{
+      $("description").textContent="You can move your account to another supported institution. Verify your school identity to complete the change.";
+      $("back").hidden=false;
+    }
+    const data=await api("institution-options");
+    schools=data.items||[];
+    $("school").innerHTML='<option value="">Choose an institution</option>'+schools.map(item=>'<option value="'+item.school_id+'">'+String(item.name).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</option>').join("");
+    $("school").disabled=!schools.length;
+    $("submit").disabled=!schools.length;
+    if(!schools.length)status("No approved and connected institutions are available right now. Contact a Leader Manager or try again later.",true);
+    $("identity-label").textContent=me.role==="student"?"Student ID":"School-issued staff code";
+  }catch(error){
+    status(error.message,true);
+    if(/sign|session/i.test(error.message))location.replace("/");
+  }
+}
+$("school").addEventListener("change",updateSchool);
+$("form").addEventListener("submit",async event=>{
+  event.preventDefault();
+  const identity=$("identity").value.trim(),schoolId=Number($("school").value);
+  if(!schoolId||!identity)return;
+  $("submit").disabled=true;status("Verifying your new institution…");
+  const body={school_id:schoolId};
+  if(me.role==="student")body.student_id=identity;else body.code=identity;
+  try{await api("change-institution",{method:"POST",body:JSON.stringify(body)});status("Institution updated. Returning to Ethiconsortia…");location.replace("/lobby.html")}
+  catch(error){status(error.message,true);$("submit").disabled=false}
+});
+$("signout").addEventListener("click",async event=>{event.preventDefault();try{await api("logout",{method:"POST"})}finally{location.replace("/")}})
+init();
+</script>
+</body>
+</html>
