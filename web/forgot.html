@@ -13,7 +13,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<button class="theme" id="theme" type="button" aria-label="Switch light or dark mode">◐</button>
+<button class="theme" id="theme" type="button" aria-label="Switch to dark mode" data-mode="light"><svg class="theme-icon" viewBox="0 0 48 48" aria-hidden="true"><g class="sun-rays" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path class="ray ray-1" d="M24 3v6"/><path class="ray ray-2" d="M24 39v6"/><path class="ray ray-3" d="m9.15 9.15 4.25 4.25"/><path class="ray ray-4" d="m34.6 34.6 4.25 4.25"/><path class="ray ray-5" d="M3 24h6"/><path class="ray ray-6" d="M39 24h6"/><path class="ray ray-7" d="m9.15 38.85 4.25-4.25"/><path class="ray ray-8" d="m34.6 13.4 4.25-4.25"/></g><circle class="sun-core" cx="24" cy="24" r="9.5"/><path class="moon-shape" d="M31.5 5.8A18.4 18.4 0 1 0 42.2 35 19.4 19.4 0 0 1 31.5 5.8Z"/></svg></button>
 <main class="card">
   <h1>Forgot password</h1>
   <p class="sub">We'll email you a reset link.</p>
@@ -27,11 +27,18 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 </main>
 <script>
 var $=function(i){return document.getElementById(i)};
-$("theme").onclick=function(){
-  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
-  document.documentElement.dataset.theme=n;
-  try{localStorage.setItem("theme",n)}catch(e){}
-};
+function setTheme(next){
+  var button=$("theme"),dark=next==="dark";
+  button.classList.remove("animate-to-dark","animate-to-light");void button.offsetWidth;
+  button.classList.add(dark?"animate-to-dark":"animate-to-light");
+  button.dataset.mode=next;
+  button.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
+  document.documentElement.dataset.theme=next;
+  try{localStorage.setItem("theme",next)}catch(e){}
+  setTimeout(function(){button.classList.remove("animate-to-dark","animate-to-light")},950);
+}
+$("theme").dataset.mode=document.documentElement.dataset.theme||"light";
+$("theme").onclick=function(){setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark")};
 $("f").onsubmit=async function(e){
   e.preventDefault();
   var st=$("st"),go=$("go"),em=$("e").value.trim();
