@@ -7,6 +7,7 @@ from cryptography.fernet import Fernet
 
 from app.config import settings
 from app.school_integrations import MappingIn
+from app.schools import _is_eligible_student_status
 from pydantic import ValidationError
 
 from app.school_api import (
@@ -137,6 +138,27 @@ class SchoolRestApiTests(unittest.TestCase):
                 "api_key_header": "X-School-Key",
             },
         )
+
+
+class StudentEligibilityStatusTests(unittest.TestCase):
+    def test_active_and_enrolled_are_both_eligible(self):
+        mapping = {"eligible_value": "active, enrolled"}
+        self.assertTrue(_is_eligible_student_status("active", mapping))
+        self.assertTrue(_is_eligible_student_status("enrolled", mapping))
+
+    def test_eligibility_is_case_insensitive_and_trims_whitespace(self):
+        mapping = {"eligible_value": " active , ENROLLED "}
+        self.assertTrue(_is_eligible_student_status(" Active ", mapping))
+        self.assertTrue(_is_eligible_student_status("ENROLLED", mapping))
+
+    def test_inactive_or_unconfigured_status_is_rejected(self):
+        mapping = {"eligible_value": "active, enrolled"}
+        self.assertFalse(_is_eligible_student_status("inactive", mapping))
+        self.assertFalse(_is_eligible_student_status(None, mapping))
+
+    def test_legacy_single_status_mapping_remains_supported(self):
+        self.assertTrue(_is_eligible_student_status("enrolled", {"eligible_value": "enrolled"}))
+        self.assertFalse(_is_eligible_student_status("active", {"eligible_value": "enrolled"}))
 
 
 if __name__ == "__main__":
