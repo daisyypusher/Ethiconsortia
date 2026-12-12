@@ -97,7 +97,7 @@ class DbSchoolVerifier:
             async with conn.transaction():
                 cur = await conn.execute(_FIND_CODE, (hash_code(code),))
                 row = await cur.fetchone()
-                if not row or (role is not None and row["role"] != role):
+                if not row:
                     raise CodeRejected()
                 actual_role = _normalize_demo_staff_role(row["role"])
                 if role is not None and actual_role != str(role).strip().casefold():
