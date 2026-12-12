@@ -23,6 +23,8 @@ end $$;
 
 create index if not exists school_support_revocation_idx
   on public.schools (support_revoked_at) where support_revoked_at is not null;
+create index if not exists schools_support_revoked_by_idx
+  on public.schools (support_revoked_by) where support_revoked_by is not null;
 create index if not exists school_integration_health_idx
   on public.school_integrations (health_status, health_checked_at);
 
