@@ -470,13 +470,17 @@ def _connection_failure(exc: Exception) -> tuple[str, str]:
     sqlstate = next((getattr(item, "sqlstate", None) or getattr(item, "pgcode", None) for item in chain if getattr(item, "sqlstate", None) or getattr(item, "pgcode", None)), None)
     if isinstance(exc, ValueError) and "read-only" in str(exc).lower():
         return "read_only_permissions", "The database account is not read-only. Use a dedicated login with read-only defaults and SELECT-only access to the required tables."
+    if isinstance(exc, ValueError) and "could not be resolved" in str(exc).lower():
+        return "hostname_unresolved", "The database hostname could not be resolved. Copy the complete hostname from the provider's Connect panel; do not construct it manually."
+    if isinstance(exc, ValueError) and ("private or reserved" in str(exc).lower() or "publicly reachable" in str(exc).lower()):
+        return "network_unreachable", "This database host is private or reserved and cannot be reached from the hosted application. Use a publicly reachable provider endpoint or an approved network connector."
     if sqlstate in {"28P01", "28000"} or "password authentication failed" in detail or "authentication failed" in detail:
         return "authentication_failed", "The database rejected the username or password. For Supabase Session Pooler, custom roles use role-name.project-ref; copy the exact username from Connect."
     if sqlstate == "3D000" or "database does not exist" in detail:
         return "database_not_found", "The database name was not found. For Supabase, the default database is usually postgres; copy the database name from Connect."
     if sqlstate == "42501" or "permission denied" in detail or "insufficient privilege" in detail:
         return "insufficient_permissions", "The login connected, but lacks permission to inspect the selected schema or read its tables. Grant CONNECT, schema USAGE, and SELECT only on the required tables."
-    if any(word in detail for word in ("certificate verify failed", "certificate_unknown", "unknown ca", "ssl error", "tlsv")):
+    if any(word in detail for word in ("certificate verify failed", "certificate_unknown", "unknown ca", "root certificate", "certificate file", "ssl error", "tlsv")):
         return "tls_certificate_error", "TLS certificate verification failed. Paste the complete provider root CA PEM, or leave it blank to require encrypted TLS without certificate verification."
     if any(word in detail for word in ("timeout", "timed out", "connect_timeout")):
         return "connection_timeout", "The database host did not respond before timeout. Check the exact host, port, and outbound database access from the school network."
