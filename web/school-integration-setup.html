@@ -20,7 +20,7 @@
       <button class="primary" id="mode-database" type="button" aria-pressed="true">Direct database</button>
       <button class="secondary" id="mode-api" type="button" aria-pressed="false">REST / JSON API</button>
     </div>
-    <div class="step-head"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. TLS is required.</p></div></div>
+    <div class="step-head" id="database-heading"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. TLS is required.</p></div></div>
     <form id="connection-form">
       <div class="grid">
         <label class="engine-field">Database engine<select id="engine" class="engine-native" tabindex="-1" aria-hidden="true"><option value="">Choose database engine</option><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlserver">Microsoft SQL Server</option><option value="oracle">Oracle Database</option></select><button class="engine-trigger" id="engine-trigger" type="button" aria-required="true" aria-haspopup="listbox" aria-expanded="false" aria-controls="engine-options"><span id="engine-label">Choose database engine</span><span class="engine-chevron" aria-hidden="true"></span></button><div class="engine-menu" id="engine-options" role="listbox" aria-label="Database engines" hidden></div></label>
