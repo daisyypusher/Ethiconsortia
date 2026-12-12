@@ -321,8 +321,9 @@ class ApiSetupIn(SetupTokenIn):
     @field_validator("credential")
     @classmethod
     def validate_credential(cls, value):
-        if not value or any(ord(char) < 32 or ord(char) > 126 for char in value):
-            raise ValueError("Use a printable ASCII Bearer token or API key without control characters.")
+        if (not value or value != value.strip()
+                or any(char.isspace() or ord(char) < 32 or ord(char) > 126 for char in value)):
+            raise ValueError("Use a printable ASCII Bearer token or API key without whitespace or control characters.")
         return value
 
     @field_validator("api_key_header")
