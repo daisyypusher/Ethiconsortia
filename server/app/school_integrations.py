@@ -297,6 +297,7 @@ class ApiSetupIn(SetupTokenIn):
     auth_type: str
     credential: str = Field(min_length=1, max_length=4096)
     api_key_header: str = Field(default="X-API-Key", min_length=1, max_length=80)
+    read_only_confirmed: bool
     students_endpoint: str = Field(min_length=2, max_length=512)
     employees_endpoint: str = Field(min_length=2, max_length=512)
     students_method: str = "POST"
@@ -509,6 +510,8 @@ async def test_saved_connection(body: SetupTokenIn):
 
 @router.put("/setup/api")
 async def save_api_setup(body: ApiSetupIn):
+    if not body.read_only_confirmed:
+        raise HTTPException(400, "Both school API endpoints must be read-only identity lookups.")
     api_config = {
         "students": {
             "endpoint": body.students_endpoint, "method": body.students_method,
