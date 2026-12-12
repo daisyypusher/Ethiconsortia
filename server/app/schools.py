@@ -274,12 +274,23 @@ class RestApiSchoolVerifier:
 async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
     async with pool.connection() as conn:
         cur = await conn.execute(
-            "select s.adapter,s.is_active,s.support_revoked_at from schools s "
+            "select s.adapter,s.is_active,s.support_revoked_at,i.health_status,"
+            "coalesce(i.health_checked_at > now()-interval '60 seconds',false) "
+            "from schools s "
             "join school_registration_requests r on r.school_id=s.school_id "
-            "where s.school_id=%s and r.status='approved' and r.deleted_at is null limit 1", (school_id,))
+            "join school_integrations i on i.registration_id=r.registration_id "
+            "where s.school_id=%s and r.status='approved' and r.deleted_at is null "
+            "and i.status='active' and i.last_test_status='success' and i.schema_mapping is not null "
+            "order by i.updated_at desc limit 1", (school_id,))
         row = await cur.fetchone()
     if not row or not row[1] or row[2] is not None:
         raise SchoolVerificationUnavailable()
+    if row[3] == "unhealthy" and row[4]:
+        raise SchoolVerificationUnavailable()
+    if row[3] != "healthy" or not row[4]:
+        from .school_integrations import check_school_integration_health
+        if not await check_school_integration_health(school_id):
+            raise SchoolVerificationUnavailable()
     if row[0] == "demo_db":
         if not settings.demo_school_database_url:
             raise SchoolVerificationUnavailable()
