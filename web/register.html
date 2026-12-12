@@ -45,7 +45,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
       <label for="email-code-1">Six-digit verification code</label>
       <input id="email-code" type="hidden" value="">
       <div class="verification-code-inputs" role="group" aria-label="Six-digit email verification code">
-        <input class="verification-digit" id="email-code-1" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1 of 6">
+        <input class="verification-digit" id="email-code-1" type="text" inputmode="numeric" pattern="[0-9]" maxlength="6" autocomplete="one-time-code" aria-label="Digit 1 of 6">
         <input class="verification-digit" id="email-code-2" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="off" aria-label="Digit 2 of 6">
         <input class="verification-digit" id="email-code-3" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="off" aria-label="Digit 3 of 6">
         <input class="verification-digit" id="email-code-4" type="text" inputmode="numeric" pattern="[0-9]" maxlength="1" autocomplete="off" aria-label="Digit 4 of 6">
@@ -320,6 +320,7 @@ $("send-email-code").onclick=async function(){
   }catch(error){$("email-status").textContent=error.message;$("email-status").dataset.state="error";$("send-email-code").disabled=!emailValid()}
 };
 document.querySelectorAll(".verification-digit").forEach(function(input,index){
+  input.addEventListener("focus",function(){this.select()});
   input.addEventListener("input",function(){
     var value=this.value.replace(/\D/g,"");
     if(value.length>1){fillEmailCode(value,index);return}
