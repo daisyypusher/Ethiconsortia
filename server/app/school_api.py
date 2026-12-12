@@ -104,9 +104,19 @@ def _json_path(value, path: str):
         path = path[2:]
     elif path.startswith("$"):
         path = path[1:]
-    tokens = re.findall(r"(?:^|\.)([A-Za-z_][A-Za-z0-9_-]*)|\[(\d+)\]", path)
-    if not tokens or "".join((("." if i else "") + (a if a else "[" + b + "]")) for i, (a, b) in enumerate(tokens)) != path:
-        raise ValueError("Use a simple JSON path such as data.student.id or data.items[0].id.")
+    tokens = []
+    position = 0
+    while position < len(path):
+        if path[position] == ".":
+            position += 1
+            continue
+        match = re.match(r"([A-Za-z_][A-Za-z0-9_-]*)|\[(\d+)\]", path[position:])
+        if not match:
+            raise ValueError("Use a simple JSON path such as data.student.id or data.items[0].id.")
+        tokens.append(match.groups())
+        position += match.end()
+        if position < len(path) and path[position] not in ".[":
+            raise ValueError("Use a simple JSON path such as data.student.id or data.items[0].id.")
     current = value
     for key, index in tokens:
         try:
@@ -114,7 +124,6 @@ def _json_path(value, path: str):
         except (KeyError, IndexError, TypeError, ValueError):
             return None
     return current
-
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
