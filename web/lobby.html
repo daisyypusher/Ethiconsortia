@@ -11,7 +11,7 @@
 document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();
 </script>
 <meta name="description" content="Ethiconsortia — a focused space for school communities to connect and collaborate.">
-<link rel="stylesheet" href="lobby.css?v=theme-icon-3">
+<link rel="stylesheet" href="lobby.css?v=theme-animation-4">
 <!-- FLAG_SVG_DATA_START -->
 <!-- FLAG_SVG_DATA_END -->
 </head>
@@ -24,15 +24,12 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <div class="rail-foot">
       <button class="rail-btn" id="bell" type="button" aria-label="Flagged messages" title="Flagged messages" hidden>⚠<span class="badge-n" id="bell-n" hidden></span></button>
       <button class="rail-btn" id="inbox" type="button" aria-label="Private messages" title="Private messages" hidden>✉<span class="badge-n" id="inbox-n" hidden></span></button>
-      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode" title="Switch appearance">
-          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <g class="theme-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8">
-              <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"/>
-              <path d="M12 2.2v2.1M12 19.7v2.1M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M2.2 12h2.1m15.4 0h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/>
-            </g>
-            <path class="theme-moon" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.463.402.807a6.5 6.5 0 0 0 8.268 8.268c.344-.215.829-.003.803.397Z" fill="currentColor"/>
-          </svg>
-        </button>
+      <button class="rail-btn" id="theme" type="button" aria-label="Switch light or dark mode" title="Switch appearance" data-mode="light"><svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true"><g class="sun-rays" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+ <path class="ray ray-1" d="M12 2.2v2.1"/><path class="ray ray-2" d="M12 19.7v2.1"/>
+ <path class="ray ray-3" d="m4.9 4.9 1.5 1.5"/><path class="ray ray-4" d="m17.6 17.6 1.5 1.5"/>
+ <path class="ray ray-5" d="M2.2 12h2.1"/><path class="ray ray-6" d="M19.7 12h2.1"/>
+ <path class="ray ray-7" d="m4.9 19.1 1.5-1.5"/><path class="ray ray-8" d="m17.6 6.4 1.5-1.5"/>
+ </g><circle class="sun-core" cx="12" cy="12" r="3.6"/><path class="moon-shape" d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.463.402.807a6.5 6.5 0 0 0 8.268 8.268c.344-.215.829-.003.803.397Z"/></svg></button>
       <button class="rail-btn" id="out" type="button" aria-label="Sign out" title="Sign out">⎋</button>
     </div>
   </nav>
@@ -488,10 +485,18 @@ var TAGS={none:"No tag",announcement:"Announcement",question:"Question",
   emergency:"Emergency",other:"Other"};
 
 var themeButton=$("theme");
+themeButton.dataset.mode=document.documentElement.dataset.theme||"light";
 themeButton.onclick=function(){
-  var n=document.documentElement.dataset.theme==="dark"?"light":"dark";
-  document.documentElement.dataset.theme=n;
-  try{localStorage.setItem("theme",n)}catch(e){}
+  var next=document.documentElement.dataset.theme==="dark"?"light":"dark";
+  var dark=next==="dark";
+  themeButton.classList.remove("animate-to-dark","animate-to-light");
+  void themeButton.offsetWidth;
+  themeButton.classList.add(dark?"animate-to-dark":"animate-to-light");
+  themeButton.dataset.mode=next;
+  themeButton.setAttribute("aria-label",dark?"Switch to light mode":"Switch to dark mode");
+  document.documentElement.dataset.theme=next;
+  try{localStorage.setItem("theme",next)}catch(e){}
+  setTimeout(function(){themeButton.classList.remove("animate-to-dark","animate-to-light")},950);
 };
 
 async function api(path,opts){
