@@ -292,9 +292,7 @@ async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
         if not await check_school_integration_health(school_id):
             raise SchoolVerificationUnavailable()
     if row[0] == "demo_db":
-        if not settings.demo_school_database_url:
-            raise SchoolVerificationUnavailable()
-        return DbSchoolVerifier(settings.demo_school_database_url, school_id)
+        raise SchoolVerificationUnavailable()
     if row[0] == "external_db":
         return ExternalDbSchoolVerifier(school_id)
     if row[0] == "rest_api":
