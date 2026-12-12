@@ -504,6 +504,79 @@ async def test_saved_connection(body: SetupTokenIn):
     return {"ok": True, **result}
 
 
+@router.put("/setup/api")
+async def save_api_setup(body: ApiSetupIn):
+    api_config = {
+        "students": {
+            "endpoint": body.students_endpoint, "method": body.students_method,
+            "request_parameter": body.request_parameter,
+        },
+        "employees": {
+            "endpoint": body.employees_endpoint, "method": body.employees_method,
+            "request_parameter": body.request_parameter,
+        },
+    }
+    encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            access = await _authorized_setup(conn, body.token, lock=True)
+            await conn.execute(
+                "insert into school_integrations(registration_id,school_id,connection_method,database_engine,"
+                "host,port,database_name,schema_name,credentials_ciphertext,read_only_confirmed,api_config,"
+                "status,last_test_status,last_error_code,schema_mapping,updated_at) "
+                "values (%s,%s,'api','other',%s,443,'rest_json','',%s,true,%s,'draft','not_tested',null,null,now()) "
+                "on conflict (registration_id) do update set school_id=excluded.school_id,connection_method='api',"
+                "database_engine='other',host=excluded.host,port=443,database_name='rest_json',schema_name='',"
+                "credentials_ciphertext=excluded.credentials_ciphertext,read_only_confirmed=true,"
+                "api_config=excluded.api_config,schema_mapping=null,status='draft',last_test_status='not_tested',"
+                "last_error_code=null,updated_at=now()",
+                (access[0], access[1], body.api_base_url, encrypted, Jsonb(api_config)),
+            )
+    return {"ok": True, "message": "REST API settings saved securely. Test both endpoints next."}
+
+
+@router.post("/setup/api/test")
+async def test_saved_api_connection(body: SetupTokenIn):
+    async with pool.connection() as conn:
+        access = await _authorized_setup(conn, body.token)
+        integration = await _fetch_tuple(
+            conn,
+            "select connection_method,host,api_config,credentials_ciphertext "
+            "from school_integrations where registration_id=%s",
+            (access[0],),
+        )
+    if not integration or integration[0] != "api" or not integration[2]:
+        raise HTTPException(409, "Save the REST API settings first.")
+    try:
+        credentials = decrypt_api_credentials(integration[3])
+        result = await asyncio.to_thread(
+            test_api_connection, integration[1], integration[2], credentials,
+        )
+    except RestApiError as exc:
+        async with pool.connection() as conn:
+            await conn.execute(
+                "update school_integrations set status='failed',last_test_status='failed',"
+                "last_error_code=%s,last_tested_at=now(),updated_at=now() where registration_id=%s",
+                (exc.code, access[0]),
+            )
+        raise HTTPException(400, str(exc))
+    except Exception:
+        async with pool.connection() as conn:
+            await conn.execute(
+                "update school_integrations set status='failed',last_test_status='failed',"
+                "last_error_code='api_unavailable',last_tested_at=now(),updated_at=now() where registration_id=%s",
+                (access[0],),
+            )
+        raise HTTPException(400, "The school API connection test failed. Check the HTTPS endpoints, authentication, and JSON responses.")
+    async with pool.connection() as conn:
+        await conn.execute(
+            "update school_integrations set status='tested',last_test_status='success',"
+            "last_error_code=null,last_tested_at=now(),updated_at=now() where registration_id=%s",
+            (access[0],),
+        )
+    return {"ok": True, **result}
+
+
 @router.put("/setup/mapping")
 async def save_schema_mapping(body: MappingIn):
     async with pool.connection() as conn:
