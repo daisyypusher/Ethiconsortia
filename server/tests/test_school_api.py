@@ -1,5 +1,7 @@
+import io
 import unittest
-from unittest.mock import patch
+from urllib.error import HTTPError
+from unittest.mock import Mock, patch
 
 from cryptography.fernet import Fernet
 
@@ -9,6 +11,7 @@ from pydantic import ValidationError
 
 from app.school_api import (
     _json_path,
+    _request_json,
     decrypt_api_credentials,
     encrypt_api_credentials,
     validate_api_base_url,
@@ -103,6 +106,25 @@ class SchoolRestApiTests(unittest.TestCase):
         }
         with self.assertRaises(ValidationError):
             MappingIn.model_validate({"token": "t" * 48, "mapping": mapping})
+
+    @patch("app.school_api.validate_api_base_url", return_value="https://api.school.edu")
+    @patch("app.school_api.urllib.request.build_opener")
+    def test_json_404_is_a_valid_no_match_response(self, build_opener, _validate_url):
+        opener = Mock()
+        opener.open.side_effect = HTTPError(
+            "https://api.school.edu/students/verify",
+            404,
+            "Not Found",
+            {"Content-Type": "application/json"},
+            io.BytesIO(b'{"data":null}'),
+        )
+        build_opener.return_value = opener
+        result = _request_json(
+            "https://api.school.edu", "/students/verify", "POST", "identifier",
+            "missing-student", {"auth_type": "bearer", "credential": "token"},
+            allow_not_found=True,
+        )
+        self.assertEqual(result, {"data": None})
 
     def test_api_credentials_are_encrypted_and_round_trip(self):
         encrypted = encrypt_api_credentials("api_key", "secret-key-value", "X-School-Key")
