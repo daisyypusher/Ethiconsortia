@@ -301,7 +301,8 @@ class ApiSetupIn(SetupTokenIn):
     employees_endpoint: str = Field(min_length=2, max_length=512)
     students_method: str = "POST"
     employees_method: str = "POST"
-    request_parameter: str = Field(default="identifier", min_length=1, max_length=80)
+    students_request_parameter: str = Field(default="identifier", min_length=1, max_length=160)
+    employees_request_parameter: str = Field(default="identifier", min_length=1, max_length=160)
 
     @field_validator("api_base_url")
     @classmethod
@@ -342,12 +343,12 @@ class ApiSetupIn(SetupTokenIn):
             raise ValueError("Use GET or POST for school identity verification.")
         return value
 
-    @field_validator("request_parameter")
+    @field_validator("students_request_parameter", "employees_request_parameter")
     @classmethod
     def validate_request_parameter(cls, value):
         value = value.strip()
-        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,78}", value):
-            raise ValueError("Use a simple JSON property or query parameter name.")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,158}", value):
+            raise ValueError("Use a simple or dotted JSON property path, such as identifier or query.studentId.")
         return value
 
 
@@ -511,13 +512,15 @@ async def save_api_setup(body: ApiSetupIn):
     api_config = {
         "students": {
             "endpoint": body.students_endpoint, "method": body.students_method,
-            "request_parameter": body.request_parameter,
+            "request_parameter": body.students_request_parameter,
         },
         "employees": {
             "endpoint": body.employees_endpoint, "method": body.employees_method,
-            "request_parameter": body.request_parameter,
+            "request_parameter": body.employees_request_parameter,
         },
     }
+    api_config["auth_type"] = body.auth_type
+    api_config["api_key_header"] = body.api_key_header
     encrypted = encrypt_api_credentials(body.auth_type, body.credential, body.api_key_header)
     async with pool.connection() as conn:
         async with conn.transaction():
