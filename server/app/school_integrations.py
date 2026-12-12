@@ -320,8 +320,10 @@ class ApiSetupIn(SetupTokenIn):
     @classmethod
     def validate_api_key_header(cls, value):
         value = value.strip()
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,78}", value):
-            raise ValueError("Enter a valid HTTP header name for the API key.")
+        if (not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,78}", value)
+                or value.lower() in {"host", "content-length", "transfer-encoding", "connection",
+                                      "cookie", "set-cookie", "proxy-authorization", "proxy-connection"}):
+            raise ValueError("Enter a valid custom HTTP header name for the API key.")
         return value
 
     @field_validator("students_endpoint", "employees_endpoint")
@@ -376,7 +378,7 @@ class MappingIn(SetupTokenIn):
                             "active_path", "department_id_path", "department_name_path"):
                     path = item.get(key)
                     if path and (not isinstance(path, str) or len(path) > 160
-                                 or not re.fullmatch(r"\$?(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\])(?:\.(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]))*", path)):
+                                 or (path != "$" and not re.fullmatch(r"(?:\$\.)?(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\])(?:\.?(?:[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]))*", path))):
                         raise ValueError("Use simple JSON paths such as data.student.id or data.items[0].id.")
             return value
         for group in ("students", "employees"):
