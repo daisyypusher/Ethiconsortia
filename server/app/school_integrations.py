@@ -2,10 +2,12 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+import os
 import re
 import secrets
 import socket
 import ssl
+import tempfile
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
@@ -93,6 +95,20 @@ def _validate_public_host(host: str) -> None:
         raise ValueError("Direct connections to private or reserved network addresses are blocked for security.")
 
 
+
+def _write_sslrootcert(certificate: str) -> str:
+    """Write a supplied CA PEM to a private temporary file for libpq."""
+    handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".crt", delete=False)
+    try:
+        handle.write(certificate)
+        handle.flush()
+        path = handle.name
+    finally:
+        handle.close()
+    os.chmod(path, 0o600)
+    return path
+
+
 def _engine_url(engine: str, host: str, port: int, database: str, username: str, password: str, sslrootcert: str = ""):
     if engine == "postgresql":
         query = {"sslmode": "verify-full" if sslrootcert else "require"}
@@ -168,9 +184,10 @@ def _test_database(config: dict, username: str, password: str):
     schema = config.get("schema_name") or (
         "public" if engine_name == "postgresql" else "dbo" if engine_name == "sqlserver" else ""
     )
+    sslrootcert_path = _write_sslrootcert(config["sslrootcert"]) if engine_name == "postgresql" and config.get("sslrootcert") else ""
     url, connect_args = _engine_url(
         engine_name, config["host"], int(config["port"]),
-        config["database_name"], username, password, config.get("sslrootcert", ""),
+        config["database_name"], username, password, sslrootcert_path,
     )
     engine = create_engine(
         url, pool_pre_ping=True, pool_size=1, max_overflow=0,
@@ -216,6 +233,11 @@ def _test_database(config: dict, username: str, password: str):
                 }
     finally:
         engine.dispose()
+        if sslrootcert_path:
+            try:
+                os.unlink(sslrootcert_path)
+            except FileNotFoundError:
+                pass
 
 
 class SetupTokenIn(BaseModel):
@@ -500,9 +522,10 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
     table_parts = mapping["table"].split(".")
     table_name = table_parts[-1]
     schema = table_parts[0] if len(table_parts) == 2 else (integration.get("schema_name") or None)
+    sslrootcert_path = _write_sslrootcert(integration["sslrootcert"]) if integration["database_engine"] == "postgresql" and integration.get("sslrootcert") else ""
     url, connect_args = _engine_url(
         integration["database_engine"], integration["host"], int(integration["port"]),
-        integration["database_name"], integration["username"], integration["password"], integration.get("sslrootcert", ""),
+        integration["database_name"], integration["username"], integration["password"], sslrootcert_path,
     )
     engine = create_engine(
         url, pool_pre_ping=True, pool_size=1, max_overflow=0, pool_timeout=8,
@@ -576,3 +599,8 @@ def lookup_external_record(integration: dict, record_type: str, lookup_value: st
                 return {key: next(values) if column else None for key, column in columns.items()}
     finally:
         engine.dispose()
+        if sslrootcert_path:
+            try:
+                os.unlink(sslrootcert_path)
+            except FileNotFoundError:
+                pass
