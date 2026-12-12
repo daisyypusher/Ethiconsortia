@@ -168,6 +168,7 @@ class SchoolRestApiTests(unittest.TestCase):
     @patch("app.school_api.urllib.request.build_opener")
     def test_supabase_apikey_and_custom_bearer_are_sent_in_separate_headers(self, build_opener, _validate_url):
         response = MagicMock()
+        response.__enter__.return_value = response
         response.status = 200
         response.headers = {"Content-Type": "application/json"}
         response.read.return_value = b"{}"
