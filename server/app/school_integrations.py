@@ -678,26 +678,27 @@ async def load_active_school_integration(school_id: int) -> dict:
     async with pool.connection() as conn:
         row = await _fetch_tuple(
             conn,
-            "select i.database_engine,i.host,i.port,i.database_name,i.schema_name,"
-            "i.credentials_ciphertext,i.schema_mapping "
+            "select i.connection_method,i.database_engine,i.host,i.port,i.database_name,i.schema_name,"
+            "i.credentials_ciphertext,i.schema_mapping,i.api_config "
             "from school_integrations i join schools s using(school_id) "
             "where i.school_id=%s and i.status='active' and s.is_active=true limit 1",
             (school_id,),
         )
-    if not row or not row[6]:
+    if not row or not row[7]:
         raise HTTPException(404, "This school's identity integration is not active.")
-    username, password = _decrypt_credentials(row[5])
+    if row[0] == "api":
+        credentials = decrypt_api_credentials(row[6])
+        return {
+            "school_id": school_id, "connection_method": "api", "host": row[2],
+            "mapping": row[7], "api_config": row[8], "credentials": credentials,
+        }
+    username, password, sslrootcert = _decrypt_connection_credentials(row[6])
     return {
-        "school_id": school_id,
-        "database_engine": row[0],
-        "host": row[1],
-        "port": row[2],
-        "database_name": row[3],
-        "schema_name": row[4],
-        "username": username,
-        "password": password,
-        "sslrootcert": sslrootcert,
-        "mapping": row[6],
+        "school_id": school_id, "connection_method": "database",
+        "database_engine": row[1], "host": row[2], "port": row[3],
+        "database_name": row[4], "schema_name": row[5],
+        "username": username, "password": password, "sslrootcert": sslrootcert,
+        "mapping": row[7],
     }
 
 
