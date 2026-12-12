@@ -65,3 +65,11 @@
 .manager-confirm-dialog .status:empty{display:none}
 .manager-confirm-dialog button:disabled{opacity:.55;cursor:wait}
 @media(max-width:640px){.manager-confirm-dialog{padding:22px;border-radius:16px}.manager-confirm-dialog .actions{flex-direction:column-reverse}.manager-confirm-dialog .actions button{width:100%}}
+
+
+/* Deleted application actions remain usable at narrow widths. */
+.deleted-application-record{align-items:center;flex-wrap:wrap}
+.deleted-application-record>.actions{margin:0;flex:0 0 auto}
+.deleted-application-record>.actions button{min-height:38px;padding:8px 14px}
+.manager-confirm-dialog input{width:100%;min-height:46px;margin-top:8px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}
+@media(max-width:640px){.deleted-application-record>.actions{width:100%;margin-top:8px}.deleted-application-record>.actions button{flex:1}}
