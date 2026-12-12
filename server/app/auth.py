@@ -177,7 +177,7 @@ async def preview_staff_code(body: StaffPreviewIn):
     except SchoolVerificationUnavailable:
         raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     except CodeRejected:
-        raise HTTPException(400, "That school-issued code isn't valid.")
+        raise HTTPException(400, "That employee identifier isn't valid.")
     if staff.role not in {"professor", "admin", "supervisor"}:
         raise HTTPException(400, "That school-issued code isn't valid.")
     return {
@@ -322,7 +322,7 @@ async def register(body: RegisterIn, response: Response):
         raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     code = (body.code or "").strip()
     if requested_role == "staff" and not code:
-        raise HTTPException(400, "Staff accounts need a school-issued access code.")
+        raise HTTPException(400, "Enter your school's configured employee identifier.")
     if requested_role == "student" and (not body.student_id or not body.student_id.strip()):
         raise HTTPException(400, "Enter your student ID.")
     if requested_role == "student" and code:
@@ -362,7 +362,7 @@ async def register(body: RegisterIn, response: Response):
                         raise HTTPException(400, "That employee identifier isn't valid.")
                     role = staff.role
                     if role not in {"professor", "admin", "supervisor"}:
-                        raise HTTPException(400, "That code isn't valid.")
+                        raise HTTPException(400, "That employee identifier isn't valid.")
                     full_name = staff.full_name
                 else:
                     try:
@@ -392,8 +392,10 @@ async def register(body: RegisterIn, response: Response):
                 if staff:
                     try:
                         await verifier.redeem(code, role, consume=True, app_conn=conn)
+                    except SchoolVerificationUnavailable:
+                        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
                     except CodeRejected:
-                        raise HTTPException(400, "That code isn't valid.")
+                        raise HTTPException(400, "That employee identifier isn't valid.")
     except UniqueViolation as exc:
         constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
         if constraint == "users_school_identity_unique":
