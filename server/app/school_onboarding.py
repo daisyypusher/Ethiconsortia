@@ -298,9 +298,11 @@ async def available_schools():
         employee = mapping.get("employees") or {}
         if not student or not employee or (connection_method == "api" and not api_config):
             continue
-        if not health_fresh or health_status != "healthy":
-            if not await check_school_integration_health(school_id):
+        if health_fresh:
+            if health_status != "healthy":
                 continue
+        elif not await check_school_integration_health(school_id):
+            continue
         items.append({
             "school_id": school_id,
             "name": name,
