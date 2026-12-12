@@ -387,7 +387,7 @@
 
 
   function updateDatabaseRequestFields() {
-    const direct = new Set(["PostgreSQL", "MySQL", "MariaDB", "Microsoft SQL Server", "Oracle Database"]);
+    const direct = new Set(["PostgreSQL", "MySQL", "MariaDB", "Microsoft SQL Server", "Oracle Database", "REST / JSON API"]);
     const selected = databaseInput.value;
     const needsRequest = Boolean(selected) && selected !== "Not sure yet" && !direct.has(selected);
     requestFields.hidden = !needsRequest;
