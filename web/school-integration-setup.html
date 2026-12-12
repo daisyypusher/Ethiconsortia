@@ -16,6 +16,10 @@
   <section class="panel" id="setup-panel" hidden>
     <div class="setup-progress" id="setup-progress"><span class="active">01 Connection</span><i></i><span>02 Records</span></div>
     <div id="setup-connection-step">
+    <div class="connection-modes" role="group" aria-label="Connection method">
+      <button class="primary" id="mode-database" type="button" aria-pressed="true">Direct database</button>
+      <button class="secondary" id="mode-api" type="button" aria-pressed="false">REST / JSON API</button>
+    </div>
     <div class="step-head"><span class="step">01</span><div><h2>Database connection</h2><p>Use a dedicated read-only account. TLS is required.</p></div></div>
     <form id="connection-form">
       <div class="grid">
@@ -31,14 +35,30 @@
       <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
       <button class="primary" type="submit" disabled><span class="submit-label">Save connection</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </form>
+    <form id="api-connection-form" hidden>
+      <div class="step-head"><span class="step">01</span><div><h2>REST / JSON API</h2><p>Connect to your school's HTTPS API using a Bearer token or API key.</p></div></div>
+      <div class="grid">
+        <label class="wide">HTTPS API base URL<input id="api-base-url" type="url" placeholder="https://api.school.edu/v1" autocomplete="url" required maxlength="500"></label>
+        <label>Authentication<select id="api-auth-type"><option value="bearer">Bearer token</option><option value="api_key">API key</option></select></label>
+        <label id="api-key-header-field" hidden>API key header<input id="api-key-header" value="X-API-Key" maxlength="80" placeholder="X-API-Key"></label>
+        <label class="wide">Bearer token / API key<input id="api-credential" type="password" autocomplete="new-password" placeholder="Enter the school's API credential" required maxlength="4096"></label>
+        <label>Student verification endpoint<input id="api-students-endpoint" placeholder="/students/verify" required maxlength="512"></label>
+        <label>Student request method<select id="api-students-method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
+        <label>Employee verification endpoint<input id="api-employees-endpoint" placeholder="/employees/verify" required maxlength="512"></label>
+        <label>Employee request method<select id="api-employees-method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
+        <label class="wide">Identifier parameter name<input id="api-request-parameter" value="identifier" placeholder="identifier" required maxlength="80"></label>
+      </div>
+      <p class="field-help">The identifier is sent as JSON for POST requests or as a query parameter for GET requests. Both endpoints must return JSON. Credentials are encrypted and are never shown again after saving.</p>
+      <button class="primary" type="submit" disabled><span class="submit-label">Save REST API settings</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
+    </form>
     </div>
     <div id="setup-records-step" hidden>
     <button class="secondary setup-back" id="setup-back" type="button">Back to connection</button>
-    <div class="step-head second"><span class="step">02</span><div><h2>Find and map records</h2><p>Test the connection, then choose the student and employee fields.</p></div></div>
-    <button class="secondary" id="test-button" type="button">Test database connection</button>
+    <div class="step-head second"><span class="step">02</span><div><h2>Find and map records</h2><p>Test both endpoints, then map the student and employee JSON fields.</p></div></div>
+    <button class="secondary" id="test-button" type="button">Test connection</button>
     <p class="status" id="connection-status" role="status" aria-live="polite"></p>
     <div id="schema-result" hidden>
-      <p class="eyebrow">DATABASE STRUCTURE</p><p id="version" class="muted"></p>
+      <p class="eyebrow" id="schema-eyebrow">DATABASE STRUCTURE</p><p id="version" class="muted"></p>
       <div id="table-list" class="table-list"></div>
       <div class="step-head second"><span class="step">03</span><div><h2>Map identity records</h2><p>Map student and employee records independently. Set the exact registration label and placeholder each group should see; link a separate employee-identifier table when needed.</p></div></div>
       <form id="mapping-form">
