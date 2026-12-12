@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .config import settings
 from .db import pool
 from .mailer import send_mail
+from .school_integrations import check_school_integration_health
 
 router = APIRouter(prefix="/api/schools", tags=["school onboarding"])
 
@@ -272,40 +273,35 @@ async def available_schools():
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=tuple_row) as cur:
             await cur.execute(
-                "select s.school_id,s.name,s.adapter,s.is_active,i.status,i.last_test_status,i.schema_mapping,i.api_config "
-                "from schools s left join lateral ("
-                "select status,last_test_status,schema_mapping,api_config from school_integrations "
-                "where school_id=s.school_id order by updated_at desc limit 1"
-                ") i on true order by lower(s.name)")
+                "select s.school_id,s.name,i.connection_method,i.status,i.last_test_status,"
+                "i.schema_mapping,i.api_config,i.health_status,"
+                "coalesce(i.health_checked_at > now()-interval '60 seconds',false) "
+                "from schools s "
+                "join school_registration_requests r on r.school_id=s.school_id "
+                "join school_integrations i on i.registration_id=r.registration_id "
+                "where r.status='approved' and r.deleted_at is null "
+                "and s.is_active=true and s.support_revoked_at is null "
+                "and i.status='active' and i.last_test_status='success' "
+                "and i.schema_mapping is not null "
+                "order by lower(s.name)")
             rows = await cur.fetchall()
 
     items = []
     for row in rows:
-        school_id, name, adapter, active, integration_status, last_test_status, mapping, api_config = row
+        school_id, name, connection_method, integration_status, last_test_status, mapping, api_config, health_status, health_fresh = row
         mapping = mapping or {}
         student = mapping.get("students") or {}
         employee = mapping.get("employees") or {}
-        if adapter == "demo_db":
-            available = bool(active and settings.demo_school_database_url)
-        elif adapter == "external_db":
-            available = bool(
-                active and integration_status == "active"
-                and last_test_status == "success"
-                and student and employee
-            )
-        elif adapter == "rest_api":
-            available = bool(
-                active and integration_status == "active"
-                and last_test_status == "success"
-                and api_config and student and employee
-            )
-        else:
-            available = False
+        if not student or not employee or (connection_method == "api" and not api_config):
+            continue
+        if not health_fresh or health_status != "healthy":
+            if not await check_school_integration_health(school_id):
+                continue
         items.append({
             "school_id": school_id,
             "name": name,
-            "available": available,
-            "status_label": "Available" if available else "Temporarily unavailable",
+            "available": True,
+            "status_label": "Available",
             "student_identifier_label": student.get("identifier_label") or "Student ID",
             "student_identifier_placeholder": student.get("identifier_placeholder") or "Enter your student ID",
             "employee_identifier_label": employee.get("identifier_label") or "School-issued staff access code",
