@@ -139,7 +139,7 @@ async function openApplication(id){
       const integrationType=i.connection_method==="api"?"REST / JSON API":i.database_engine;
       const connectionTarget=i.connection_method==="api"?i.host:i.host+":"+i.port;
       integrationMarkup=i.configured
-        ?'<h3>Identity integration</h3><p>'+esc(i.status)+' · '+esc(integrationType)+' · '+esc(connectionTarget)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
+        ?'<h3>Identity integration</h3><p class="integration-connection-target">'+esc(i.status)+' · '+esc(integrationType)+' · '+esc(connectionTarget)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
         :'<h3>Identity integration</h3><p class="muted">Waiting for the school to configure its connection.</p>';
       if(me?.manager_role==="leader" && a.status==="approved"){
         integrationMarkup+=(i.support_revoked
