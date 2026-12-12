@@ -9,6 +9,7 @@
     <p class="eyebrow">SECURE SCHOOL SETUP</p>
     <h1>Connect your school's records.</h1>
     <p class="lead">Connect your existing database with read-only access.</p>
+    <p class="field-help">Supabase Session Pooler: use the exact host from Connect, port 5432, database postgres, and a dedicated reader username in role-name.project-ref format.</p>
     <p class="school-name" id="school-name">Checking your setup link…</p>
 
   </section>
@@ -25,6 +26,7 @@
         <label>Schema (optional)<input id="schema" maxlength="128" placeholder="public, dbo, or leave blank"></label>
         <label>Username<input id="username" autocomplete="username" placeholder="Enter database username" required maxlength="128"></label>
         <label class="wide">Password<input id="password" type="password" autocomplete="new-password" placeholder="Enter database password" required maxlength="2048"></label>
+        <label class="wide">TLS root CA certificate (optional)<textarea id="sslrootcert" rows="5" spellcheck="false" autocomplete="off" placeholder="Paste the complete Supabase root CA PEM to verify the server certificate. Leave blank to require encrypted TLS."></textarea><small class="field-help">Download the root CA from Project Settings → Database → SSL Configuration. With a certificate, the connection verifies the certificate and hostname. Without one, TLS encryption is still required.</small></label>
       </div>
       <label class="confirm"><input id="readonly" type="checkbox" required><span>I confirm this database account has read-only access to the records needed for verification.</span></label>
       <button class="primary" type="submit" disabled><span class="submit-label">Save connection</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
