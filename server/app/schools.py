@@ -150,6 +150,19 @@ class DbSchoolVerifier:
             await conn.close()
 
 
+def _is_eligible_student_status(status, mapping: dict) -> bool:
+    """Match one or more configured eligible enrollment statuses (case-insensitive)."""
+    configured = mapping.get("eligible_values", mapping.get("eligible_value", ""))
+    if isinstance(configured, str):
+        candidates = configured.split(",")
+    elif isinstance(configured, (list, tuple, set)):
+        candidates = configured
+    else:
+        candidates = []
+    eligible = {str(value).strip().casefold() for value in candidates if str(value).strip()}
+    return str(status or "").strip().casefold() in eligible
+
+
 class ExternalDbSchoolVerifier:
     def __init__(self, school_id: int):
         self.school_id = school_id
@@ -175,7 +188,7 @@ class ExternalDbSchoolVerifier:
         row, integration = await self._lookup("students", student_id)
         mapping = integration["mapping"]["students"]
         if (not row or row.get("ref") is None or not str(row.get("full_name") or "").strip()
-                or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold()):
+                or not _is_eligible_student_status(row.get("status"), mapping)):
             raise CodeRejected()
         return StudentRecord(str(row["ref"]), str(row["full_name"]), self.school_id)
 
@@ -238,7 +251,7 @@ class RestApiSchoolVerifier:
         row, integration = await self._lookup("students", student_id)
         mapping = integration["mapping"]["students"]
         if (not row or row.get("ref") is None or not str(row.get("full_name") or "").strip()
-                or str(row.get("status")).casefold() != str(mapping["eligible_value"]).casefold()):
+                or not _is_eligible_student_status(row.get("status"), mapping)):
             raise CodeRejected()
         return StudentRecord(str(row["ref"]), str(row["full_name"]), self.school_id)
 
