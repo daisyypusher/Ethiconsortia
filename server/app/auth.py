@@ -566,8 +566,8 @@ async def change_institution(body: ChangeInstitutionIn, user=Depends(current_use
                 if old_school_id is not None:
                     async with conn.cursor(row_factory=tuple_row) as cur:
                         await cur.execute(
-                            "select room_id from rooms where school_id=%s and host_id=%s order by room_id",
-                            (old_school_id, user["user_id"]),
+                            "select room_id from rooms where host_id=%s and (school_id=%s or (school_id is null and department_id=%s)) order by room_id",
+                            (user["user_id"], old_school_id, old_department_id),
                         )
                         hosted_rooms = await cur.fetchall()
                     for (room_id,) in hosted_rooms:
@@ -592,13 +592,15 @@ async def change_institution(body: ChangeInstitutionIn, user=Depends(current_use
                             await conn.execute("update rooms set host_id=null where room_id=%s", (room_id,))
                     await conn.execute(
                         "delete from room_members rm using rooms r "
-                        "where rm.room_id=r.room_id and rm.user_id=%s and r.school_id=%s",
-                        (user["user_id"], old_school_id),
+                        "where rm.room_id=r.room_id and rm.user_id=%s "
+                        "and (r.school_id=%s or (r.school_id is null and r.department_id=%s))",
+                        (user["user_id"], old_school_id, old_department_id),
                     )
                     await conn.execute(
                         "delete from room_join_announcements a using rooms r "
-                        "where a.room_id=r.room_id and a.user_id=%s and r.school_id=%s",
-                        (user["user_id"], old_school_id),
+                        "where a.room_id=r.room_id and a.user_id=%s "
+                        "and (r.school_id=%s or (r.school_id is null and r.department_id=%s))",
+                        (user["user_id"], old_school_id, old_department_id),
                     )
                     await conn.execute(
                         "delete from admin_departments where user_id=%s and department_id in ("
