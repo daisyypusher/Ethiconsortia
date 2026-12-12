@@ -586,7 +586,9 @@ async def change_institution(body: ChangeInstitutionIn, user=Depends(current_use
                         if successor:
                             await conn.execute(
                                 "update room_members set room_role='host',can_send_messages=true,"
-                                "can_read_history=true,can_manage_members=true where room_id=%s and user_id=%s",
+                                "can_read_history=true,can_manage_members=true,"
+                                "can_manage_room_settings=true,can_forward_messages=true "
+                                "where room_id=%s and user_id=%s",
                                 (room_id, successor[0]),
                             )
                             await conn.execute("update rooms set host_id=%s where room_id=%s", (successor[0], room_id))
