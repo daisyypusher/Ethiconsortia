@@ -47,13 +47,14 @@ DATABASE_TYPES = {
     "OpenSearch",
     "Redis",
     "ClickHouse",
+    "REST / JSON API",
     "Not sure yet",
     "Other",
     "Other / not listed",
 }
 
 
-DIRECT_DATABASE_ENGINES = {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database"}
+DIRECT_DATABASE_ENGINES = {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database", "rest / json api"}
 
 
 def assess_database_request(engine_name: str, hosting: str, api_available: str) -> dict:
