@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 from psycopg.rows import tuple_row
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .config import settings
 from .db import pool
 from .mailer import send_mail
 
@@ -269,6 +270,37 @@ async def available_schools():
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=tuple_row) as cur:
             await cur.execute(
-                "select school_id,name from schools where is_active=true order by lower(name)")
+                "select s.school_id,s.name,s.adapter,s.is_active,i.status,i.last_test_status,i.schema_mapping "
+                "from schools s left join lateral ("
+                "select status,last_test_status,schema_mapping from school_integrations "
+                "where school_id=s.school_id order by updated_at desc limit 1"
+                ") i on true order by lower(s.name)")
             rows = await cur.fetchall()
-    return {"items":[{"school_id":row[0],"name":row[1]} for row in rows]}
+
+    items = []
+    for row in rows:
+        school_id, name, adapter, active, integration_status, last_test_status, mapping = row
+        mapping = mapping or {}
+        student = mapping.get("students") or {}
+        employee = mapping.get("employees") or {}
+        if adapter == "demo_db":
+            available = bool(active and settings.demo_school_database_url)
+        elif adapter == "external_db":
+            available = bool(
+                active and integration_status == "active"
+                and last_test_status == "success"
+                and student and employee
+            )
+        else:
+            available = False
+        items.append({
+            "school_id": school_id,
+            "name": name,
+            "available": available,
+            "status_label": "Available" if available else "Temporarily unavailable",
+            "student_identifier_label": student.get("identifier_label") or "Student ID",
+            "student_identifier_placeholder": student.get("identifier_placeholder") or "Enter your student ID",
+            "employee_identifier_label": employee.get("identifier_label") or "School-issued staff access code",
+            "employee_identifier_placeholder": employee.get("identifier_placeholder") or "Enter your school-issued identifier",
+        })
+    return {"items": items}

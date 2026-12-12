@@ -18,6 +18,7 @@ create table users (
   school_id              bigint references schools(school_id),
   email_verified_at      timestamptz,
   school_staff_ref       text,
+  school_identity_type   text check (school_identity_type is null or school_identity_type in ('student','employee')),
   school_department_id   text,
   school_department_name text,
   created_at    timestamptz not null default now(),
@@ -31,6 +32,9 @@ create table users (
 );
 create unique index users_username_exact on users (username);
 create unique index users_email_lower on users (lower(email)) where email is not null;
+create unique index users_school_identity_unique
+  on users (school_id, school_identity_type, school_staff_ref)
+  where school_id is not null and school_identity_type is not null and school_staff_ref is not null;
 
 create table verification_codes (
   code_id   bigint generated always as identity primary key,

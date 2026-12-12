@@ -20,9 +20,13 @@ h1{margin:0 0 8px;font:600 34px/1.15 var(--display);letter-spacing:-.374px}
 .sub{margin:0 0 8px;color:var(--muted)}
 label{display:block;margin:24px 0 8px;font-size:14px;font-weight:600;letter-spacing:-.224px}
 .field{position:relative}
-input{width:100%;height:44px;padding:12px 20px;border:1px solid var(--field-line);
+input,select{width:100%;height:44px;padding:12px 20px;border:1px solid var(--field-line);
   border-radius:9999px;background:var(--field);color:var(--ink);
   font:400 17px var(--text);letter-spacing:-.374px}
+select{padding-right:40px;cursor:pointer}
+#school-search{margin-bottom:8px}
+#school-status[data-state="error"]{color:var(--alert)}
+#school-status[data-state="success"]{color:var(--muted)}
 input.pw{padding-right:76px}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .show{position:absolute;right:6px;top:50%;transform:translateY(-50%);height:44px;padding:0 14px;

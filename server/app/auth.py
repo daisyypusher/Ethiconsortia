@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from .config import settings
 from .db import pool
 from .mailer import send_mail
-from .schools import CodeRejected, get_verifier_for_school
+from .schools import CodeRejected, SchoolVerificationUnavailable, get_verifier_for_school
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 ph = PasswordHasher()
@@ -54,7 +54,7 @@ class EmailVerificationConfirmIn(BaseModel):
 
 class StaffPreviewIn(BaseModel):
     school_id: int = Field(ge=1)
-    code: str = Field(min_length=6, max_length=100)
+    code: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=5, max_length=254)
     verification_token: str = Field(min_length=32, max_length=200)
 
@@ -174,6 +174,8 @@ async def preview_staff_code(body: StaffPreviewIn):
     try:
         verifier = await get_verifier_for_school(body.school_id)
         staff = await verifier.redeem(body.code.strip(), None, consume=False)
+    except SchoolVerificationUnavailable:
+        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     except CodeRejected:
         raise HTTPException(400, "That school-issued code isn't valid.")
     if staff.role not in {"professor", "admin", "supervisor"}:
@@ -203,6 +205,8 @@ async def preview_student_id(body: StudentPreviewIn):
     try:
         verifier = await get_verifier_for_school(body.school_id)
         student = await verifier.verify_student(body.student_id.strip())
+    except SchoolVerificationUnavailable:
+        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     except CodeRejected:
         raise HTTPException(400, "That student ID could not be verified as currently enrolled.")
     return {"full_name": student.full_name, "student_id": student.ref, "school_id": student.school_id}
@@ -312,8 +316,10 @@ async def register(body: RegisterIn, response: Response):
         raise HTTPException(400, "Choose your school.")
     try:
         verifier = await get_verifier_for_school(school_id)
+    except SchoolVerificationUnavailable:
+        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     except CodeRejected:
-        raise HTTPException(400, "This school is not accepting verified registrations yet.")
+        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
     code = (body.code or "").strip()
     if requested_role == "staff" and not code:
         raise HTTPException(400, "Staff accounts need a school-issued access code.")
@@ -350,8 +356,10 @@ async def register(body: RegisterIn, response: Response):
                 if code:
                     try:
                         staff = await verifier.redeem(code, None, consume=False)
+                    except SchoolVerificationUnavailable:
+                        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
                     except CodeRejected:
-                        raise HTTPException(400, "That code isn't valid.")
+                        raise HTTPException(400, "That employee identifier isn't valid.")
                     role = staff.role
                     if role not in {"professor", "admin", "supervisor"}:
                         raise HTTPException(400, "That code isn't valid.")
@@ -359,17 +367,20 @@ async def register(body: RegisterIn, response: Response):
                 else:
                     try:
                         student = await verifier.verify_student(body.student_id.strip())
+                    except SchoolVerificationUnavailable:
+                        raise HTTPException(503, "School verification is temporarily unavailable. This school's identity verification service is currently unavailable. You cannot create an account using this school right now. Please try again later.")
                     except CodeRejected:
-                        raise HTTPException(400, "That student ID could not be verified as currently enrolled.")
+                        raise HTTPException(400, "That student identifier could not be verified as currently enrolled.")
                     role = "student"
                     full_name = student.full_name
                 row = await _one(
                     conn,
                     "insert into users (full_name, username, email, password_hash, role, school_id, "
-                    "school_staff_ref, school_department_id, school_department_name, email_verified_at) "
-                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, now()) returning user_id",
+                    "school_staff_ref, school_identity_type, school_department_id, school_department_name, email_verified_at) "
+                    "values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now()) returning user_id",
                     (full_name, username, email, pw_hash, role, school_id,
                      staff.ref if staff else student.ref,
+                     "employee" if staff else "student",
                      staff.department_id if staff else None,
                      staff.department_name if staff else None))
                 user_id = row[0]
@@ -383,7 +394,10 @@ async def register(body: RegisterIn, response: Response):
                         await verifier.redeem(code, role, consume=True, app_conn=conn)
                     except CodeRejected:
                         raise HTTPException(400, "That code isn't valid.")
-    except UniqueViolation:
+    except UniqueViolation as exc:
+        constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+        if constraint == "users_school_identity_unique":
+            raise HTTPException(409, "This school identity is already linked to an Ethiconsortia account.")
         raise HTTPException(409, "That username is taken.")
     return {"user_id": user_id, "full_name": full_name, "role": role, "school_id": school_id}
 
@@ -546,7 +560,7 @@ async def delete_account(body: DeleteAccountIn, response: Response,
             await conn.execute("delete from sessions where user_id = %s", (uid,))
             await conn.execute(
                 "update users set account_deleted_at = now(), password_hash = %s, "
-                "email = null, bio = '', school_staff_ref = null, "
+                "email = null, bio = '', school_staff_ref = null, school_identity_type = null, "
                 "school_department_id = null, school_department_name = null "
                 "where user_id = %s",
                 (retired_hash, uid),

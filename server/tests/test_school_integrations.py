@@ -230,6 +230,8 @@ class SchoolIntegrationMappingTests(unittest.TestCase):
     def _mapping(self):
         return {
             "students": {
+                "identifier_label": "Student ID",
+                "identifier_placeholder": "Enter your student ID",
                 "table": "ethiconsortia_demo_students",
                 "id_column": "student_no",
                 "name_column": "full_name",
@@ -237,6 +239,8 @@ class SchoolIntegrationMappingTests(unittest.TestCase):
                 "eligible_value": "enrolled",
             },
             "employees": {
+                "identifier_label": "Employee number",
+                "identifier_placeholder": "Enter your employee number",
                 "table": "ethiconsortia_demo_staff",
                 "id_column": "employee_no",
                 "name_column": "full_name",
@@ -264,6 +268,15 @@ class SchoolIntegrationMappingTests(unittest.TestCase):
             result.mapping["employees"]["access_code_table"],
             "ethiconsortia_demo_staff_codes",
         )
+
+    def test_mapping_rejects_missing_school_specific_identifier_label(self):
+        from pydantic import ValidationError
+        from app.school_integrations import MappingIn
+
+        mapping = self._mapping()
+        mapping["students"]["identifier_label"] = ""
+        with self.assertRaises(ValidationError):
+            MappingIn.model_validate({"token": "x" * 48, "mapping": mapping})
 
     def test_mapping_rejects_join_without_employee_reference_column(self):
         from pydantic import ValidationError

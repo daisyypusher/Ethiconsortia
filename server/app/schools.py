@@ -8,11 +8,20 @@ from psycopg.rows import dict_row
 from .codes import hash_code
 from .config import settings
 from .db import pool
-from .school_integrations import load_active_school_integration, lookup_external_record
+from .school_integrations import (
+    _connection_failure,
+    load_active_school_integration,
+    lookup_external_record,
+    mark_school_integration_unavailable,
+)
 
 
 class CodeRejected(Exception):
     """Unknown, used, expired, inactive, or not for the chosen account type."""
+
+
+class SchoolVerificationUnavailable(Exception):
+    """The selected school's verification service cannot currently be reached."""
 
 
 @dataclass
@@ -90,22 +99,30 @@ class DbSchoolVerifier:
 
     async def redeem(self, code: str, role: str | None, consume: bool = True, app_conn=None) -> StaffRecord:
         if not self.url:
-            raise RuntimeError("DEMO_SCHOOL_DATABASE_URL is not set")
-        conn = await psycopg.AsyncConnection.connect(
-            self.url, row_factory=dict_row, autocommit=True, prepare_threshold=None)
+            raise SchoolVerificationUnavailable()
         try:
-            async with conn.transaction():
-                cur = await conn.execute(_FIND_CODE, (hash_code(code),))
-                row = await cur.fetchone()
-                if not row:
-                    raise CodeRejected()
-                actual_role = _normalize_demo_staff_role(row["role"])
-                if role is not None and actual_role != str(role).strip().casefold():
-                    raise CodeRejected()
-                if actual_role not in {"professor", "admin", "supervisor"}:
-                    raise CodeRejected()
-                if consume:
-                    await _consume_staff_code(app_conn, self.school_id, code)
+            conn = await psycopg.AsyncConnection.connect(
+                self.url, row_factory=dict_row, autocommit=True, prepare_threshold=None)
+        except Exception as exc:
+            raise SchoolVerificationUnavailable() from exc
+        try:
+            try:
+                async with conn.transaction():
+                    cur = await conn.execute(_FIND_CODE, (hash_code(code),))
+                    row = await cur.fetchone()
+                    if not row:
+                        raise CodeRejected()
+                    actual_role = _normalize_demo_staff_role(row["role"])
+                    if role is not None and actual_role != str(role).strip().casefold():
+                        raise CodeRejected()
+                    if actual_role not in {"professor", "admin", "supervisor"}:
+                        raise CodeRejected()
+                    if consume:
+                        await _consume_staff_code(app_conn, self.school_id, code)
+            except CodeRejected:
+                raise
+            except Exception as exc:
+                raise SchoolVerificationUnavailable() from exc
         finally:
             await conn.close()
         return StaffRecord(str(row["employee_no"]), row["full_name"], actual_role,
@@ -113,16 +130,18 @@ class DbSchoolVerifier:
 
     async def verify_student(self, student_id: str) -> StudentRecord:
         if not self.url:
-            raise CodeRejected()
-        conn = await psycopg.AsyncConnection.connect(
-            self.url, row_factory=dict_row, autocommit=True, prepare_threshold=None)
+            raise SchoolVerificationUnavailable()
+        try:
+            conn = await psycopg.AsyncConnection.connect(
+                self.url, row_factory=dict_row, autocommit=True, prepare_threshold=None)
+        except Exception as exc:
+            raise SchoolVerificationUnavailable() from exc
         try:
             try:
-                cur = await conn.execute(
-                    _FIND_STUDENT, (student_id,))
+                cur = await conn.execute(_FIND_STUDENT, (student_id,))
                 rows = await cur.fetchall()
-            except psycopg.errors.UndefinedTable:
-                raise CodeRejected()
+            except psycopg.Error as exc:
+                raise SchoolVerificationUnavailable() from exc
             if len(rows) != 1 or str(rows[0]["enrollment_status"]).casefold() not in {"active","enrolled"}:
                 raise CodeRejected()
             return StudentRecord(str(rows[0]["student_no"]), rows[0]["full_name"], int(self.school_id or 1))
@@ -137,10 +156,19 @@ class ExternalDbSchoolVerifier:
     async def _lookup(self, record_type: str, value: str):
         try:
             integration = await load_active_school_integration(self.school_id)
-            return await asyncio.to_thread(lookup_external_record, integration, record_type, value), integration
         except Exception as exc:
-            # Keep external connection details and driver errors out of user-facing responses.
-            raise CodeRejected() from exc
+            raise SchoolVerificationUnavailable() from exc
+        try:
+            row = await asyncio.to_thread(lookup_external_record, integration, record_type, value)
+            return row, integration
+        except Exception as exc:
+            # Keep provider errors out of user-facing responses and mark this service unavailable.
+            error_code, _ = _connection_failure(exc)
+            try:
+                await mark_school_integration_unavailable(self.school_id, error_code)
+            except Exception:
+                pass
+            raise SchoolVerificationUnavailable() from exc
 
     async def verify_student(self, student_id: str) -> StudentRecord:
         row, integration = await self._lookup("students", student_id)
@@ -181,12 +209,14 @@ async def get_verifier_for_school(school_id: int) -> SchoolVerifier:
             "select adapter,is_active from schools where school_id=%s", (school_id,))
         row = await cur.fetchone()
     if not row or not row[1]:
-        raise CodeRejected()
+        raise SchoolVerificationUnavailable()
     if row[0] == "demo_db":
+        if not settings.demo_school_database_url:
+            raise SchoolVerificationUnavailable()
         return DbSchoolVerifier(settings.demo_school_database_url, school_id)
     if row[0] == "external_db":
         return ExternalDbSchoolVerifier(school_id)
-    raise CodeRejected()
+    raise SchoolVerificationUnavailable()
 
 
 def get_verifier(adapter: str, school_id: int | None = 1) -> SchoolVerifier:

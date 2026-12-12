@@ -6,7 +6,7 @@ Ethiconsortia is a school-community platform where students, professors, supervi
 
 This guide explains how to use the app. Account access and available controls depend on your assigned role and the permissions granted in each room.
 
-**Schools and universities:** [Register your institution](https://ethiconsortia.vercel.app/school-registration.html) through a three-step form to submit an onboarding request. After approval, the school contact receives a secure two-step setup link to test a direct PostgreSQL, MySQL/MariaDB, SQL Server, or Oracle connection and map student and employee records, including access codes stored in a separate table. Registration dropdowns open with the full options list; tap the search field to filter without the keyboard opening automatically. Choosing “Other” for institution type reveals a required detail field, and editable fields show example placeholders; database engines marked “Connector needed” remain selectable so schools can request an integration. If the selected database has no direct connector, registration creates a Database Integration Request with an automatic preliminary assessment for manual Manager review. Approval authorizes further evaluation only; it does not grant database access. PostgreSQL setup verifies read-only permissions and lists only tables granted to the reader account. For Supabase Session Pooler, copy the exact host and use port 5432, database postgres, and a dedicated reader username in role-name.project-ref format. Paste the Supabase root CA from Database Settings → SSL Configuration to verify the TLS certificate and hostname; if omitted, the app still requires encrypted TLS. Connection tests report actionable authentication, TLS, network, database, and permission errors. Credentials and the optional CA certificate are encrypted. A Manager activates the integration after review. Students verify their student ID and enrollment; staff use school-issued access codes, with roles derived from school records.
+**Schools and universities:** [Register your institution](https://ethiconsortia.vercel.app/school-registration.html) through a three-step form to submit an onboarding request. After approval, the school contact receives a secure two-step setup link to test a direct PostgreSQL, MySQL/MariaDB, SQL Server, or Oracle connection and map student and employee records, including access codes stored in a separate table. Registration dropdowns open with the full options list; tap the search field to filter without the keyboard opening automatically. Choosing “Other” for institution type reveals a required detail field, and editable fields show example placeholders; database engines marked “Connector needed” remain selectable so schools can request an integration. If the selected database has no direct connector, registration creates a Database Integration Request with an automatic preliminary assessment for manual Manager review. Approval authorizes further evaluation only; it does not grant database access. PostgreSQL setup verifies read-only permissions and lists only tables granted to the reader account. For Supabase Session Pooler, copy the exact host and use port 5432, database postgres, and a dedicated reader username in role-name.project-ref format. Paste the Supabase root CA from Database Settings → SSL Configuration to verify the TLS certificate and hostname; if omitted, the app still requires encrypted TLS. Connection tests report actionable authentication, TLS, network, database, and permission errors. Credentials and the optional CA certificate are encrypted. A Manager activates the integration after review. Schools configure separate student and employee identity mappings, including the registration field label and placeholder. The registration directory keeps every school searchable and marks inactive or disconnected verification services as temporarily unavailable.
 
 ## Platform management
 
@@ -15,19 +15,18 @@ Platform Managers use the private [Manager Dashboard](https://ethiconsortia.verc
 ## 1. Create an account and sign in
 
 1. Open Ethiconsortia and select **Create account**.
-2. Choose **Student** or **School staff**:
-   - **Student** — enter your full name.
-   - **School staff** — enter your school-issued access code. The school record determines whether your role is Professor, Supervisor, or Administrator.
-3. Enter your email and verify it using the six-digit code. Codes expire after five minutes; request another after the 30-second resend delay.
-4. Choose a unique username. Usernames are case-sensitive.
-5. Choose a password of at least eight characters and confirm it.
-6. Submit the form. School staff codes are checked again before the account is created.
+2. Choose **Student** or **School staff**.
+3. Search for and select your school. The school determines the single identity field, its label, and its placeholder.
+4. If the school is marked **Temporarily unavailable**, registration is blocked until its verification service is restored. The school remains searchable, and existing accounts can still sign in.
+5. Enter the school's configured student or employee identifier and verify it against the school's connected records.
+6. Verify your email using the six-digit code. Codes expire after five minutes; request another after the 30-second resend delay.
+7. Choose a unique username and a password of at least eight characters, then submit the form. The server verifies the school identity again before creating the account.
 
-Student LRN verification and live school-record integration are not active until a school integration has been configured.
+Ethiconsortia stores the school reference and verified identifier on the account to prevent the same school identity from registering another account; it does not copy the school's directory.
 
 If you cannot remember your password, use **Forgot password** on the sign-in page and follow the instructions sent to your email.
 
-Keep your password private. Ask your school for an employee access code if you are school staff.
+Keep your password private.
 
 ## 2. Find and join rooms
 

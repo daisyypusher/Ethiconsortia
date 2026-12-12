@@ -313,6 +313,10 @@ class MappingIn(SetupTokenIn):
             for key in required:
                 if not isinstance(item.get(key), str) or not item[key].strip():
                     raise ValueError("Each record mapping needs its required table and column fields.")
+            for key in ("identifier_label", "identifier_placeholder"):
+                display_value = item.get(key)
+                if not isinstance(display_value, str) or not display_value.strip() or len(display_value.strip()) > 80:
+                    raise ValueError("Set a non-empty school-specific identifier label and placeholder (80 characters maximum) for students and employees.")
             table_fields = ("table", "access_code_table") if group == "employees" else ("table",)
             for key in table_fields:
                 table_name = item.get(key)
@@ -503,6 +507,16 @@ def _connection_failure(exc: Exception) -> tuple[str, str]:
     if any(word in detail for word in ("connection refused", "network is unreachable", "no route to host")):
         return "network_unreachable", "The database endpoint refused or could not be reached. Verify the exact host, port, network access rules, and database availability."
     return "connection_failed", "The database connection could not be completed. Recheck the exact host, port, database, credentials, and TLS settings. Contact the platform team with error code connection_failed."
+
+
+async def mark_school_integration_unavailable(school_id: int, error_code: str = "connection_failed") -> None:
+    """Mark an integration unavailable after a live identity lookup cannot reach it."""
+    async with pool.connection() as conn:
+        await conn.execute(
+            "update school_integrations set status='failed',last_test_status='failed',"
+            "last_error_code=%s,updated_at=now() where school_id=%s and status='active'",
+            (error_code, school_id),
+        )
 
 
 async def load_active_school_integration(school_id: int) -> dict:
