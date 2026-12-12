@@ -549,7 +549,7 @@ async def save_api_setup(body: ApiSetupIn):
                 "database_engine='other',host=excluded.host,port=443,database_name='rest_json',schema_name='',"
                 "credentials_ciphertext=excluded.credentials_ciphertext,read_only_confirmed=true,"
                 "api_config=excluded.api_config,schema_mapping=null,status='draft',last_test_status='not_tested',"
-                "last_error_code=null,updated_at=now()",
+                "last_tested_at=null,last_error_code=null,updated_at=now()",
                 (access[0], access[1], body.api_base_url, encrypted, Jsonb(api_config)),
             )
     return {"ok": True, "message": "REST API settings saved securely. Test both endpoints next."}
