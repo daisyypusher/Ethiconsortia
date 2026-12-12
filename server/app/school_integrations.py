@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import ipaddress
+import json
 import re
 import secrets
 import socket
@@ -92,11 +93,14 @@ def _validate_public_host(host: str) -> None:
         raise ValueError("Direct connections to private or reserved network addresses are blocked for security.")
 
 
-def _engine_url(engine: str, host: str, port: int, database: str, username: str, password: str):
+def _engine_url(engine: str, host: str, port: int, database: str, username: str, password: str, sslrootcert: str = ""):
     if engine == "postgresql":
+        query = {"sslmode": "verify-full" if sslrootcert else "require"}
+        if sslrootcert:
+            query["sslrootcert"] = sslrootcert
         return URL.create(
             "postgresql+psycopg", username=username, password=password, host=host,
-            port=port, database=database, query={"sslmode": "verify-full"},
+            port=port, database=database, query=query,
         ), {"connect_timeout": 8}
     if engine == "mysql":
         return URL.create(
@@ -166,7 +170,7 @@ def _test_database(config: dict, username: str, password: str):
     )
     url, connect_args = _engine_url(
         engine_name, config["host"], int(config["port"]),
-        config["database_name"], username, password,
+        config["database_name"], username, password, config.get("sslrootcert", ""),
     )
     engine = create_engine(
         url, pool_pre_ping=True, pool_size=1, max_overflow=0,
@@ -226,6 +230,7 @@ class DatabaseSetupIn(SetupTokenIn):
     schema_name: str = Field(default="", max_length=128)
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=2048)
+    sslrootcert: str = Field(default="", max_length=20000)
     read_only_confirmed: bool
 
     @field_validator("database_engine")
@@ -240,6 +245,14 @@ class DatabaseSetupIn(SetupTokenIn):
     @classmethod
     def trim_values(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("sslrootcert")
+    @classmethod
+    def validate_ssl_root_certificate(cls, value):
+        value = value.strip()
+        if value and ("-----BEGIN CERTIFICATE-----" not in value or "-----END CERTIFICATE-----" not in value):
+            raise ValueError("Paste the complete PEM-encoded root CA certificate, including its BEGIN and END lines.")
+        return value
 
 
 class MappingIn(SetupTokenIn):
@@ -309,7 +322,7 @@ async def save_database_setup(body: DatabaseSetupIn):
         await asyncio.to_thread(_validate_public_host, body.host)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    encrypted = _fernet().encrypt((body.username + "\n" + body.password).encode("utf-8")).decode("ascii")
+    encrypted = _fernet().encrypt(("v2:" + json.dumps({"username": body.username, "password": body.password, "sslrootcert": body.sslrootcert})).encode("utf-8")).decode("ascii")
     async with pool.connection() as conn:
         async with conn.transaction():
             access = await _authorized_setup(conn, body.token, lock=True)
@@ -340,12 +353,11 @@ async def test_saved_connection(body: SetupTokenIn):
     if not integration:
         raise HTTPException(409, "Save the database connection details first.")
     try:
-        decrypted = _fernet().decrypt(integration[5].encode("ascii")).decode("utf-8")
-        username, password = decrypted.split("\n", 1)
+        username, password, sslrootcert = _decrypt_connection_credentials(integration[5])
         result = await asyncio.to_thread(
             _test_database,
             {"database_engine": integration[0], "host": integration[1], "port": integration[2],
-             "database_name": integration[3], "schema_name": integration[4]},
+             "database_name": integration[3], "schema_name": integration[4], "sslrootcert": sslrootcert},
             username, password,
         )
     except HTTPException:
@@ -353,14 +365,14 @@ async def test_saved_connection(body: SetupTokenIn):
     except (InvalidToken, ValueError):
         raise HTTPException(503, "Saved connection credentials could not be decrypted. Ask the platform team to check secure storage.")
     except Exception as exc:
-        code = type(exc).__name__[:60]
+        code, message = _connection_failure(exc)
         async with pool.connection() as conn:
             await conn.execute(
                 "update school_integrations set status='failed',last_test_status='failed',"
                 "last_error_code=%s,last_tested_at=now(),updated_at=now() where registration_id=%s",
                 (code, access[0]),
             )
-        raise HTTPException(400, "The connection test failed. Check the hostname, port, database name, credentials, network access, and TLS settings.")
+        raise HTTPException(400, message)
     async with pool.connection() as conn:
         await conn.execute(
             "update school_integrations set status='tested',last_test_status='success',"
@@ -408,13 +420,49 @@ async def submit_integration(body: SetupTokenIn):
     return {"ok": True, "message": "Your integration setup is ready for platform review. Identity verification remains inactive until the activation step is completed."}
 
 
-def _decrypt_credentials(ciphertext: str) -> tuple[str, str]:
+def _decrypt_connection_credentials(ciphertext: str) -> tuple[str, str, str]:
     try:
         clear = _fernet().decrypt(ciphertext.encode("ascii")).decode("utf-8")
+        if clear.startswith("v2:"):
+            data = json.loads(clear[3:])
+            return data["username"], data["password"], data.get("sslrootcert", "")
         username, password = clear.split("\n", 1)
-    except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError, ValueError):
+        return username, password, ""
+    except (InvalidToken, UnicodeEncodeError, UnicodeDecodeError, ValueError, KeyError, TypeError):
         raise HTTPException(503, "The school's encrypted connection could not be opened.")
+
+
+def _decrypt_credentials(ciphertext: str) -> tuple[str, str]:
+    username, password, _ = _decrypt_connection_credentials(ciphertext)
     return username, password
+
+
+def _connection_failure(exc: Exception) -> tuple[str, str]:
+    """Classify database failures into safe, actionable messages."""
+    chain, current, seen = [], exc, set()
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append(current)
+        current = current.__cause__ or current.__context__ or getattr(current, "orig", None)
+    detail = " ".join(str(item).lower() for item in chain)
+    sqlstate = next((getattr(item, "sqlstate", None) or getattr(item, "pgcode", None) for item in chain if getattr(item, "sqlstate", None) or getattr(item, "pgcode", None)), None)
+    if isinstance(exc, ValueError) and "read-only" in str(exc).lower():
+        return "read_only_permissions", "The database account is not read-only. Use a dedicated login with read-only defaults and SELECT-only access to the required tables."
+    if sqlstate in {"28P01", "28000"} or "password authentication failed" in detail or "authentication failed" in detail:
+        return "authentication_failed", "The database rejected the username or password. For Supabase Session Pooler, custom roles use role-name.project-ref; copy the exact username from Connect."
+    if sqlstate == "3D000" or "database does not exist" in detail:
+        return "database_not_found", "The database name was not found. For Supabase, the default database is usually postgres; copy the database name from Connect."
+    if sqlstate == "42501" or "permission denied" in detail or "insufficient privilege" in detail:
+        return "insufficient_permissions", "The login connected, but lacks permission to inspect the selected schema or read its tables. Grant CONNECT, schema USAGE, and SELECT only on the required tables."
+    if any(word in detail for word in ("certificate verify failed", "certificate_unknown", "unknown ca", "ssl error", "tlsv")):
+        return "tls_certificate_error", "TLS certificate verification failed. Paste the complete provider root CA PEM, or leave it blank to require encrypted TLS without certificate verification."
+    if any(word in detail for word in ("timeout", "timed out", "connect_timeout")):
+        return "connection_timeout", "The database host did not respond before timeout. Check the exact host, port, and outbound database access from the school network."
+    if any(word in detail for word in ("could not translate host", "name or service not known", "temporary failure in name resolution", "getaddrinfo failed")):
+        return "hostname_unresolved", "The database hostname could not be resolved. Copy the complete hostname from the provider's Connect panel; do not construct it manually."
+    if any(word in detail for word in ("connection refused", "network is unreachable", "no route to host")):
+        return "network_unreachable", "The database endpoint refused or could not be reached. Verify the exact host, port, network access rules, and database availability."
+    return "connection_failed", "The database connection could not be completed. Recheck the exact host, port, database, credentials, and TLS settings. Contact the platform team with error code connection_failed."
 
 
 async def load_active_school_integration(school_id: int) -> dict:
@@ -439,6 +487,7 @@ async def load_active_school_integration(school_id: int) -> dict:
         "schema_name": row[4],
         "username": username,
         "password": password,
+        "sslrootcert": sslrootcert,
         "mapping": row[6],
     }
 
