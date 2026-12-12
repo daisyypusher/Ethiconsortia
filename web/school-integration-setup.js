@@ -68,7 +68,8 @@ function apiConnectionReady(){
  return [...form.querySelectorAll("input[required]")].every(input=>input.checkValidity()&&String(input.value).trim())
   && Boolean($("api-students-endpoint").value.trim())
   && Boolean($("api-employees-endpoint").value.trim())
-  && Boolean($("api-request-parameter").value.trim())
+  && Boolean($("api-students-request-parameter").value.trim())
+  && Boolean($("api-employees-request-parameter").value.trim())
   && ($("api-auth-type").value!=="api_key"||Boolean($("api-key-header").value.trim()));
 }
 function updateApiConnectionSubmit(){
@@ -80,6 +81,7 @@ function setConnectionMode(mode){
  $("connection-form").hidden=apiMode;
  $("api-connection-form").hidden=!apiMode;
  $("database-heading").hidden=apiMode;
+ $("database-note").hidden=apiMode;
  $("mode-database").className=apiMode?"secondary":"primary";
  $("mode-api").className=apiMode?"primary":"secondary";
  $("mode-database").setAttribute("aria-pressed",String(!apiMode));
@@ -189,7 +191,11 @@ async function init(){
     $("api-employees-endpoint").value=i.api_config?.employees?.endpoint||"";
     $("api-students-method").value=i.api_config?.students?.method||"POST";
     $("api-employees-method").value=i.api_config?.employees?.method||"POST";
-    $("api-request-parameter").value=i.api_config?.students?.request_parameter||"identifier";
+    $("api-students-request-parameter").value=i.api_config?.students?.request_parameter||"identifier";
+    $("api-employees-request-parameter").value=i.api_config?.employees?.request_parameter||"identifier";
+    $("api-auth-type").value=i.api_config?.auth_type||"bearer";
+    $("api-key-header").value=i.api_config?.api_key_header||"X-API-Key";
+    $("api-auth-type").dispatchEvent(new Event("change"));
     $("api-credential").placeholder="Re-enter the API credential to replace the saved one";
    }else{
     $("engine").value=i.database_engine||"";
@@ -234,7 +240,8 @@ $("api-connection-form").onsubmit=async e=>{
    employees_endpoint:$("api-employees-endpoint").value.trim(),
    students_method:$("api-students-method").value,
    employees_method:$("api-employees-method").value,
-   request_parameter:$("api-request-parameter").value.trim()
+   students_request_parameter:$("api-students-request-parameter").value.trim(),
+   employees_request_parameter:$("api-employees-request-parameter").value.trim()
   },"PUT");
   $("api-credential").value="";
   lastTest=false;
