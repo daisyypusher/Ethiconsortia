@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const token=location.hash.startsWith("#token=")?decodeURIComponent(location.hash.slice(7)):"";
-let tables=[],lastTest=false;
+let tables=[],lastTest=false,apiMode=false;
 const ports={postgresql:5432,mysql:3306,sqlserver:1433,oracle:1521};
 
 const engineCatalog=[
@@ -62,9 +62,48 @@ function updateConnectionSubmit(){
  const button=$("connection-form").querySelector('button[type="submit"]');
  if(button&&!button.classList.contains("is-loading"))button.disabled=!connectionReady();
 }
+
+function apiConnectionReady(){
+ const form=$("api-connection-form");
+ return [...form.querySelectorAll("input[required]")].every(input=>input.checkValidity()&&String(input.value).trim())
+  && Boolean($("api-students-endpoint").value.trim())
+  && Boolean($("api-employees-endpoint").value.trim())
+  && Boolean($("api-request-parameter").value.trim())
+  && ($("api-auth-type").value!=="api_key"||Boolean($("api-key-header").value.trim()));
+}
+function updateApiConnectionSubmit(){
+ const button=$("api-connection-form").querySelector('button[type="submit"]');
+ if(button&&!button.classList.contains("is-loading"))button.disabled=!apiConnectionReady();
+}
+function setConnectionMode(mode){
+ apiMode=mode==="api";
+ $("connection-form").hidden=apiMode;
+ $("api-connection-form").hidden=!apiMode;
+ $("database-heading").hidden=apiMode;
+ $("mode-database").className=apiMode?"secondary":"primary";
+ $("mode-api").className=apiMode?"primary":"secondary";
+ $("mode-database").setAttribute("aria-pressed",String(!apiMode));
+ $("mode-api").setAttribute("aria-pressed",String(apiMode));
+ $("test-button").textContent=apiMode?"Test REST API connection":"Test database connection";
+ $("schema-eyebrow").textContent=apiMode?"REST / JSON API":"DATABASE STRUCTURE";
+ $("table-list").hidden=apiMode;
+ $("api-key-header-field").hidden=$("api-auth-type").value!=="api_key";
+ updateConnectionSubmit();
+ updateApiConnectionSubmit();
+}
+$("mode-database").onclick=()=>setConnectionMode("database");
+$("mode-api").onclick=()=>setConnectionMode("api");
+$("api-auth-type").onchange=()=>{
+ $("api-key-header-field").hidden=$("api-auth-type").value!=="api_key";
+ updateApiConnectionSubmit();
+};
+
 function mappingReady(){
  if(!lastTest)return false;
- const requiredByGroup={
+ const requiredByGroup=apiMode?{
+  students:["id_path","full_name_path","status_path","eligible_value","identifier_label","identifier_placeholder"],
+  employees:["id_path","full_name_path","role_path","active_path","active_value","identifier_label","identifier_placeholder"]
+ }:{
   students:["table","id_column","name_column","status_column","eligible_value","identifier_label","identifier_placeholder"],
   employees:["table","id_column","name_column","role_column","active_column","active_value","identifier_label","identifier_placeholder","access_code_column"]
  };
@@ -76,12 +115,14 @@ function mappingReady(){
    if(!control||!String(control.value||"").trim())return false;
   }
  }
- const employeeRoot=document.querySelector('[data-group="employees"]');
- const accessTable=employeeRoot?.querySelector('[data-key="access_code_table"]')?.value;
- if(accessTable){
-  for(const key of ["access_code_staff_id_column","access_code_column"]){
-   const control=employeeRoot.querySelector('[data-key="'+key+'"]');
-   if(!control||!String(control.value||"").trim())return false;
+ if(!apiMode){
+  const employeeRoot=document.querySelector('[data-group="employees"]');
+  const accessTable=employeeRoot?.querySelector('[data-key="access_code_table"]')?.value;
+  if(accessTable){
+   for(const key of ["access_code_staff_id_column","access_code_column"]){
+    const control=employeeRoot.querySelector('[data-key="'+key+'"]');
+    if(!control||!String(control.value||"").trim())return false;
+   }
   }
  }
  return true;
@@ -101,10 +142,18 @@ function showSetupStep(step){
 $("setup-back").onclick=()=>showSetupStep(1);
 const escHtml=value=>String(value??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","\'":"&#39;"}[c]));
 function makeMapping(group){
+ const root=document.querySelector('[data-group="'+group+'"]');
+ if(apiMode){
+  const fields=group==="students"
+   ?[["identifier_label","Registration field label","Student ID"],["identifier_placeholder","Registration field placeholder","Enter your student ID"],["record_path","Record object JSON path (optional)","data.student"],["id_path","School identity JSON path","id"],["full_name_path","Full name JSON path","fullName"],["status_path","Enrollment status JSON path","status"],["eligible_value","Value meaning currently enrolled","enrolled"]]
+   :[["identifier_label","Registration field label","Employee number"],["identifier_placeholder","Registration field placeholder","Enter your employee number"],["record_path","Record object JSON path (optional)","data.employee"],["id_path","School identity JSON path","id"],["full_name_path","Full name JSON path","fullName"],["role_path","Employee role JSON path","role"],["active_path","Active-status JSON path","active"],["active_value","Value meaning active employee","true"],["professor_role_value","School value for Professor (optional)","professor"],["admin_role_value","School value for Administrator (optional)","administrator"],["supervisor_role_value","School value for Supervisor (optional)","supervisor"],["department_id_path","Department ID JSON path (optional)","department.id"],["department_name_path","Department name JSON path (optional)","department.name"]];
+  root.innerHTML=fields.map(([key,label,placeholder])=>'<label>'+label+'<input data-key="'+key+'" autocomplete="off" placeholder="'+escHtml(placeholder)+'"></label>').join("");
+  updateMappingSubmit();
+  return;
+ }
  const fields=group==="students"
   ?[["identifier_label","Registration field label","input"],["identifier_placeholder","Registration field placeholder","input"],["table","Table name","table"],["id_column","Student identifier column","identity"],["name_column","Full name column","identity"],["status_column","Enrollment status column","identity"],["eligible_value","Value meaning currently enrolled","input"]]
   :[["identifier_label","Registration field label","input"],["identifier_placeholder","Registration field placeholder","input"],["table","Employee identity table","table"],["id_column","Employee record ID column","identity"],["name_column","Full name column","identity"],["role_column","Role column","identity"],["active_column","Active-status column","identity"],["active_value","Value meaning active employee","input"],["access_code_table","Employee identifier table (optional)","table"],["access_code_employee_id_column","Employee table join column (optional)","identity"],["access_code_staff_id_column","Identifier table employee-ID column","codes"],["access_code_column","Employee verification identifier column","codes"],["access_code_expires_at_column","Expiry column (optional)","codes"],["access_code_used_at_column","Used timestamp column (optional)","codes"],["access_code_is_hashed","Employee identifier is stored as a SHA-256 hash","checkbox"],["professor_role_value","School value for Professor (optional)","input"],["admin_role_value","School value for Administrator (optional)","input"],["supervisor_role_value","School value for Supervisor (optional)","input"],["department_id_column","Department ID column (optional)","identity"],["department_name_column","Department name column (optional)","identity"]];
- const root=document.querySelector('[data-group="'+group+'"]');
  root.innerHTML=fields.map(([key,label,source])=>'<label>'+label+(source==="input"?'<input data-key="'+key+'" autocomplete="off" placeholder="Enter '+label.toLowerCase().replace(/ \(optional\)/g,"")+'">':source==="checkbox"?'<input data-key="'+key+'" type="checkbox">':'<select data-key="'+key+'"'+(source==="identity"?' data-source="identity"':source==="codes"?' data-source="codes"':'')+'><option value="">Choose '+(source==="table"?"table":"column")+'</option></select>')+'</label>').join("");
  const fillColumns=(source,tableName)=>{
   const item=tables.find(t=>t.name===tableName);
@@ -114,9 +163,7 @@ function makeMapping(group){
    select.innerHTML='<option value="">Choose column</option>'+cols.map(x=>'<option value="'+escHtml(x)+'">'+escHtml(x)+'</option>').join("");
    if(cols.includes(current))select.value=current;
   });
-  if(source==="identity"&&!root.querySelector('[data-key="access_code_table"]')?.value){
-   fillColumns("codes",tableName);
-  }
+  if(source==="identity"&&!root.querySelector('[data-key="access_code_table"]')?.value)fillColumns("codes",tableName);
  };
  root.querySelectorAll('select[data-key]').forEach(select=>{
   const key=select.dataset.key;
@@ -125,18 +172,104 @@ function makeMapping(group){
    select.onchange=()=>fillColumns(key==="table"?"identity":"codes",select.value);
   }
  });
-  updateMappingSubmit();
+ updateMappingSubmit();
 }
-async function init(){if(!token){$("unavailable").hidden=false;$("setup-panel").hidden=true;return}try{const d=await api("/setup/preview",{});$("school-name").textContent=d.school_name;$("setup-panel").hidden=false;if(d.integration){const i=d.integration;$("engine").value=i.database_engine;$("engine").dispatchEvent(new Event("change"));$("port").value=i.port;$("host").value=i.host;$("database").value=i.database_name;$("schema").value=i.schema_name||"";lastTest=i.last_test_status==="success";if(i.schema_mapping)status("A previous mapping is saved. Run the connection test again to refresh available fields.");updateConnectionSubmit()}}catch(e){$("unavailable").hidden=false;$("error-copy").textContent=e.message;$("school-name").textContent=""}}
+async function init(){
+ if(!token){$("unavailable").hidden=false;$("setup-panel").hidden=true;return}
+ try{
+  const d=await api("/setup/preview",{});
+  $("school-name").textContent=d.school_name;
+  $("setup-panel").hidden=false;
+  if(d.integration){
+   const i=d.integration;
+   if(i.connection_method==="api"){
+    setConnectionMode("api");
+    $("api-base-url").value=i.host||"";
+    $("api-students-endpoint").value=i.api_config?.students?.endpoint||"";
+    $("api-employees-endpoint").value=i.api_config?.employees?.endpoint||"";
+    $("api-students-method").value=i.api_config?.students?.method||"POST";
+    $("api-employees-method").value=i.api_config?.employees?.method||"POST";
+    $("api-request-parameter").value=i.api_config?.students?.request_parameter||"identifier";
+    $("api-credential").placeholder="Re-enter the API credential to replace the saved one";
+   }else{
+    $("engine").value=i.database_engine||"";
+    $("engine").dispatchEvent(new Event("change"));
+    $("port").value=i.port||"";
+    $("host").value=i.host||"";
+    $("database").value=i.database_name||"";
+    $("schema").value=i.schema_name||"";
+   }
+   lastTest=false;
+   if(i.schema_mapping)status("A previous mapping is saved. Test the connection again before reviewing the mappings.");
+   updateConnectionSubmit();
+   updateApiConnectionSubmit();
+  }
+ }catch(e){
+  $("unavailable").hidden=false;
+  $("error-copy").textContent=e.message;
+  $("school-name").textContent="";
+ }
+}
 $("engine").onchange=()=>{$("port").value=ports[$("engine").value];updateConnectionSubmit()};$("engine").onchange();
 $("connection-form").addEventListener("input",updateConnectionSubmit);
 $("connection-form").addEventListener("change",updateConnectionSubmit);
 $("mapping-form").addEventListener("input",updateMappingSubmit);
 $("mapping-form").addEventListener("change",updateMappingSubmit);
 updateConnectionSubmit();
+
+$("api-connection-form").addEventListener("input",updateApiConnectionSubmit);
+$("api-connection-form").addEventListener("change",updateApiConnectionSubmit);
+$("api-connection-form").onsubmit=async e=>{
+ e.preventDefault();
+ const b=$("api-connection-form").querySelector('button[type="submit"]');
+ b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";
+ status("Saving API settings and encrypting credentials…");
+ try{
+  await api("/setup/api",{
+   api_base_url:$("api-base-url").value.trim(),
+   auth_type:$("api-auth-type").value,
+   credential:$("api-credential").value,
+   api_key_header:$("api-key-header").value.trim()||"X-API-Key",
+   students_endpoint:$("api-students-endpoint").value.trim(),
+   employees_endpoint:$("api-employees-endpoint").value.trim(),
+   students_method:$("api-students-method").value,
+   employees_method:$("api-employees-method").value,
+   request_parameter:$("api-request-parameter").value.trim()
+  },"PUT");
+  $("api-credential").value="";
+  lastTest=false;
+  b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";
+  status("REST API settings saved. Test both endpoints next.");
+  showSetupStep(2);
+ }catch(e){
+  b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save REST API settings";status(e.message,true);
+ }finally{updateApiConnectionSubmit()}
+};
 $("connection-form").onsubmit=async e=>{e.preventDefault();if(!$("engine").value){status("Choose a database engine before saving.",true);$("engine-trigger").focus();return}const b=$("connection-form").querySelector('button[type="submit"]');b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";status("Saving connection securely…");try{await api("/setup/database",{database_engine:$("engine").value,host:$("host").value.trim(),port:Number($("port").value),database_name:$("database").value.trim(),schema_name:$("schema").value.trim(),username:$("username").value.trim(),password:$("password").value,sslrootcert:$("sslrootcert").value.trim(),read_only_confirmed:$("readonly").checked},"PUT");$("password").value="";lastTest=false;b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";status("Connection saved. Test it to discover available records.");showSetupStep(2)}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save connection";status(e.message,true)}finally{updateConnectionSubmit()}};
-$("test-button").onclick=async()=>{const b=$("test-button");b.disabled=true;status("Connecting securely and inspecting database metadata…");try{const d=await api("/setup/test",{});tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("version").textContent=d.database_version+" · Schema: "+(d.selected_schema||"default");$("table-list").innerHTML=tables.map(t=>'<div class="table-card"><strong>'+escHtml(t.name)+'</strong><small>'+t.columns.map(c=>escHtml(c.name)+" ("+escHtml(c.type)+")").join(" · ")+'</small></div>').join("")||'<p>No tables were found in the selected schema.</p>';makeMapping("students");makeMapping("employees");updateMappingSubmit();status("Connection successful. "+tables.length+" tables discovered. "+(d.read_only_verified?"PostgreSQL read-only role verified.":"Confirm this database account has read-only permissions."))}catch(e){lastTest=false;status(e.message,true)}finally{b.disabled=false}};
-$("mapping-form").onsubmit=async e=>{e.preventDefault();if(!lastTest){status("Test the connection first.",true);return}const mapping={};for(const group of ["students","employees"]){mapping[group]={};document.querySelectorAll('[data-group="'+group+'"] select,[data-group="'+group+'"] input').forEach(s=>{if(s.type==="checkbox")mapping[group][s.dataset.key]=s.checked;else if(s.value)mapping[group][s.dataset.key]=s.value})}const b=$("mapping-form").querySelector("button[type=submit]");b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";try{await api("/setup/mapping",{mapping},"PUT");b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";status("Record mapping saved. Ready for platform review.");$("submit-review").hidden=false}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save mapping";status(e.message,true)}finally{updateMappingSubmit()}};
+$("test-button").onclick=async()=>{
+ const b=$("test-button");b.disabled=true;
+ status(apiMode?"Testing both HTTPS API endpoints…":"Connecting securely and inspecting database metadata…");
+ try{
+  if(apiMode){
+   const d=await api("/setup/api/test",{});
+   tables=[];lastTest=true;$("schema-result").hidden=false;$("table-list").hidden=true;
+   $("version").textContent=d.api_version+" · Student and employee endpoints returned JSON";
+   makeMapping("students");makeMapping("employees");updateMappingSubmit();
+   status("REST API connection successful. Both endpoints are reachable and returned JSON.");
+  }else{
+   const d=await api("/setup/test",{});
+   tables=d.tables||[];lastTest=true;$("schema-result").hidden=false;$("table-list").hidden=false;
+   $("version").textContent=d.database_version+" · Schema: "+(d.selected_schema||"default");
+   $("table-list").innerHTML=tables.map(t=>'<div class="table-card"><strong>'+escHtml(t.name)+'</strong><small>'+t.columns.map(c=>escHtml(c.name)+" ("+escHtml(c.type)+")").join(" · ")+'</small></div>').join("")||'<p>No tables were found in the selected schema.</p>';
+   makeMapping("students");makeMapping("employees");updateMappingSubmit();
+   status("Connection successful. "+tables.length+" tables discovered. "+(d.read_only_verified?"PostgreSQL read-only role verified.":"Confirm this database account has read-only permissions."));
+  }
+ }catch(e){lastTest=false;status(e.message,true)}
+ finally{b.disabled=false}
+};
+$("mapping-form").onsubmit=async e=>{e.preventDefault();if(!lastTest){status("Test the connection first.",true);return}const mapping={adapter:apiMode?"rest_json":"database"};for(const group of ["students","employees"]){mapping[group]={};document.querySelectorAll('[data-group="'+group+'"] select,[data-group="'+group+'"] input').forEach(s=>{if(s.type==="checkbox")mapping[group][s.dataset.key]=s.checked;else if(s.value)mapping[group][s.dataset.key]=s.value})}const b=$("mapping-form").querySelector("button[type=submit]");b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Saving…";try{await api("/setup/mapping",{mapping},"PUT");b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Saved";status("Record mapping saved. Ready for platform review.");$("submit-review").hidden=false}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Save mapping";status(e.message,true)}finally{updateMappingSubmit()}};
 $("submit-review").onclick=async()=>{const b=$("submit-review");b.disabled=true;b.classList.remove("is-success");b.classList.add("is-loading");b.querySelector(".submit-label").textContent="Submitting…";try{const d=await api("/setup/submit",{});b.classList.remove("is-loading");b.classList.add("is-success");b.querySelector(".submit-label").textContent="Submitted";status(d.message)}catch(e){b.classList.remove("is-loading","is-success");b.querySelector(".submit-label").textContent="Submit for review";status(e.message,true);b.disabled=false}};
 setupEnginePicker();
+setConnectionMode("database");
+updateApiConnectionSubmit();
 init();
