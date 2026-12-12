@@ -578,6 +578,8 @@ async def change_institution(body: ChangeInstitutionIn, user=Depends(current_use
                             "where rm.room_id=%s and rm.user_id<>%s and u.school_id=%s "
                             "and u.account_deleted_at is null and u.role<>'admin' "
                             "and not exists (select 1 from room_bans b where b.room_id=rm.room_id and b.user_id=rm.user_id) "
+                            "and not exists (select 1 from rooms r join department_bans b "
+                            "on b.department_id=r.department_id where r.room_id=rm.room_id and b.user_id=rm.user_id) "
                             "order by rm.joined_at,rm.user_id limit 1",
                             (room_id, user["user_id"], old_school_id),
                         )
