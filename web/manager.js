@@ -136,9 +136,11 @@ async function openApplication(id){
   if(a.status==="approved"){
     try{
       const i=await api("/schools/"+id+"/integration");
+      const integrationType=i.connection_method==="api"?"REST / JSON API":i.database_engine;
+      const connectionTarget=i.connection_method==="api"?i.host:i.host+":"+i.port;
       integrationMarkup=i.configured
-        ?'<h3>Database integration</h3><p>'+esc(i.status)+' · '+esc(i.database_engine)+' · '+esc(i.host)+':'+esc(i.port)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
-        :'<h3>Database integration</h3><p class="muted">Waiting for the school to configure its connection.</p>';
+        ?'<h3>Identity integration</h3><p>'+esc(i.status)+' · '+esc(integrationType)+' · '+esc(connectionTarget)+'</p><p class="muted">Connection test: '+esc(i.last_test_status)+' · Record mapping: '+(i.mapping_complete?"complete":"incomplete")+'</p>'+(i.status==="pending_review"?'<button class="primary" id="activate-integration">Activate identity verification</button>':'')
+        :'<h3>Identity integration</h3><p class="muted">Waiting for the school to configure its connection.</p>';
     }catch(e){integrationMarkup='<p class="muted">Integration status is temporarily unavailable.</p>'}
     integrationMarkup+='<button class="quiet" id="resend-integration-link">Resend school setup link</button>';
   }
