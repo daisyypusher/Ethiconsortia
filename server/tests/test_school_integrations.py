@@ -145,7 +145,7 @@ class SchoolIntegrationReadOnlyTests(unittest.TestCase):
             False, False, False, False, False, True, True, False
         )
         grants_result = Mock()
-        grants_result.scalar_one.return_value = False
+        grants_result.one.return_value = (False, False, False, False)
         conn.execute.side_effect = [role_result, grants_result]
         _validate_postgres_read_only_role(conn)
 
@@ -159,9 +159,9 @@ class SchoolIntegrationReadOnlyTests(unittest.TestCase):
             False, False, False, False, False, True, True, False
         )
         grants_result = Mock()
-        grants_result.scalar_one.return_value = True
+        grants_result.one.return_value = (True, False, False, False)
         conn.execute.side_effect = [role_result, grants_result]
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "INSERT/UPDATE/DELETE/TRUNCATE"):
             _validate_postgres_read_only_role(conn)
 
     def test_postgres_elevated_or_writable_role_is_rejected(self):
@@ -178,10 +178,36 @@ class SchoolIntegrationReadOnlyTests(unittest.TestCase):
                 role_result = Mock()
                 role_result.one.return_value = row
                 grants_result = Mock()
-                grants_result.scalar_one.return_value = False
+                grants_result.one.return_value = (False, False, False, False)
                 conn.execute.side_effect = [role_result, grants_result]
                 with self.assertRaises(ValueError):
                     _validate_postgres_read_only_role(conn)
+
+
+    def test_postgres_schema_create_privilege_is_reported_separately(self):
+        from unittest.mock import Mock
+        from app.school_integrations import _validate_postgres_read_only_role
+
+        conn = Mock()
+        role_result = Mock()
+        role_result.one.return_value = (False, False, False, False, False, True, True, False)
+        grants_result = Mock()
+        grants_result.one.return_value = (False, False, True, False)
+        conn.execute.side_effect = [role_result, grants_result]
+        with self.assertRaisesRegex(ValueError, "CREATE on a schema"):
+            _validate_postgres_read_only_role(conn)
+
+    def test_postgres_sequence_usage_is_not_mistaken_for_write_access(self):
+        from unittest.mock import Mock
+        from app.school_integrations import _validate_postgres_read_only_role
+
+        conn = Mock()
+        role_result = Mock()
+        role_result.one.return_value = (False, False, False, False, False, True, True, False)
+        grants_result = Mock()
+        grants_result.one.return_value = (False, False, False, False)
+        conn.execute.side_effect = [role_result, grants_result]
+        _validate_postgres_read_only_role(conn)
 
 
 class SchoolIntegrationMappingTests(unittest.TestCase):
