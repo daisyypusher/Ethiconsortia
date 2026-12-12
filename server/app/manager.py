@@ -408,6 +408,25 @@ def _build_school_application_list_query(
     return query, tuple(params)
 
 
+def _build_deleted_school_application_list_query(search: str, limit: int, offset: int) -> tuple[str, tuple]:
+    filters = ["r.deleted_at is not null"]
+    params = []
+    if search:
+        filters.append("(r.school_name ilike %s or r.school_type_other ilike %s or r.contact_email ilike %s or r.city ilike %s)")
+        pattern = f"%{search}%"
+        params.extend((pattern, pattern, pattern, pattern))
+    query = (
+        "select r.registration_id, r.school_name, r.school_type, r.school_type_other, "
+        "r.country, r.region, r.city, r.status, r.created_at, r.deleted_at, r.school_id, "
+        "m.full_name from school_registration_requests r "
+        "left join platform_managers m on m.manager_id = r.deleted_by"
+        " where " + " and ".join(filters) +
+        " order by r.deleted_at desc, r.registration_id desc limit %s offset %s"
+    )
+    params.extend((limit, offset))
+    return query, tuple(params)
+
+
 @router.get("/schools")
 async def list_school_applications(status: str | None = None, q: str = "", limit: int = 100,
                                    offset: int = 0, manager=Depends(current_manager)):
@@ -454,6 +473,80 @@ async def delete_school_application(registration_id: int, manager=Depends(curren
                 {"school_name": row[0], "status": row[1], "deletion_type": "soft"},
             )
     return {"ok": True, "deleted": True}
+
+
+@router.get("/schools/deleted")
+async def list_deleted_school_applications(q: str = "", limit: int = 100, offset: int = 0,
+                                           manager=Depends(current_manager)):
+    _leader(manager)
+    query, params = _build_deleted_school_application_list_query(
+        q.strip(), min(max(limit, 1), 100), max(offset, 0)
+    )
+    async with pool.connection() as conn:
+        async with conn.cursor(row_factory=tuple_row) as cur:
+            await cur.execute(query, params)
+            rows = await cur.fetchall()
+    fields = ("registration_id", "school_name", "school_type", "school_type_other",
+              "country", "region", "city", "status", "created_at", "deleted_at",
+              "school_id", "deleted_by_name")
+    return {"items": [dict(zip(fields, row)) for row in rows]}
+
+
+@router.post("/schools/{registration_id}/restore")
+async def restore_school_application(registration_id: int, manager=Depends(current_manager)):
+    _leader(manager)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select school_name,status,school_id from school_registration_requests "
+                "where registration_id=%s and deleted_at is not null for update",
+                (registration_id,),
+            )
+            if not row:
+                raise HTTPException(404, "Deleted school application not found.")
+            await conn.execute(
+                "update school_registration_requests set deleted_at=null,deleted_by=null,updated_at=now() "
+                "where registration_id=%s and deleted_at is not null",
+                (registration_id,),
+            )
+            await _audit(
+                conn, manager["manager_id"], "school_application.restored",
+                "school_registration", registration_id,
+                {"school_name": row[0], "status": row[1], "school_id": row[2],
+                 "setup_access_reissued": False},
+            )
+    return {"ok": True, "restored": True, "setup_access_reissued": False}
+
+
+@router.delete("/schools/{registration_id}/permanent")
+async def permanently_delete_school_application(registration_id: int, manager=Depends(current_manager)):
+    _leader(manager)
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            row = await _one(
+                conn,
+                "select school_name,status,school_id from school_registration_requests "
+                "where registration_id=%s and deleted_at is not null for update",
+                (registration_id,),
+            )
+            if not row:
+                raise HTTPException(404, "Deleted school application not found.")
+            school_name, status, school_id = row
+            await _audit(
+                conn, manager["manager_id"], "school_application.permanently_deleted",
+                "school_registration", registration_id,
+                {"school_name": school_name, "status": status, "school_id": school_id,
+                 "school_identity_preserved": school_id is not None,
+                 "configured_integration_preserved": school_id is not None},
+            )
+            # The integration row is detached by the migration's ON DELETE SET NULL
+            # relationship. The school identity and user/room references remain intact.
+            await conn.execute(
+                "delete from school_registration_requests where registration_id=%s and deleted_at is not null",
+                (registration_id,),
+            )
+    return {"ok": True, "permanently_deleted": True, "school_preserved": school_id is not None}
 
 
 @router.get("/schools/{registration_id}")
