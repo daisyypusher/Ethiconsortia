@@ -505,6 +505,10 @@ async function api(path,opts){
   if(r.status===401){location.replace("index.html");throw new Error("Signed out.")}
   if(!r.ok){
     var d={};try{d=await r.json()}catch(e){}
+    if(r.status===403 && d.detail && d.detail.code==="institution_change_required"){
+      location.replace("/institution-change.html");
+      throw new Error(d.detail.message||"Your institution is no longer supported.");
+    }
     throw new Error(typeof d.detail==="string"?d.detail:"Check what you typed.");
   }
   return r.status===204?null:r.json();
