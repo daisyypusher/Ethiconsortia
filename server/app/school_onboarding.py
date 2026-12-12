@@ -270,16 +270,16 @@ async def available_schools():
     async with pool.connection() as conn:
         async with conn.cursor(row_factory=tuple_row) as cur:
             await cur.execute(
-                "select s.school_id,s.name,s.adapter,s.is_active,i.status,i.last_test_status,i.schema_mapping "
+                "select s.school_id,s.name,s.adapter,s.is_active,i.status,i.last_test_status,i.schema_mapping,i.api_config "
                 "from schools s left join lateral ("
-                "select status,last_test_status,schema_mapping from school_integrations "
+                "select status,last_test_status,schema_mapping,api_config from school_integrations "
                 "where school_id=s.school_id order by updated_at desc limit 1"
                 ") i on true order by lower(s.name)")
             rows = await cur.fetchall()
 
     items = []
     for row in rows:
-        school_id, name, adapter, active, integration_status, last_test_status, mapping = row
+        school_id, name, adapter, active, integration_status, last_test_status, mapping, api_config = row
         mapping = mapping or {}
         student = mapping.get("students") or {}
         employee = mapping.get("employees") or {}
@@ -290,6 +290,12 @@ async def available_schools():
                 active and integration_status == "active"
                 and last_test_status == "success"
                 and student and employee
+            )
+        elif adapter == "rest_api":
+            available = bool(
+                active and integration_status == "active"
+                and last_test_status == "success"
+                and api_config and student and employee
             )
         else:
             available = False
