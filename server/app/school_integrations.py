@@ -20,6 +20,7 @@ from sqlalchemy.engine import URL
 from .codes import hash_code
 from .config import settings
 from .db import pool
+from .school_api import RestApiError, decrypt_api_credentials, encrypt_api_credentials, test_api_connection, validate_api_base_url
 
 router = APIRouter(prefix="/api/school-integrations", tags=["school integrations"])
 IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_$]{0,62}$")
@@ -339,17 +340,17 @@ async def setup_preview(body: SetupTokenIn):
         access = await _authorized_setup(conn, body.token)
         integration = await _fetch_tuple(
             conn,
-            "select database_engine,host,port,database_name,schema_name,status,last_test_status,"
-            "last_tested_at,schema_mapping from school_integrations where registration_id=%s",
+            "select connection_method,database_engine,host,port,database_name,schema_name,status,last_test_status,"
+            "last_tested_at,schema_mapping,api_config from school_integrations where registration_id=%s",
             (access[0],),
         )
     return {
         "school_name": access[2], "contact_email": access[3], "application_status": access[4],
         "integration": ({
-            "database_engine": integration[0], "host": integration[1], "port": integration[2],
-            "database_name": integration[3], "schema_name": integration[4], "status": integration[5],
-            "last_test_status": integration[6], "last_tested_at": integration[7],
-            "schema_mapping": integration[8],
+            "connection_method": integration[0], "database_engine": integration[1], "host": integration[2],
+            "port": integration[3], "database_name": integration[4], "schema_name": integration[5],
+            "status": integration[6], "last_test_status": integration[7], "last_tested_at": integration[8],
+            "schema_mapping": integration[9], "api_config": integration[10],
         } if integration else None),
     }
 
