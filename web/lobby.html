@@ -197,6 +197,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="action-close" id="settings-close" type="button" aria-label="Close settings">×</button>
   </div>
   <div id="settings-fields"></div>
+  <a href="/institution-change.html" class="action-secondary" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px">Change institution</a>
   <div class="action-dialog-actions">
     <button class="action-secondary" id="settings-cancel" type="button">Cancel</button>
     <button class="btn" id="settings-save" type="button">Save changes</button>
@@ -3891,7 +3892,7 @@ $("out").onclick=async function(){
 
 (async function(){
   try{
-    me=await api("/api/auth/me");
+    me=await api("/api/auth/me");if(me.needs_institution_change){location.replace("/institution-change.html");return;}
     applyProfile(await api("/api/profile"));
     await loadRecentReactionEmojis();
     await loadEmojiUsage();
