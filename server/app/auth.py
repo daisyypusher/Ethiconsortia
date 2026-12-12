@@ -603,10 +603,8 @@ async def change_institution(body: ChangeInstitutionIn, user=Depends(current_use
                         (user["user_id"], old_school_id, old_department_id),
                     )
                     await conn.execute(
-                        "delete from admin_departments where user_id=%s and department_id in ("
-                        "select department_id from rooms where school_id=%s and department_id is not null "
-                        "union select %s where %s is not null)",
-                        (user["user_id"], old_school_id, old_department_id, old_department_id),
+                        "delete from admin_departments where user_id=%s",
+                        (user["user_id"],),
                     )
 
                 if user["role"] != "student":
