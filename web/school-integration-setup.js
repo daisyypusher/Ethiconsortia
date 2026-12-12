@@ -241,7 +241,8 @@ $("api-connection-form").onsubmit=async e=>{
    students_method:$("api-students-method").value,
    employees_method:$("api-employees-method").value,
    students_request_parameter:$("api-students-request-parameter").value.trim(),
-   employees_request_parameter:$("api-employees-request-parameter").value.trim()
+   employees_request_parameter:$("api-employees-request-parameter").value.trim(),
+   read_only_confirmed:$("api-readonly").checked
   },"PUT");
   $("api-credential").value="";
   lastTest=false;
