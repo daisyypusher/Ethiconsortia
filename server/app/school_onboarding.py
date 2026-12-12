@@ -54,7 +54,8 @@ DATABASE_TYPES = {
 }
 
 
-DIRECT_DATABASE_ENGINES = {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database", "rest / json api"}
+DIRECT_DATABASE_ENGINES = {"postgresql", "mysql", "mariadb", "microsoft sql server", "oracle", "oracle database"}
+SUPPORTED_DIRECT_INTEGRATIONS = DIRECT_DATABASE_ENGINES | {"rest / json api"}
 
 
 def assess_database_request(engine_name: str, hosting: str, api_available: str) -> dict:
@@ -229,7 +230,7 @@ async def create_school_registration(body: SchoolRegistrationIn, tasks: Backgrou
 
             database_integration_request = None
             selected_engine = values["custom_database_name"] if values["database_type"] in {"Other", "Other / not listed"} else values["database_type"]
-            if selected_engine.strip().lower() not in DIRECT_DATABASE_ENGINES and selected_engine != "Not sure yet":
+            if selected_engine.strip().lower() not in SUPPORTED_DIRECT_INTEGRATIONS and selected_engine != "Not sure yet":
                 assessment = assess_database_request(
                     selected_engine, values["database_hosting"], values["database_api_available"]
                 )
