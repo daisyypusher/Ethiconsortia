@@ -42,6 +42,7 @@
         <label>Authentication<select id="api-auth-type"><option value="bearer">Bearer token</option><option value="api_key">API key</option></select></label>
         <label id="api-key-header-field" hidden>API key header<input id="api-key-header" value="X-API-Key" maxlength="80" placeholder="X-API-Key"></label>
         <label class="wide">Bearer token / API key<input id="api-credential" type="password" autocomplete="new-password" placeholder="Enter the school's API credential" required maxlength="4096"></label>
+        <label class="wide">Supabase project API key (optional for other APIs)<input id="api-project-api-key" type="password" autocomplete="new-password" placeholder="sb_publishable_… or legacy anon key" maxlength="4096"></label>
         <label>Student verification endpoint<input id="api-students-endpoint" placeholder="/students/verify" required maxlength="512"></label>
         <label>Student request method<select id="api-students-method"><option value="POST">POST</option><option value="GET">GET</option></select></label>
         <label>Employee verification endpoint<input id="api-employees-endpoint" placeholder="/employees/verify" required maxlength="512"></label>
@@ -49,7 +50,7 @@
         <label>Student identifier request path<input id="api-students-request-parameter" value="identifier" placeholder="identifier or query.studentId" required maxlength="160"></label>
         <label>Employee identifier request path<input id="api-employees-request-parameter" value="identifier" placeholder="identifier or query.employeeNo" required maxlength="160"></label>
       </div>
-      <p class="field-help">The identifier is sent as JSON for POST requests or as a query parameter for GET requests. Use dotted paths for nested POST properties. Both endpoints must return JSON (or a 404 no-match response) and must not modify school records. Credentials are encrypted and are never shown again after saving.</p>
+      <p class="field-help">For Supabase Edge Functions, enter the project's publishable API key (or legacy anon key) separately. Ethiconsortia sends it in the <code>apikey</code> header and keeps your function Bearer token in <code>Authorization</code>. This key is required for Supabase endpoints and optional for other APIs. The identifier is sent as JSON for POST requests or as a query parameter for GET requests. Both endpoints must return JSON (or a 404 no-match response) and must not modify school records. Credentials are encrypted and are never shown again after saving.</p>
       <label class="confirm"><input id="api-readonly" type="checkbox" required><span>I confirm both API endpoints perform read-only identity lookups and do not modify school records.</span></label>
       <button class="primary" type="submit" disabled><span class="submit-label">Save REST API settings</span><svg class="submit-indicator" viewBox="0 0 24 24" aria-hidden="true"><circle class="ring-track" cx="12" cy="12" r="10"/><circle class="ring-progress" cx="12" cy="12" r="10"/><path class="checkmark" d="m6.8 12.3 3.4 3.4 7-7.2"/></svg></button>
     </form>
