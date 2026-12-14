@@ -65,27 +65,14 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
     <button class="back" id="back-school" type="button">← Email</button>
     <h1>Verify your school identity</h1>
     <p class="sub" id="identity-intro">Choose your school and verify your student identity.</p>
-    <label for="school-picker-trigger">School</label>
-    <div class="school-picker-control">
-      <button class="school-picker-trigger" id="school-picker-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="school-picker-sheet" disabled>
+    <label for="school-search">School</label>
+    <div class="school-picker-control" id="school-picker-control">
+      <div class="school-picker-search-wrap">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-        <span id="school-picker-value">Loading schools…</span>
-        <span class="school-picker-chevron" aria-hidden="true"></span>
-      </button>
-      <select id="school" class="school-native-select" required aria-label="Choose your school" tabindex="-1" aria-hidden="true"><option value="">Loading schools…</option></select>
-    </div>
-    <div class="school-picker-sheet" id="school-picker-sheet" role="dialog" aria-modal="true" aria-labelledby="school-picker-title" hidden>
-      <div class="school-picker-panel">
-        <header class="school-picker-header">
-          <div><p class="school-picker-eyebrow">YOUR INSTITUTION</p><h2 id="school-picker-title">Choose your school</h2></div>
-          <button class="school-picker-close" id="school-picker-close" type="button" aria-label="Close school picker">×</button>
-        </header>
-        <div class="school-picker-search-wrap">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
-          <input id="school-search" type="search" placeholder="Search schools" autocomplete="off" aria-label="Search schools">
-        </div>
-        <div class="school-picker-options" id="school-picker-options" role="listbox" aria-label="Available schools"></div>
+        <input id="school-search" class="school-picker-search" type="search" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="school-picker-options" aria-autocomplete="list" autocomplete="off" placeholder="Search for your school" aria-label="Search for your school" disabled>
       </div>
+      <select id="school" class="school-native-select" required aria-label="Choose your school" tabindex="-1" aria-hidden="true"><option value="">Loading schools…</option></select>
+      <div class="school-picker-options" id="school-picker-options" role="listbox" aria-label="Available schools" hidden></div>
     </div>
     <p class="helper" id="school-status" role="status" aria-live="polite">Choose a school to see verification availability.</p>
     <label id="identity-label" for="identity">Student ID</label>
@@ -150,7 +137,7 @@ document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: da
 <script>
 var $=function(id){return document.getElementById(id)};
 var role=null,verificationToken=null,verifiedEmail=null,challengeId=null,resendTimer=null,schoolItems=[];
-var verifiedIdentity=null,verifiedSchoolId=null,submitting=false;
+var verifiedIdentity=null,verifiedSchoolId=null,submitting=false,schoolPickerOpen=false;
 var steps=["step-type","step-email","step-school","step-credentials"];
 function setTheme(next){
   var button=$("theme"),dark=next==="dark";
@@ -247,9 +234,9 @@ function updateSchoolState(){
   $("school-status").textContent=!school?"Choose a school to see verification availability.":available?"School verification is available.":"School verification is temporarily unavailable. You cannot create an account using this school right now.";
 }
 function syncSchoolPickerTrigger(){
-  var school=selectedSchool();
-  $("school-picker-value").textContent=school?school.name:(schoolsLoaded?"Choose your school":"Loading schools…");
-  $("school-picker-trigger").disabled=!schoolsLoaded||!schoolItems.length;
+  var school=selectedSchool(),search=$("school-search");
+  search.disabled=!schoolsLoaded||!schoolItems.length;
+  if(!schoolPickerOpen)search.value=school?school.name:"";
 }
 function renderSchoolPickerOptions(){
   var query=$("school-search").value.trim().toLocaleLowerCase(),container=$("school-picker-options");
@@ -262,7 +249,7 @@ function renderSchoolPickerOptions(){
     var name=document.createElement("span");name.className="school-picker-option-name";name.textContent=item.name;option.append(name);
     if(!item.available){var status=document.createElement("span");status.className="school-picker-option-status";status.textContent="Temporarily unavailable";option.append(status)}
     option.addEventListener("click",function(){
-      $("school").value=String(item.school_id);syncSchoolPickerTrigger();closeSchoolPicker();
+      $("school").value=String(item.school_id);closeSchoolPicker();syncSchoolPickerTrigger();
       $("school").dispatchEvent(new Event("change",{bubbles:true}));
     });
     container.append(option);
@@ -280,18 +267,24 @@ function loadSchools(){
   if(schoolsLoaded||schoolsLoading)return;schoolsLoading=true;
   fetch("/api/schools/available").then(function(r){if(!r.ok)throw Error("Schools are temporarily unavailable.");return r.json()})
     .then(function(d){schoolItems=d.items||[];schoolsLoaded=true;renderSchoolOptions();$("school").disabled=!schoolItems.length;syncSchoolPickerTrigger();if(!schoolItems.length)$("school-status").textContent="No schools are registered yet.";updateSchoolState()})
-    .catch(function(){$("school").innerHTML='<option value="">Schools are temporarily unavailable</option>';$("school").disabled=true;$("school-picker-value").textContent="Schools are temporarily unavailable";$("school-picker-trigger").disabled=true;$("school-status").textContent="School verification is temporarily unavailable.";$("school-status").dataset.state="error"})
+    .catch(function(){$("school").innerHTML='<option value="">Schools are temporarily unavailable</option>';$("school").disabled=true;$("school-search").placeholder="Schools are temporarily unavailable";$("school-search").disabled=true;$("school-status").textContent="School verification is temporarily unavailable.";$("school-status").dataset.state="error"})
     .finally(function(){schoolsLoading=false});
 }
 function openSchoolPicker(){
-  if($("school-picker-trigger").disabled)return;
-  $("school-search").value="";renderSchoolPickerOptions();
-  $("school-picker-sheet").hidden=false;$("school-picker-trigger").setAttribute("aria-expanded","true");
-  document.body.classList.add("school-picker-open");$("school-search").focus();
+  var search=$("school-search");
+  if(search.disabled)return;
+  var school=selectedSchool();
+  if(!schoolPickerOpen&&school&&search.value===school.name)search.value="";
+  schoolPickerOpen=true;
+  $("school-picker-options").hidden=false;
+  search.setAttribute("aria-expanded","true");
+  renderSchoolPickerOptions();
 }
 function closeSchoolPicker(){
-  $("school-picker-sheet").hidden=true;$("school-picker-trigger").setAttribute("aria-expanded","false");
-  document.body.classList.remove("school-picker-open");$("school-picker-trigger").focus();
+  schoolPickerOpen=false;
+  $("school-picker-options").hidden=true;
+  $("school-search").setAttribute("aria-expanded","false");
+  syncSchoolPickerTrigger();
 }
 function chooseRole(nextRole){
   if(role!==nextRole){clearIdentity();$("school").value="";$("school-search").value="";syncSchoolPickerTrigger();$("identity-intro").textContent=nextRole==="student"?"Choose your school and verify your student identity.":"Choose your school and verify your employee identity."}
@@ -347,19 +340,29 @@ $("confirm-email-code").onclick=async function(){
   }catch(error){$("email-status").textContent=error.message;$("email-status").dataset.state="error"}
 };
 $("to-school").onclick=function(){if(verificationToken&&verifiedEmail===$("email").value.trim().toLowerCase())showStep(2)};
-$("school-picker-trigger").addEventListener("click",openSchoolPicker);
-$("school-picker-close").addEventListener("click",closeSchoolPicker);
-$("school-search").addEventListener("input",renderSchoolPickerOptions);
-$("school-picker-sheet").addEventListener("click",function(event){if(event.target===$("school-picker-sheet"))closeSchoolPicker()});
-$("school-picker-sheet").addEventListener("keydown",function(event){
-  if(event.key==="Escape"){event.preventDefault();closeSchoolPicker();return}
-  if(event.key==="Tab"){
-    var focusable=[].slice.call(this.querySelectorAll("button:not(:disabled),input:not(:disabled)"));
-    if(!focusable.length)return;
-    var first=focusable[0],last=focusable[focusable.length-1];
-    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus()}
-    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus()}
+$("school-search").addEventListener("focus",openSchoolPicker);
+$("school-search").addEventListener("input",function(){openSchoolPicker();renderSchoolPickerOptions()});
+$("school-search").addEventListener("keydown",function(event){
+  if(event.key==="Escape"&&schoolPickerOpen){event.preventDefault();closeSchoolPicker();return}
+  if(event.key==="ArrowDown"&&schoolPickerOpen){
+    var first=$("school-picker-options").querySelector(".school-picker-option");
+    if(first){event.preventDefault();first.focus()}
+    return;
   }
+  if(event.key==="Enter"&&schoolPickerOpen){
+    var first=$("school-picker-options").querySelector(".school-picker-option");
+    if(first){event.preventDefault();first.click()}
+  }
+});
+$("school-picker-options").addEventListener("keydown",function(event){
+  if(event.key==="Escape"){event.preventDefault();closeSchoolPicker();$("school-search").focus();return}
+  if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
+  var options=[].slice.call(this.querySelectorAll(".school-picker-option")),index=options.indexOf(document.activeElement);
+  var next=event.key==="ArrowDown"?Math.min(index+1,options.length-1):Math.max(index-1,0);
+  if(options[next]){event.preventDefault();options[next].focus()}
+});
+document.addEventListener("pointerdown",function(event){
+  if(schoolPickerOpen&&!$("school-picker-control").contains(event.target))closeSchoolPicker();
 });
 $("school").addEventListener("change",function(){clearIdentity();updateSchoolState();renderSchoolPickerOptions();syncSchoolPickerTrigger()});
 $("identity").addEventListener("input",function(){clearIdentity();$("verify-identity").disabled=!($("identity").value.trim()&&selectedSchool()&&selectedSchool().available);updateSchoolState()});
