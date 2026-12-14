@@ -279,3 +279,7 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
   .theme.animate-to-light .sun-core{opacity:1;transform:scale(1)}
   .theme.animate-to-light .moon-shape{opacity:0;transform:rotate(-35deg) scale(.45)}
 }
+
+
+/* The theme control is icon-only: keep its touch target, remove the outer button disc. */
+.theme{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;appearance:none;-webkit-appearance:none}
