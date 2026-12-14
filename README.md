@@ -17,7 +17,7 @@ Platform Managers use the private [Manager Dashboard](https://ethiconsortia.verc
 1. Open Ethiconsortia and select **Create account**.
 2. Choose **Student** or **Employee**. You can go back to change this choice.
 3. Enter your email and confirm the six-digit verification code in the individual digit boxes. Codes expire after five minutes; request another after the 30-second resend delay.
-4. Open the full-screen school picker, search for and select your school, then enter the student or employee identifier shown for that school. Select **Verify** to retrieve the school-recorded name and, for employees, role and department.
+4. Search for and select your school from the dropdown beneath the school search field, then enter the student or employee identifier shown for that school. Select **Verify** to retrieve the school-recorded name and, for employees, role and department.
 5. If the school is marked **Temporarily unavailable**, registration is blocked until its verification service is restored. Existing accounts can still sign in.
 6. Choose a unique username and a password with at least eight characters, one uppercase letter, one lowercase letter, one number, and one symbol. Each password requirement is shown as you type. The server verifies the school identity again before creating the account.
 
