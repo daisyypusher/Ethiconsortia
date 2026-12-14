@@ -10,7 +10,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .topbar nav{margin-left:auto;display:flex;align-items:center;gap:28px;font-size:12px}
 .topbar nav a{color:#fff}
 .topbar nav .nav-cta{color:#2997ff}
-.theme{width:36px;height:36px;border:0;border-radius:50%;background:#272729;color:#fff;font-size:18px;cursor:pointer}
+.theme{width:44px;height:44px;flex:0 0 44px;min-width:44px;min-height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:#272729;color:#fff;line-height:0;font-size:18px;cursor:pointer;box-sizing:border-box}
 main{overflow:hidden}
 .hero{min-height:490px;padding:94px 24px 80px;text-align:center;background:var(--paper);display:flex;align-items:center;flex-direction:column;justify-content:center}
 .eyebrow{margin:0 0 16px;color:var(--blue);font-size:12px;font-weight:600;letter-spacing:.08em}
@@ -230,3 +230,32 @@ footer{min-height:72px;padding:20px max(24px,calc((100vw - 1120px)/2));backgroun
 @keyframes ray-expand{from{opacity:0;transform:scale(.12)}to{opacity:1;transform:scale(1)}}
 @keyframes sun-shadow{0%{filter:drop-shadow(0 0 0 transparent);transform:scale(1)}55%{filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35));transform:scale(.92)}100%{filter:none;transform:scale(.72)}}
 @media(prefers-reduced-motion:reduce){.theme-icon *{animation:none!important;transition:none!important}}
+
+
+/* Keep the school-page control in the nav, but use the exact account-registration icon motion. */
+.theme{display:grid;place-items:center}
+.theme-icon{width:24px;height:24px;overflow:visible}
+.sun-core{fill:currentColor;transform-origin:24px 24px;transition:transform .42s cubic-bezier(.2,.8,.2,1),filter .42s ease}
+.moon-shape{fill:currentColor;opacity:0;transform-origin:24px 24px;transform:rotate(-35deg) scale(.45);transition:opacity .38s ease,transform .62s cubic-bezier(.2,.8,.2,1)}
+.sun-rays{transform-origin:24px 24px;opacity:1;visibility:visible;transition:opacity .48s ease,visibility 0s linear 0s}
+.theme[data-mode="dark"] .sun-rays{opacity:0;visibility:hidden;transition:opacity .48s ease,visibility 0s linear .48s}
+.sun-rays .ray{transform-box:fill-box;transform-origin:center;transition:transform .36s ease,opacity .24s ease}
+.theme[data-mode="dark"] .sun-core{opacity:0;transform:scale(.72)}
+.theme[data-mode="dark"] .moon-shape{opacity:1;transform:rotate(0) scale(1)}
+.theme.animate-to-dark .sun-core{opacity:1;animation:sun-shadow .72s ease both}
+.theme.animate-to-dark .ray{animation:ray-retract .42s cubic-bezier(.4,0,.2,1) both}
+.theme.animate-to-dark .ray-1{animation-delay:0ms}.theme.animate-to-dark .ray-2{animation-delay:55ms}
+.theme.animate-to-dark .ray-3{animation-delay:110ms}.theme.animate-to-dark .ray-4{animation-delay:165ms}
+.theme.animate-to-dark .ray-5{animation-delay:220ms}.theme.animate-to-dark .ray-6{animation-delay:275ms}
+.theme.animate-to-dark .ray-7{animation-delay:330ms}.theme.animate-to-dark .ray-8{animation-delay:385ms}
+.theme.animate-to-light .ray{animation:ray-expand .46s cubic-bezier(.2,.8,.2,1) both}
+.theme.animate-to-light .ray-8{animation-delay:55ms}.theme.animate-to-light .ray-7{animation-delay:110ms}
+.theme.animate-to-light .ray-6{animation-delay:165ms}.theme.animate-to-light .ray-5{animation-delay:220ms}
+.theme.animate-to-light .ray-4{animation-delay:275ms}.theme.animate-to-light .ray-3{animation-delay:330ms}
+.theme.animate-to-light .ray-2{animation-delay:385ms}.theme.animate-to-light .ray-1{animation-delay:440ms}
+@keyframes ray-retract{to{opacity:0;transform:scale(.12)}}
+@keyframes ray-expand{from{opacity:0;transform:scale(.12)}to{opacity:1;transform:scale(1)}}
+@keyframes sun-shadow{0%{filter:drop-shadow(0 0 0 transparent);transform:scale(1)}55%{filter:drop-shadow(2px 3px 2px rgba(0,0,0,.35));transform:scale(.92)}100%{filter:none;transform:scale(.72)}}
+@media(prefers-reduced-motion:reduce){.theme-icon *{animation:none!important;transition:none!important}}
+.theme{width:44px;height:44px;min-width:44px;min-height:44px;flex:0 0 44px;display:grid;place-items:center;align-self:center;padding:0;line-height:0;box-sizing:border-box}
+.theme .theme-icon{display:block;width:24px;height:24px;margin:0}
